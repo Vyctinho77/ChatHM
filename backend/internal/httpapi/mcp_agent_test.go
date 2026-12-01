@@ -1,11 +1,15 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"net/http"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/vyctinho77/chathm/backend/internal/aiaccess"
+	"github.com/vyctinho77/chathm/backend/internal/whatsapp"
 )
 
 // agentTokens liga todos os interruptores e cria um token de cada tipo (todos da pessoa administradora).
@@ -274,5 +278,365 @@ func TestWaitForRepliesReturnsAsSoonAsAReplyArrives(t *testing.T) {
 	w.tool(toks["attend"], "mark_replies", map[string]any{"items": []map[string]any{{"conversation_id": id, "status": "resolved"}}})
 	if o, _ = w.tool(toks["attend"], "wait_for_replies", map[string]any{"timeout_seconds": 1}); o["timedOut"] != true {
 		t.Fatalf("após baixa: %v", o)
+	}
+}
+
+// Quem não tem endereço público consulta o ChatHM por HTTP simples (GET /mcp/replies), sem cliente MCP.
+func TestRepliesOverPlainHTTP(t *testing.T) {
+	w, toks := agentTokens(t)
+	get := func(token, query string) (int, map[string]any) {
+		req, _ := http.NewRequest("GET", w.e.srv.URL+"/mcp/replies"+query, nil)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+	if st, _ := get("", ""); st != 401 {
+		t.Fatalf("sem token: %d", st)
+	}
+	if st, _ := get("chm_invalido", ""); st != 401 {
+		t.Fatalf("token inválido: %d", st)
+	}
+
+	phone := w.receive("Cliente Http", "Oi")
+	id := mustConv(t, w.dani, "Cliente Http")["id"].(string)
+	expect(t, w.send(w.dani, id, "Olá!"), 201)
+	if out, _ := w.tool(toks["attend"], "send_as_attendant", map[string]any{"conversation_id": id, "text": "Seu DAS vence dia 20."}); out["ok"] != true {
+		t.Fatalf("envio da IA: %v", out)
+	}
+	start := time.Now()
+	if st, o := get(toks["attend"], "?wait=1"); st != 200 || o["timedOut"] != true || o["total"] != float64(0) || time.Since(start) < time.Second {
+		t.Fatalf("sem resposta: %d %v", st, o)
+	}
+	go func() {
+		time.Sleep(1200 * time.Millisecond)
+		w.receiveFrom(phone, "Cliente Http", "Já paguei, obrigado!")
+	}()
+	start = time.Now()
+	st, o := get(toks["attend"], "?wait=40")
+	if st != 200 || o["timedOut"] != false || o["total"] != float64(1) || time.Since(start) > 15*time.Second {
+		t.Fatalf("com resposta: %d %v (%v)", st, o, time.Since(start))
+	}
+	item := o["conversations"].([]any)[0].(map[string]any)
+	if item["conversationId"] != id || item["lastReply"].(map[string]any)["text"] != "Já paguei, obrigado!" {
+		t.Fatalf("item: %v", item)
+	}
+	if o["aviso"] == nil {
+		t.Fatalf("falta o aviso de conteúdo de terceiros: %v", o)
+	}
+}
+
+// O WhatsApp costuma avisar a leitura só da última mensagem: as enviadas antes dela na conversa também passam a lidas; as depois, não.
+func TestReadReceiptAlsoMarksEarlierMessagesAsRead(t *testing.T) {
+	w := setupWorld(t)
+	w.receive("Cliente Cadeia", "Oi")
+	id := mustConv(t, w.ana, "Cliente Cadeia")["id"].(string)
+	for _, txt := range []string{"um", "dois", "tres", "quatro"} {
+		expect(t, w.send(w.ana, id, txt), 201)
+	}
+	sent := w.e.wa.Sent()
+	statuses := func() map[string]string {
+		out := map[string]string{}
+		for _, x := range w.ana.do("GET", "/api/v1/conversations/"+id+"/messages", nil).body["messages"].([]any) {
+			m := x.(map[string]any)
+			if m["direction"] == "out" {
+				out[m["text"].(string)], _ = m["status"].(string)
+			}
+		}
+		return out
+	}
+	// Leitura da TERCEIRA: a primeira, a segunda e a terceira ficam lidas; a quarta continua como estava.
+	w.e.wa.Receipt(whatsapp.ReceiptRead, sent[2].MessageID)
+	eventually(t, "leitura em cadeia", func() bool { s := statuses(); return s["um"] == "read" && s["dois"] == "read" && s["tres"] == "read" })
+	if s := statuses(); s["quatro"] == "read" || s["quatro"] == "delivered" {
+		t.Fatalf("a mensagem seguinte não foi lida: %v", s)
+	}
+	// Entrega da quarta não mexe nas lidas (nunca retrocede).
+	w.e.wa.Receipt(whatsapp.ReceiptDelivered, sent[3].MessageID)
+	eventually(t, "entrega da última", func() bool { return statuses()["quatro"] == "delivered" })
+	if s := statuses(); s["um"] != "read" || s["tres"] != "read" {
+		t.Fatalf("status retrocedeu: %v", s)
+	}
+}
+
+func agentToken(t *testing.T, w *world, name, provider string, scopes ...string) string {
+	t.Helper()
+	r := w.admin.do("POST", "/api/v1/ai/tokens", map[string]any{"name": name, "provider": provider, "scopes": scopes})
+	expect(t, r, 201)
+	return r.body["token"].(string)
+}
+
+// message_status: o agente vê se a mensagem chegou e se foi lida antes de reenviar; check_send diz o que bloquearia o envio.
+func TestMessageStatusAndCheckSend(t *testing.T) {
+	w, toks := agentTokens(t)
+	phone := w.receive("Cliente Status", "Oi")
+	_ = phone
+	id := mustConv(t, w.dani, "Cliente Status")["id"].(string)
+	expect(t, w.send(w.dani, id, "Olá!"), 201)
+	tok := toks["attend"]
+
+	// Antes de enviar: o envio como atendente passaria.
+	chk, isErr := w.tool(tok, "check_send", map[string]any{"conversation_id": id})
+	if isErr || chk["wouldSend"] != true || len(chk["blockers"].([]any)) != 0 || chk["contact"].(map[string]any)["lastCustomerMessageAt"] == nil {
+		t.Fatalf("check_send attendant: %v", chk)
+	}
+	// Automático: a categoria não está liberada e a conversa está com a Dani, e as duas coisas aparecem juntas ou em sequência.
+	chk, isErr = w.tool(toks["automate"], "check_send", map[string]any{"conversation_id": id, "mode": "automatic", "category": "aviso"})
+	codes := map[string]bool{}
+	for _, b := range chk["blockers"].([]any) {
+		codes[b.(map[string]any)["code"].(string)] = true
+	}
+	if isErr || chk["wouldSend"] != false || len(codes) == 0 {
+		t.Fatalf("check_send automatic deveria bloquear: %v", chk)
+	}
+	if isErr, msg := w.toolCall(toks["automate"], "check_send", map[string]any{"conversation_id": id, "mode": "automatic"}); !isErr || msg == "" {
+		t.Fatalf("automatic sem category deve explicar o erro: %v %q", isErr, msg)
+	}
+
+	out, _ := w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": id, "text": "Seu DAS vence dia 20."})
+	if out["ok"] != true || out["messageId"] == nil {
+		t.Fatalf("envio: %v", out)
+	}
+	msgID := out["messageId"].(string)
+	ext := w.e.wa.Sent()[len(w.e.wa.Sent())-1].MessageID
+
+	st, isErr := w.tool(tok, "message_status", map[string]any{"message_id": msgID})
+	if isErr || st["arrived"] != false || st["read"] != false || st["andamento"] == nil || st["customerWroteAfter"] != false {
+		t.Fatalf("recém-enviada: %v", st)
+	}
+	w.e.wa.Receipt(whatsapp.ReceiptDelivered, ext)
+	eventually(t, "entregue", func() bool {
+		st, _ = w.tool(tok, "message_status", map[string]any{"message_id": msgID})
+		return st["status"] == "delivered"
+	})
+	if st["arrived"] != true || st["read"] != false || st["deliveredAt"] == nil {
+		t.Fatalf("entregue: %v", st)
+	}
+	w.e.wa.Receipt(whatsapp.ReceiptRead, ext)
+	eventually(t, "lida", func() bool {
+		st, _ = w.tool(tok, "message_status", map[string]any{"message_id": msgID})
+		return st["status"] == "read"
+	})
+	if st["read"] != true || st["readAt"] == nil {
+		t.Fatalf("lida: %v", st)
+	}
+	// read_messages também traz os recibos.
+	msgs, _ := w.tool(tok, "read_messages", map[string]any{"conversation_id": id})
+	found := false
+	for _, x := range msgs["messages"].([]any) {
+		if m := x.(map[string]any); m["id"] == msgID && m["readAt"] != nil && m["deliveredAt"] != nil {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("read_messages sem recibos: %v", msgs)
+	}
+	// Mensagem do cliente não tem entrega; id inventado e quem não vê a conversa recebem a mesma recusa.
+	if isErr, _ := w.toolCall(tok, "message_status", map[string]any{"message_id": "00000000-0000-0000-0000-000000000000"}); !isErr {
+		t.Fatal("id inexistente deveria ser recusado")
+	}
+	anaTok := w.mkScopedToken(w.ana, "ana", "read")
+	if isErr, _ := w.toolCall(anaTok, "message_status", map[string]any{"message_id": msgID}); !isErr {
+		t.Fatal("quem não vê a conversa não pode consultar")
+	}
+}
+
+// Dois agentes da mesma pessoa e do mesmo provedor: cada um com o seu nome, a sua fila de pendentes e o seu "isYou".
+func TestTwoAgentsOfTheSamePersonStaySeparate(t *testing.T) {
+	w, _ := agentTokens(t)
+	fin := agentToken(t, w, "HM Financeiro", "claude", "attend")
+	chefao := agentToken(t, w, "Chefão", "claude", "attend")
+	phone := w.receive("Cliente Dois", "Oi")
+	id := mustConv(t, w.dani, "Cliente Dois")["id"].(string)
+	expect(t, w.send(w.dani, id, "Olá!"), 201)
+	if out, _ := w.tool(fin, "send_as_attendant", map[string]any{"conversation_id": id, "text": "Seu boleto vence dia 20."}); out["ok"] != true {
+		t.Fatalf("envio: %v", out)
+	}
+	fromOf := func(tok string) map[string]any {
+		msgs, _ := w.tool(tok, "read_messages", map[string]any{"conversation_id": id})
+		for _, x := range msgs["messages"].([]any) {
+			if f := x.(map[string]any)["from"].(map[string]any); f["type"] == "ai" {
+				return f
+			}
+		}
+		t.Fatal("sem mensagem de IA")
+		return nil
+	}
+	if f := fromOf(fin); f["agent"] != "HM Financeiro" || f["isYou"] != true {
+		t.Fatalf("para o próprio agente: %v", f)
+	}
+	if f := fromOf(chefao); f["agent"] != "HM Financeiro" || f["isYou"] != false {
+		t.Fatalf("o outro agente da mesma pessoa não é você: %v", f)
+	}
+	// Quem enviou a mensagem aparece pelo nome na própria conversa para a equipe.
+	var shown string
+	for _, x := range w.dani.do("GET", "/api/v1/conversations/"+id+"/messages", nil).body["messages"].([]any) {
+		if m := x.(map[string]any); m["automated"] == true {
+			shown, _ = m["aiAgent"].(string)
+		}
+	}
+	if shown != "HM Financeiro" {
+		t.Fatalf("a equipe vê aiAgent = %q", shown)
+	}
+	// Respostas pendentes são por agente: marcar num não baixa no outro.
+	w.receiveFrom(phone, "Cliente Dois", "Obrigado!")
+	for name, tok := range map[string]string{"fin": fin, "chefao": chefao} {
+		if o, _ := w.tool(tok, "list_pending_replies", map[string]any{}); o["total"] != float64(1) {
+			t.Fatalf("%s deveria ver 1 pendente: %v", name, o)
+		}
+	}
+	w.tool(fin, "mark_replies", map[string]any{"items": []map[string]any{{"conversation_id": id, "status": "resolved"}}})
+	if o, _ := w.tool(fin, "list_pending_replies", map[string]any{}); o["total"] != float64(0) {
+		t.Fatalf("fin deveria ter baixado: %v", o)
+	}
+	if o, _ := w.tool(chefao, "list_pending_replies", map[string]any{}); o["total"] != float64(1) {
+		t.Fatalf("a baixa do fin não pode apagar a do Chefão: %v", o)
+	}
+}
+
+// Contato ligado ao cadastro financeiro: CNPJ/CPF e id do Asaas, achados sem casar por telefone.
+func TestContactReferencesFindAndLinkCharges(t *testing.T) {
+	w, toks := agentTokens(t)
+	// Para o agente financeiro ver o CNPJ, o administrador não mascara documentos.
+	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": false, "allowWrite": true, "allowSend": true, "allowAutomation": true, "allowAttend": true}), 200)
+	w.receive("Cliente Financeiro", "Oi")
+	conv := mustConv(t, w.admin, "Cliente Financeiro")
+	cid := conv["contact"].(map[string]any)["id"].(string)
+
+	// Pela tela (equipe): valida e guarda só os dígitos.
+	expect(t, w.admin.do("PATCH", "/api/v1/contacts/"+cid, map[string]any{"taxId": "11.222.333/0001-82"}), 422) // dígito verificador errado
+	expect(t, w.admin.do("PATCH", "/api/v1/contacts/"+cid, map[string]any{"asaasId": "000005401844"}), 422)     // sem cus_
+	// Uma cobrança do Asaas sem cliente ligado (vinda da sincronização).
+	if _, err := w.e.pool.Exec(t.Context(), `INSERT INTO billing_charges (provider, external_id, customer_ref, customer_name, description, amount_cents, due_date, status)
+		VALUES ('asaas', 'pay_1', 'cus_000005401844', 'Financeiro Ltda', 'Honorários', 15000, current_date, 'open')`); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, w.admin.do("PATCH", "/api/v1/contacts/"+cid, map[string]any{"taxId": "11.222.333/0001-81", "asaasId": "cus_000005401844"}), 204)
+	var linked *string
+	if err := w.e.pool.QueryRow(t.Context(), `SELECT contact_id::text FROM billing_charges WHERE external_id = 'pay_1'`).Scan(&linked); err != nil || linked == nil || *linked != cid {
+		t.Fatalf("a cobrança do Asaas deveria ter sido ligada ao contato: %v %v", linked, err)
+	}
+	got := mustConv(t, w.admin, "Cliente Financeiro")["contact"].(map[string]any)
+	if got["taxId"] != "11222333000181" || got["asaasId"] != "cus_000005401844" {
+		t.Fatalf("a tela recebe os campos: %v", got)
+	}
+
+	// O agente acha o contato pelo CNPJ (com pontuação) ou pelo id do Asaas, e vê as referências.
+	for _, args := range []map[string]any{{"tax_id": "11.222.333/0001-81"}, {"asaas_id": "cus_000005401844"}} {
+		o, isErr := w.tool(toks["read"], "find_contact", args)
+		if isErr || o["total"] != float64(1) {
+			t.Fatalf("find_contact %v: %v", args, o)
+		}
+		c := o["contacts"].([]any)[0].(map[string]any)
+		if c["id"] != cid || c["asaasId"] != "cus_000005401844" || c["document"] != "11.222.333/0001-81" {
+			t.Fatalf("contato achado: %v", c)
+		}
+	}
+	if o, _ := w.tool(toks["read"], "find_contact", map[string]any{"asaas_id": "cus_999999999999"}); o["total"] != float64(0) {
+		t.Fatalf("id desconhecido: %v", o)
+	}
+	for _, bad := range []map[string]any{{}, {"tax_id": "123"}, {"tax_id": "11222333000182"}, {"asaas_id": "xyz"}, {"tax_id": "11222333000181", "asaas_id": "cus_000005401844"}} {
+		if isErr, _ := w.toolCall(toks["read"], "find_contact", bad); !isErr {
+			t.Fatalf("%v deveria ser recusado", bad)
+		}
+	}
+	// A busca geral também acha pelo id do Asaas.
+	if o, _ := w.tool(toks["read"], "search", map[string]any{"q": "cus_000005401844"}); len(o["contacts"].([]any)) != 1 {
+		t.Fatalf("search pelo id do Asaas: %v", o)
+	}
+
+	// Quem não pode alterar não grava; quem pode, grava e apaga.
+	if isErr, _ := w.toolCall(toks["read"], "set_contact_reference", map[string]any{"contact_id": cid, "tax_id": "52998224725"}); !isErr {
+		t.Fatal("token só de leitura não grava referências")
+	}
+	o, isErr := w.tool(toks["write"], "set_contact_reference", map[string]any{"contact_id": cid, "tax_id": "529.982.247-25", "asaas_id": ""})
+	if isErr || o["ok"] != true {
+		t.Fatalf("set_contact_reference: %v", o)
+	}
+	if o, _ := w.tool(toks["read"], "find_contact", map[string]any{"tax_id": "52998224725"}); o["total"] != float64(1) {
+		t.Fatalf("CPF novo: %v", o)
+	}
+	if o, _ := w.tool(toks["read"], "find_contact", map[string]any{"asaas_id": "cus_000005401844"}); o["total"] != float64(0) {
+		t.Fatalf("asaas_id apagado não deveria achar: %v", o)
+	}
+
+	// Com documentos mascarados, o valor não aparece para o agente, mas ele ainda acha o contato pelo CNPJ que já conhece.
+	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": true, "allowWrite": true, "allowSend": true, "allowAutomation": true, "allowAttend": true}), 200)
+	o, _ = w.tool(toks["read"], "find_contact", map[string]any{"tax_id": "52998224725"})
+	if o["total"] != float64(1) {
+		t.Fatalf("achar por CNPJ continua funcionando: %v", o)
+	}
+	if c := o["contacts"].([]any)[0].(map[string]any); c["document"] == "529.982.247-25" {
+		t.Fatalf("o documento deveria sair mascarado: %v", c)
+	}
+}
+
+// A IA que cobra no Asaas precisa do telefone do cadastro para casar o cliente; números escritos em mensagens seguem ocultos.
+func TestContactPhoneVisibleToAgentOnlyAsCadastroField(t *testing.T) {
+	w, toks := agentTokens(t)
+	set := func(show, strict bool) {
+		expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": true, "maskPhones": true, "maskEmails": true,
+			"allowWrite": true, "allowSend": true, "showContactPhone": show, "strictPrivacy": strict}), 200)
+	}
+	p := w.receive("Cliente Telefone", "me ligue no 92 98800-1111 por favor")
+	cid := mustConv(t, w.admin, "Cliente Telefone")["contact"].(map[string]any)["id"].(string)
+	phoneOf := func() string {
+		o, isErr := w.tool(toks["read"], "get_contact", map[string]any{"id": cid})
+		if isErr {
+			t.Fatalf("get_contact: %v", o)
+		}
+		s, _ := o["phone"].(string)
+		return s
+	}
+
+	set(false, false)
+	if got := phoneOf(); got != "…"+p[len(p)-4:] {
+		t.Fatalf("com a opção desligada o telefone sai cortado: %q", got)
+	}
+	set(true, false)
+	if got := phoneOf(); strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, got) != p || strings.Contains(got, "…") {
+		t.Fatalf("com a opção ligada o telefone do cadastro sai inteiro: %q (esperava os dígitos %s)", got, p)
+	}
+	// O número escrito DENTRO da mensagem continua oculto.
+	o, _ := w.tool(toks["read"], "read_messages", map[string]any{"conversation_id": mustConv(t, w.admin, "Cliente Telefone")["id"].(string)})
+	text := o["messages"].([]any)[0].(map[string]any)["text"].(string)
+	if strings.Contains(text, "98800-1111") || !strings.Contains(text, "…1111") {
+		t.Fatalf("número dentro da mensagem deveria continuar oculto: %q", text)
+	}
+	// O modo estrito não libera.
+	set(true, true)
+	if got := phoneOf(); got != "…"+p[len(p)-4:] {
+		t.Fatalf("no modo estrito o telefone sai cortado: %q", got)
+	}
+	set(true, false)
+
+	// find_contact por celular: com e sem +55, com e sem o nono dígito.
+	digits := p[2:] // DDD + número (o p tem o 55 na frente)
+	ddd, rest := digits[:2], digits[2:]
+	for _, q := range []string{"+" + p, p, digits, ddd + " " + rest, ddd + rest[len(rest)-8:]} {
+		o, isErr := w.tool(toks["read"], "find_contact", map[string]any{"phone": q})
+		if isErr || o["total"] != float64(1) || o["contacts"].([]any)[0].(map[string]any)["id"] != cid {
+			t.Fatalf("find_contact por celular %q: %v", q, o)
+		}
+	}
+	if o, _ := w.tool(toks["read"], "find_contact", map[string]any{"phone": "11 91111-2222"}); o["total"] != float64(0) {
+		t.Fatalf("celular desconhecido: %v", o)
+	}
+	for _, bad := range []map[string]any{{"phone": "123"}, {"phone": "92988001111", "tax_id": "11222333000181"}, {}} {
+		if isErr, _ := w.toolCall(toks["read"], "find_contact", bad); !isErr {
+			t.Fatalf("%v deveria ser recusado", bad)
+		}
 	}
 }

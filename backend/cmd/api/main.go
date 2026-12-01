@@ -47,11 +47,13 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := database.Connect(ctx, cfg.DatabaseURL)
+	pool, err := database.ConnectWith(ctx, cfg.DatabaseURL, database.Options{MaxConns: int32(cfg.DBMaxConns), MinConns: int32(cfg.DBMinConns)})
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
+	// Se a ligação com o banco morrer em silêncio, recria as conexões; se não voltar, reinicia o app (o Docker o sobe de novo).
+	go database.Watch(ctx, pool, database.WatchOptions{Logger: logger, OnGiveUp: func() { os.Exit(1) }})
 
 	if cfg.AutoMigrate {
 		if err := migrations.Up(ctx, cfg.DatabaseURL); err != nil {
@@ -65,9 +67,12 @@ func run() error {
 	}
 	go svcs.Auth.RunJanitor(ctx, time.Hour)
 	go svcs.Conversations.RunSnoozeWorker(ctx)
-	go svcs.Conversations.BackfillThumbs(ctx) // miniaturas das fotos antigas (uma vez)
-	go svcs.AI.RunWebhooks(ctx)               // aviso automático (webhook) quando o cliente responde, com reenvio
-	go svcs.Automation.Run(ctx)               // fila persistente: aprovação humana ou autonomia do assunto, no ritmo do escritório
+	go svcs.Conversations.BackfillThumbs(ctx)      // miniaturas das fotos antigas (uma vez)
+	go svcs.Conversations.BackfillPDFPages(ctx)    // número de páginas dos PDFs antigos (uma vez, devagar)
+	go svcs.Conversations.RunMediaImporter(ctx)    // baixa, devagar, a mídia do histórico guardada por referência
+	go svcs.Conversations.BackfillTranscripts(ctx) // texto dos áudios dos últimos 7 dias, um por vez (só com a transcrição ligada)
+	go svcs.AI.RunWebhooks(ctx)                    // aviso automático (webhook) quando o cliente responde, com reenvio
+	go svcs.Automation.Run(ctx)                    // fila persistente: aprovação humana ou autonomia do assunto, no ritmo do escritório
 	if err := svcs.WhatsApp.Start(ctx); err != nil {
 		return err
 	}
@@ -78,7 +83,7 @@ func run() error {
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Config: cfg, Logger: logger, DB: pool,
 			Auth: svcs.Auth, Users: svcs.Users, Teams: svcs.Teams,
-			Hub: svcs.Hub, Conversations: svcs.Conversations, Segments: svcs.Segments, Tags: svcs.Tags, AI: svcs.AI, Automation: svcs.Automation,
+			Hub: svcs.Hub, Conversations: svcs.Conversations, Segments: svcs.Segments, Tags: svcs.Tags, AI: svcs.AI, Automation: svcs.Automation, InternalChat: svcs.InternalChat,
 			WhatsApp: svcs.WhatsApp, Instance: svcs.Instance, Simulate: svcs.Simulate,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,

@@ -1,12 +1,17 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Building2, Phone, Plus, UserRound, X } from "lucide-react";
 import { ViewableAvatar } from "@/components/AvatarViewer";
 import { Menu, MenuItem } from "@/components/Menu";
 import { EditableName } from "@/components/EditableName";
-import { IconButton } from "@/components/ui";
+import { Field, IconButton } from "@/components/ui";
+import { fieldErrors } from "@/lib/api";
+import { formatTaxId } from "@/lib/taxId";
 import { cn } from "@/lib/cn";
 import { capabilities, useConversationActions, useTagCatalog } from "./store";
 import { AutomationOptOut } from "./AutomationOptOut";
+import { finishWithPrefs } from "./accentController";
+import { useAccentTextarea } from "./useAccentTextarea";
+import { PersonName } from "@/features/team/PersonName";
 import { segmentClass, segmentLabel, type Conversation } from "./types";
 
 const statusLabel = { new: "Aguardando", in_progress: "Em atendimento", closed: "Encerrado" } as const;
@@ -15,6 +20,8 @@ const statusLabel = { new: "Aguardando", in_progress: "Em atendimento", closed: 
 export function ContactPanel({ conversation: c, onClose }: { conversation: Conversation; onClose: () => void }) {
   const actions = useConversationActions();
   const [note, setNote] = useState(c.contact.note);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const noteAccent = useAccentTextarea({ ref: noteRef, onValue: (v) => setNote(v) });
 
   const { data: catalog = [] } = useTagCatalog();
   const available = catalog.filter((t) => !c.tags.includes(t.name));
@@ -25,7 +32,7 @@ export function ContactPanel({ conversation: c, onClose }: { conversation: Conve
         <IconButton label="Fechar dados do contato" onClick={onClose}>
           <X className="size-5" />
         </IconButton>
-        <h2 className="text-[13.5px] font-semibold">Dados do contato</h2>
+        <h2 className="text-[14.2px] font-semibold">Dados do contato</h2>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -52,9 +59,11 @@ export function ContactPanel({ conversation: c, onClose }: { conversation: Conve
           <Row
             icon={<UserRound />}
             label="Atendimento"
-            value={`${c.snoozedUntil ? "Adiado" : statusLabel[c.status]}${c.assignee ? ` · ${c.assignee.name}` : ""}`}
+            value={<>{c.snoozedUntil ? "Adiado" : statusLabel[c.status]}{c.assignee && <> · <PersonName id={c.assignee.id}>{c.assignee.name}</PersonName></>}</>}
           />
         </dl>
+
+        {c.contact.kind !== "group" && <FinancialRefs conversation={c} />}
 
         <AutomationOptOut contactId={c.contact.id} />
 
@@ -110,9 +119,16 @@ export function ContactPanel({ conversation: c, onClose }: { conversation: Conve
           </label>
           <textarea
             id="contact-note"
+            ref={noteRef}
             value={note}
-            onChange={(e) => setNote(e.target.value)}
-            onBlur={() => note !== c.contact.note && actions.setNote(c.id, note)}
+            onChange={noteAccent.onChange}
+            onKeyDown={(e) => void noteAccent.onKeyDown(e)}
+            {...noteAccent.attrs}
+            onBlur={() => {
+              const final = finishWithPrefs(note);
+              if (final !== note) setNote(final);
+              if (final !== c.contact.note) actions.setNote(c.id, final);
+            }}
             rows={4}
             placeholder="Visível apenas para a equipe"
             className="mt-2 w-full resize-none rounded-lg border border-line bg-elevated p-2.5 text-[13px] outline-none placeholder:text-muted focus:border-accent"
@@ -123,7 +139,54 @@ export function ContactPanel({ conversation: c, onClose }: { conversation: Conve
   );
 }
 
-function Row({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+/** Cadastro financeiro do cliente: CNPJ/CPF e id no Asaas. Os agentes de cobrança acham o contato por eles, sem casar por telefone. */
+function FinancialRefs({ conversation: c }: { conversation: Conversation }) {
+  const actions = useConversationActions();
+  const [taxId, setTaxId] = useState(formatTaxId(c.contact.taxId));
+  const [asaasId, setAsaasId] = useState(c.contact.asaasId ?? "");
+  const [errors, setErrors] = useState<{ taxId?: string; asaasId?: string }>({});
+  const [saved, setSaved] = useState(false);
+
+  async function save(refs: { taxId?: string; asaasId?: string }) {
+    setSaved(false);
+    try {
+      await actions.setReferences(c.id, refs);
+      setErrors((e) => ({ ...e, ...Object.fromEntries(Object.keys(refs).map((k) => [k, undefined])) }));
+      setSaved(true);
+    } catch (err) {
+      const f = fieldErrors(err);
+      setErrors((e) => ({ ...e, taxId: refs.taxId !== undefined ? (f.taxId ?? "Não foi possível salvar.") : e.taxId, asaasId: refs.asaasId !== undefined ? (f.asaasId ?? "Não foi possível salvar.") : e.asaasId }));
+    }
+  }
+
+  return (
+    <section aria-label="Cadastro financeiro" className="flex flex-col gap-3 border-b border-line px-5 py-4">
+      <h3 className="text-xs text-muted">Cadastro financeiro</h3>
+      <Field
+        label="CNPJ ou CPF"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder="00.000.000/0000-00"
+        value={taxId}
+        error={errors.taxId}
+        onChange={(e) => (setTaxId(e.target.value), setSaved(false))}
+        onBlur={() => taxId.replace(/\D/g, "") !== (c.contact.taxId ?? "") && void save({ taxId })}
+      />
+      <Field
+        label="ID do cliente no Asaas"
+        autoComplete="off"
+        placeholder="cus_000005401844"
+        value={asaasId}
+        error={errors.asaasId}
+        hint={saved ? "Salvo." : "Liga as cobranças do Asaas a este contato."}
+        onChange={(e) => (setAsaasId(e.target.value), setSaved(false))}
+        onBlur={() => asaasId.trim() !== (c.contact.asaasId ?? "") && void save({ asaasId })}
+      />
+    </section>
+  );
+}
+
+function Row({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
   return (
     <div className="flex gap-3">
       <span className="mt-0.5 text-muted [&>svg]:size-4">{icon}</span>

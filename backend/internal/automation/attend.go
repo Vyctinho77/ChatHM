@@ -26,9 +26,15 @@ const (
 
 // AttendInput: ContactID já foi validado contra a visibilidade de quem pede.
 type AttendInput struct {
-	ContactID  string
-	Text       string
-	DocumentID string
+	ContactID string
+	// ConversationID: a conversa a que a IA responde. Obrigatória (ou implícita pela conversa aberta do contato) para token preso a uma raia.
+	ConversationID string
+	Text           string
+	DocumentID     string
+	// Sources: as páginas que a IA consultou para responder (mostradas ao cliente no fim da mensagem).
+	Sources []Source
+	// reviewed: rascunho da raia aprovado por uma pessoa (só ApproveDraft define; não existe pelo MCP).
+	reviewed bool
 }
 
 type AttendResult struct {
@@ -43,6 +49,14 @@ func (s *Service) attendOn(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	return on, nil
+}
+
+// attendRates: quantas mensagens o atendente autônomo mandou nos últimos 10 minutos e nas últimas 24 horas (para o teto de velocidade).
+func (s *Service) attendRates(ctx context.Context) (recent, today int, err error) {
+	err = s.db.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE sent_at > $1::timestamptz - interval '10 minutes'), count(*) FILTER (WHERE sent_at > $1::timestamptz - interval '24 hours')
+		  FROM messages WHERE payload->>'aiMode' = 'attend'`, s.now()).Scan(&recent, &today)
+	return recent, today, err
 }
 
 // SendAsAttendant envia agora, na hora, e devolve o resultado do envio.
@@ -65,6 +79,11 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 	if n := utf8.RuneCountInString(text); n == 0 || n > attendMaxRunes {
 		return AttendResult{}, refuse("text", "A mensagem deve ter de 1 a %d caracteres.", attendMaxRunes)
 	}
+	srcs, serr := normalizeSources(in.Sources)
+	if serr != nil {
+		return AttendResult{}, serr
+	}
+	in.Sources = srcs
 	var optOut, group bool
 	if err := s.db.QueryRow(ctx, `SELECT automation_opt_out_at IS NOT NULL, kind = 'group' FROM contacts WHERE id = $1`, in.ContactID).Scan(&optOut, &group); err != nil {
 		return AttendResult{}, refuse("contact", "Contato não encontrado.")
@@ -75,14 +94,33 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 	if optOut {
 		return AttendResult{}, refuse("opt_out", "Este cliente pediu para não receber mensagens automáticas (PARAR).")
 	}
-	var recent, today int
-	if err := s.db.QueryRow(ctx, `
-		SELECT count(*) FILTER (WHERE sent_at > $1::timestamptz - interval '10 minutes'), count(*) FILTER (WHERE sent_at > $1::timestamptz - interval '24 hours')
-		  FROM messages WHERE payload->>'aiMode' = 'attend'`, s.now()).Scan(&recent, &today); err != nil {
+	recent, today, err := s.attendRates(ctx)
+	if err != nil {
 		return AttendResult{}, err
 	}
 	if recent >= attendPer10Min || today >= attendPerDay {
 		return AttendResult{}, refuse("rate", "Limite de velocidade atingido (%d mensagens em 10 minutos, %d por dia) para proteger o número do WhatsApp. Tente de novo em alguns minutos.", attendPer10Min, attendPerDay)
+	}
+	if a.Lane != "" && in.reviewed {
+		final, lerr := s.applyReviewed(ctx, a, in, text)
+		if lerr != nil {
+			return AttendResult{}, lerr
+		}
+		text = final
+	} else if a.Lane != "" {
+		final, shadow, lerr := s.applyLane(ctx, a, in, text)
+		if lerr != nil {
+			return AttendResult{}, lerr
+		}
+		if shadow != nil {
+			return *shadow, nil
+		}
+		text = final // já com as fontes
+	} else {
+		text = withSources(text, in.Sources)
+	}
+	if n := utf8.RuneCountInString(text); n > attendMaxRunes {
+		return AttendResult{}, refuse("text", "Com as fontes a mensagem passaria de %d caracteres; escreva menos ou cite menos fontes.", attendMaxRunes)
 	}
 	var att *media.Processed
 	if in.DocumentID != "" {
@@ -110,7 +148,7 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 	msgID := uuid.NewString()
 	msg, err := s.convs.SendAutomated(ctx, conversations.AutomatedSend{
 		ID: msgID, ContactID: in.ContactID, Author: Author(st.Signature), Text: text, Att: att,
-		Provider: a.Provider, App: a.App, Attend: true, ActorID: a.UserID,
+		Provider: a.Provider, App: a.App, Agent: a.Agent, Attend: true, ActorID: a.UserID, Lane: a.Lane,
 	})
 	var blocked *conversations.ErrAutomatedBlocked
 	switch {
@@ -123,6 +161,6 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 	case err != nil:
 		return AttendResult{}, err
 	}
-	s.record(ctx, "automation.attend.send", msgID, map[string]any{"contactId": in.ContactID, "provider": a.Provider, "tokenId": a.TokenID, "length": utf8.RuneCountInString(text), "hasDocument": in.DocumentID != ""})
+	s.record(ctx, "automation.attend.send", msgID, map[string]any{"lane": a.Lane, "contactId": in.ContactID, "provider": a.Provider, "tokenId": a.TokenID, "length": utf8.RuneCountInString(text), "hasDocument": in.DocumentID != ""})
 	return AttendResult{MessageID: msgID, Status: "enviado"}, nil
 }

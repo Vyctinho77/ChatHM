@@ -2,15 +2,18 @@ package aiaccess
 
 import (
 	"context"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/vyctinho77/chathm/backend/internal/automation"
 	"github.com/vyctinho77/chathm/backend/internal/conversations"
 )
 
 // registerAgent: ferramentas que o agente usa sobre si mesmo e sobre o seu fluxo de trabalho (não alteram dados do cliente).
 func (m *MCP) registerAgent(s *mcp.Server, p Principal, v conversations.Viewer) {
 	m.registerReplies(s, p, v)
+	m.registerDelivery(s, p, v)
 	type none struct{}
 	addTool(m, s, p, "my_access", "Mostra quem você é neste servidor e o que este token pode fazer: perfil, escopos, cada capacidade (disponível ou não, o motivo e como liberar), privacidade e limites. Chame no começo: a lista de ferramentas é a mesma para todos os tokens, e o que o token não pode usar é recusado.",
 		func(ctx context.Context, _ none) (any, error) {
@@ -37,16 +40,16 @@ func (m *MCP) registerAgent(s *mcp.Server, p Principal, v conversations.Viewer) 
 			if p.OAuth {
 				kind = "oauth"
 			}
-			return map[string]any{
+			out := map[string]any{
 				"serverVersion":    serverVersion,
 				"toolListIsStable": true,
 				"user":             map[string]any{"id": p.UserID, "name": p.Name, "role": role, "note": "Você age como esta pessoa: só vê o que ela vê."},
-				"agent":            map[string]any{"tokenKind": kind, "provider": p.Provider, "app": p.App, "client": p.ClientName, "scopes": p.Scopes},
+				"agent":            map[string]any{"name": p.Agent, "tokenKind": kind, "provider": p.Provider, "app": p.App, "client": p.ClientName, "scopes": p.Scopes},
 				"capabilities":     access,
 				"privacy": map[string]any{
 					"alwaysHidden":  "senhas, códigos, tokens, chaves, cartão, conta bancária, PIX e boleto",
 					"maskDocuments": st.MaskDocuments || p.OAuth, "maskPhones": st.MaskPhones || p.OAuth, "maskEmails": st.MaskEmails || p.OAuth,
-					"strictNames": st.StrictPrivacy,
+					"strictNames": st.StrictPrivacy, "contactPhoneVisible": st.ShowContactPhone && !st.StrictPrivacy && !p.OAuth,
 				},
 				"limits": map[string]any{"readsPerMinute": m.svc.rateLimit(), "writesPerMinute": 20},
 				"notifications": map[string]any{
@@ -58,6 +61,37 @@ func (m *MCP) registerAgent(s *mcp.Server, p Principal, v conversations.Viewer) 
 					"staff":    "uma pessoa do escritório; isTokenOwner = é a pessoa dona deste token (um teste dela, por exemplo)",
 					"ai":       "uma IA (atendimento por IA ou envio automático); isYou = foi este mesmo agente",
 				},
-			}, nil
+			}
+			if p.Lane != "" && m.auto != nil {
+				if l, lerr := m.auto.Lane(ctx, p.Lane); lerr == nil {
+					out["lane"] = laneView(l)
+				}
+			}
+			return out, nil
 		})
+}
+
+// laneView: a raia do token, em palavras que a IA entende (as regras que o servidor aplica a cada envio).
+func laneView(l automation.Lane) map[string]any {
+	domains := "qualquer um"
+	if len(l.AllowedDomains) > 0 {
+		domains = strings.Join(l.AllowedDomains, ", ")
+	}
+	return map[string]any{
+		"key": l.Key, "label": l.Label, "enabled": l.Enabled, "mode": l.Mode,
+		"modeNote":    "shadow = o que você enviar vira rascunho e nada vai ao cliente; live = envia de verdade",
+		"canInitiate": l.CanInitiate, "onlyInQueue": l.SegmentID != "",
+		"limits":     map[string]any{"maxTurnsPerConversation": l.MaxTurns, "maxConsecutiveWithoutReply": l.MaxConsecutive, "perContactPerDay": l.ContactDaily, "humanQuietMinutes": l.HumanQuietMinutes},
+		"staleHours": l.StaleHours, "requireSources": l.RequireSources,
+		"rules": []string{
+			"Você é uma atendente mínima: responda com naturalidade, sem se apresentar como IA (o seu nome já aparece acima da mensagem).",
+			"Responda só a conversas da raia (conversation_id). Para achar conversas paradas sem atendimento, use list_unattended; para ser avisada de respostas, wait_for_replies.",
+			"Se um atendente está na conversa ou ela foi passada para uma pessoa, não escreva (humano_ativo, passada_para_humano).",
+			"Foto ou documento do cliente, pedido de atendente ou reclamação: use request_human.",
+			"Dúvida que depende de informação de fora (regra do governo, lei, prazo, valor oficial): pesquise em fontes oficiais atuais, responda com o que encontrou e informe as páginas em sources" + map[bool]string{true: " (obrigatório nesta raia: sem sources a resposta é recusada, código fontes)", false: ""}[l.RequireSources] + ". Se não achar com segurança, diga que vai confirmar e use request_human.",
+			"Nunca peça nem cite senhas, códigos de verificação, cartão ou chave PIX.",
+			"Links só destes domínios: " + domains + ".",
+		},
+		"howToHandOff": "request_human(conversation_id, reason, summary)",
+	}
 }

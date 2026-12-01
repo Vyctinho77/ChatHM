@@ -9,8 +9,9 @@ import { cn } from "@/lib/cn";
 import { Skeleton } from "@/components/Skeleton";
 import { useMe } from "@/features/auth/api";
 import { DomainInput } from "./DomainInput";
+import type { Lane } from "@/features/automation/lanes";
 
-type AiSettings = { enabled: boolean; maskDocuments: boolean; maskPhones: boolean; allowWrite: boolean; allowSend: boolean; allowAutomation?: boolean; allowAttend?: boolean; maskEmails: boolean; strictPrivacy: boolean; allowOauth: boolean; oauthRedirectHosts: string[] };
+type AiSettings = { enabled: boolean; maskDocuments: boolean; maskPhones: boolean; allowWrite: boolean; allowSend: boolean; allowAutomation?: boolean; allowAttend?: boolean; showContactPhone?: boolean; maskEmails: boolean; strictPrivacy: boolean; allowOauth: boolean; oauthRedirectHosts: string[] };
 type Grant = { id: string; client: string; level: "read" | "write" | "send"; createdAt: string; lastUsedAt?: string; owner?: string };
 type AiToken = {
   id: string;
@@ -24,6 +25,8 @@ type AiToken = {
   revoked: boolean;
   expired: boolean;
   owner?: string;
+  /** Raia da IA a que o token está preso (só atendente autônomo). Vazio = atendente livre. */
+  lane?: string;
 };
 type Created = { token: string; info: AiToken };
 
@@ -223,7 +226,8 @@ function NewToken({ onClose, allowWrite, allowSend, allowAutomation, allowAttend
         </div>
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <Field label="Nome do token" placeholder="Ex.: Claude no meu notebook" value={name} maxLength={80} autoFocus error={nameError} onChange={(e) => setName(e.target.value)} />
+          <Field label="Nome do agente" placeholder="Ex.: HM Financeiro" value={name} maxLength={80} autoFocus error={nameError} onChange={(e) => setName(e.target.value)} />
+          <p className="-mt-2 text-xs text-muted">É o nome que aparece nas mensagens que este agente envia e que separa as respostas pendentes de cada agente. Crie um token para cada agente (Chefão, HM Financeiro, ECAC…), cada um só com o acesso de que precisa. Ao renovar, use o mesmo nome.</p>
           <label className="flex flex-col gap-1.5 text-sm">
             <span className="font-medium">Validade</span>
             <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-10 rounded-lg border border-line bg-elevated px-3 text-sm outline-none focus:border-accent">
@@ -370,7 +374,7 @@ export function AiAccessCard() {
           <div className="divide-y divide-line/60 border-t border-line/60 pb-4">
             <Toggle checked={s.allowWrite} disabled={save.isPending} onChange={v => change({ allowWrite: v })} label="Permitir alterações" info={{ body: "Etiquetas, observações, lembretes, agenda e rascunhos, conforme os acessos da pessoa que conectou o assistente." }} />
             <Toggle checked={s.allowSend} disabled={save.isPending || !s.allowWrite} onChange={v => change({ allowSend: v })} label="Permitir pedidos de envio" hint={s.allowWrite ? undefined : "Requer alterações"} info={{ body: "O assistente sugere a mensagem e você decide se envia." }} />
-            <Toggle checked={!!s.allowAutomation} disabled={save.isPending || !s.allowSend} onChange={v => change({ allowAutomation: v })} label="Permitir envios automáticos" hint={s.allowSend ? undefined : "Requer pedidos de envio"} info={{ body: "A IA inicia avisos aos clientes. Em Envios automáticos → Assuntos, escolha quais podem enviar sem aprovação." }} />
+            <Toggle checked={!!s.allowAutomation} disabled={save.isPending || !s.allowSend} onChange={v => change({ allowAutomation: v })} label="Permitir envios automáticos" hint={s.allowSend ? undefined : "Requer pedidos de envio"} info={{ body: "A IA inicia avisos aos clientes. Em Atendimento por IA → Assuntos, escolha quais podem enviar sem aprovação." }} />
             <Toggle checked={!!s.allowAttend} disabled={save.isPending || !s.allowSend} onChange={v => { if (v) { setError(""); setConfirmAttend(true); } else change({ allowAttend: false }); }} label="Permitir atendente autônomo" hint={s.allowSend ? undefined : "Requer pedidos de envio"} info={{ body: "Permite que a IA envie e responda sem aprovação, como um atendente. As proteções do servidor continuam valendo." }} />
             {s.allowAutomation && <Link to="/automacao" className="block py-2 text-xs font-medium text-brand-ink hover:underline">Definir assuntos e autonomia de envio</Link>}
           </div>
@@ -384,6 +388,14 @@ export function AiAccessCard() {
           <div className="divide-y divide-line/60 border-t border-line/60">
             <Toggle checked={s.maskDocuments} disabled={save.isPending} onChange={v => change({ maskDocuments: v })} label="Ocultar CPF e CNPJ" info={{ body: "Documentos são substituídos por uma indicação de dado oculto." }} />
             <Toggle checked={s.maskPhones} disabled={save.isPending} onChange={v => change({ maskPhones: v })} label="Ocultar telefones" info={{ body: "Exibe apenas os quatro últimos dígitos." }} />
+            <Toggle
+              checked={!!s.showContactPhone}
+              disabled={save.isPending || s.strictPrivacy}
+              onChange={v => change({ showContactPhone: v })}
+              label="Mostrar o telefone do cliente no cadastro"
+              hint={s.strictPrivacy ? "Desligado pela proteção adicional." : undefined}
+              info={{ body: "A IA vê o número completo do campo telefone do cadastro do contato (por exemplo, para achar o cliente no Asaas). Números escritos dentro das mensagens continuam ocultos, e aplicativos conectados por login nunca recebem o telefone." }}
+            />
             <Toggle checked={s.maskEmails} disabled={save.isPending} onChange={v => change({ maskEmails: v })} label="Ocultar e-mails" />
             <Toggle checked={s.strictPrivacy} disabled={save.isPending} onChange={v => change({ strictPrivacy: v })} label="Proteção adicional" info={{ body: "Abrevia sobrenomes e oculta as observações internas dos contatos." }} />
           </div>
@@ -433,6 +445,7 @@ export function AiAccessCard() {
                       <code>{t.prefix}…</code> · {t.scopes.includes("attend") ? "atendente autônomo (envia e responde sozinho)" : t.scopes.includes("automate") ? "leitura, escrita, pedidos de envio e envios automáticos" : t.scopes.includes("send") ? "leitura, escrita e pedidos de envio" : t.scopes.includes("write") ? "leitura e escrita" : "só leitura"} · {t.revoked ? "revogado" : t.expired ? "expirado" : `vale até ${date(t.expiresAt)}`} · {t.lastUsedAt ? `usado em ${date(t.lastUsedAt)}` : "nunca usado"}
                     </p>
                   </div>
+                  {!inactive && admin && t.scopes.includes("attend") && <TokenLane token={t} onError={setError} />}
                   {!inactive && (
                     <Button type="button" variant="ghost" disabled={revoke.isPending} aria-label={`Revogar ${t.name}`} onClick={() => revoke.mutate(t.id)}>
                       <Trash2 className="size-4" /> Revogar
@@ -492,5 +505,25 @@ export function AiAccessCard() {
       </Modal>}
       {creating && <NewToken allowWrite={s.allowWrite} allowSend={s.allowSend} allowAutomation={!!s.allowAutomation} allowAttend={!!s.allowAttend} admin={admin} onClose={() => setCreating(false)} />}
     </section>
+  );
+}
+
+/** Prende (ou solta) um token do atendente autônomo a uma raia da IA. Só administrador. */
+function TokenLane({ token, onError }: { token: AiToken; onError: (m: string) => void }) {
+  const qc = useQueryClient();
+  const lanes = useQuery({ queryKey: ["automation", "lanes"], queryFn: async () => (await get<{ lanes: Lane[] }>("/automation/lanes")).lanes });
+  const bind = useMutation({
+    mutationFn: (laneKey: string) => api<void>("PUT", `/ai/tokens/${token.id}/lane`, { laneKey }),
+    onSuccess: () => { onError(""); void qc.invalidateQueries({ queryKey: ["ai", "tokens"] }); },
+    onError: (e) => onError(errorMessage(e)),
+  });
+  return (
+    <label className="flex shrink-0 flex-col gap-1 text-[11px] text-muted">
+      <span className="flex items-center gap-1">Raia da IA<InfoTip title="Raia da IA">Presa a uma raia, este token só age pelas regras dela (modo sombra ou valendo, fila, limites). Sem raia, é o atendente livre de antes. Configure as raias em Atendimento por IA → Raias.</InfoTip></span>
+      <select aria-label={`Raia de ${token.name}`} value={token.lane ?? ""} disabled={bind.isPending || lanes.isPending} onChange={(e) => bind.mutate(e.target.value)} className="h-8 max-w-44 rounded-lg border border-line/60 bg-app/50 px-2 text-xs text-fg outline-none focus:border-brand">
+        <option value="">Sem raia (livre)</option>
+        {(lanes.data ?? []).map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
+      </select>
+    </label>
   );
 }

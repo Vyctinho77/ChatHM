@@ -5,21 +5,27 @@ import { conversationKeys } from "@/features/conversations/store.api";
 import type { Conversation, Message } from "@/features/conversations/types";
 import { connectionKey, type Connection, type HistoryProgress } from "@/features/whatsapp/api";
 import { reminderKey } from "@/features/conversations/reminders";
+import { applyInternalEvent } from "@/features/internal/api";
+import { pushNotice } from "@/lib/notices";
 import { applyTyping, clearTyping, type TypingUpdate } from "@/features/conversations/typing";
 import { playIncomingSound } from "@/lib/sounds";
+import { applyPresence, presenceKey, type Presence } from "@/features/team/presence";
 
 type ServerEvent =
   | { type: "conversation.updated"; data: Conversation }
   | { type: "conversation.removed"; data: { id: string } }
   | { type: "conversation.reminder.updated"; data: { id: string } }
+  | { type: "conversation.notice"; data: { id: string; kind: "closed_for_all" | "handed_over"; by?: string; contact?: string } }
   | { type: "conversation.typing"; data: TypingUpdate }
   | { type: "message.created"; data: Message }
   | { type: "message.updated"; data: Message }
   | { type: "whatsapp.status"; data: Omit<Connection, "qr" | "simulator"> }
-  | { type: "whatsapp.qr"; data: Connection["qr"] };
+  | { type: "whatsapp.qr"; data: Connection["qr"] }
+  | { type: "presence"; data: { userId: string; online: boolean } };
 // History import progresses independently from the live connection.
 type HistoryEvent = { type: "whatsapp.sync"; data: HistoryProgress } | { type: "contact.avatar"; data: { contactId: string } }
-  | { type: "ai.suggestion"; data: { conversationId: string; id: string } };
+  | { type: "ai.suggestion"; data: { conversationId: string; id: string } }
+  | { type: "internal.message.created" | "internal.message.updated" | "internal.read"; data: unknown };
 
 const sortByLast = (a: Conversation, b: Conversation) =>
   (b.lastMessage?.sentAt ?? "").localeCompare(a.lastMessage?.sentAt ?? "");
@@ -49,6 +55,15 @@ export function applyRealtimeEvent(qc: QueryClient, ev: ServerEvent | HistoryEve
     case "conversation.reminder.updated":
       void qc.invalidateQueries({ queryKey: reminderKey });
       break;
+    case "conversation.notice": {
+      // Outra pessoa mudou o atendimento em que estou: aviso curto na tela.
+      const { id, kind, by, contact } = ev.data;
+      const who = by || "Alguém";
+      const of = contact ? ` de ${contact}` : "";
+      if (kind === "handed_over") pushNotice({ id: `notice:${kind}:${id}`, text: `${who} passou o atendimento${of} para você.`, link: { to: `/conversas/${id}`, label: "Abrir" } });
+      else pushNotice({ id: `notice:${kind}:${id}`, text: `${who} encerrou o atendimento${of} para todos.` });
+      break;
+    }
     case "conversation.typing":
       // Never retain typing state for conversations outside the current visible list.
       if (qc.getQueryData<Conversation[]>(conversationKeys.list)?.some((c) => c.id === ev.data.conversationId && c.status !== "closed")) applyTyping(ev.data);
@@ -64,6 +79,9 @@ export function applyRealtimeEvent(qc: QueryClient, ev: ServerEvent | HistoryEve
       });
       break;
     }
+    case "presence":
+      qc.setQueryData<Presence>(presenceKey, (old) => applyPresence(old, ev.data));
+      break;
     case "whatsapp.status":
       if (ev.data.state !== "connected") clearTyping();
       qc.setQueryData<Connection>(connectionKey, (old) => ({
@@ -83,6 +101,11 @@ export function applyRealtimeEvent(qc: QueryClient, ev: ServerEvent | HistoryEve
       // Nova foto de perfil: recarrega listas que mostram avatares.
       void qc.invalidateQueries({ queryKey: ["contacts"] });
       void qc.invalidateQueries({ queryKey: conversationKeys.list });
+      break;
+    case "internal.message.created":
+    case "internal.message.updated":
+    case "internal.read":
+      applyInternalEvent(qc, ev);
       break;
     case "whatsapp.sync":
       qc.setQueryData<Connection>(connectionKey, (old) => old ? { ...old, sync: ev.data } : old);
@@ -137,6 +160,7 @@ export function useRealtime(enabled: boolean) {
           void qc.invalidateQueries({ queryKey: conversationKeys.list });
           void qc.invalidateQueries({ queryKey: connectionKey });
           void qc.invalidateQueries({ queryKey: reminderKey });
+          void qc.invalidateQueries({ queryKey: presenceKey }); // ficou um tempo sem receber entradas e saídas
         }
         attempt = 0;
         stopPolling();

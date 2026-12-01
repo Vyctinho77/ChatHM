@@ -17,6 +17,8 @@ type Config struct {
 	LogLevel    slog.Level
 	DatabaseURL string
 	AutoMigrate bool
+	// Conexões do pool do app com o banco (DB_MAX_CONNS / DB_MIN_CONNS). Vazio = padrão seguro para o pooler do Supabase (10 e 2).
+	DBMaxConns, DBMinConns int
 
 	// Origens do frontend autorizadas (CORS com credenciais).
 	AllowedOrigins []string
@@ -60,6 +62,13 @@ type Config struct {
 	SeedExampleData   bool   // SEED_EXAMPLE_DATA: cria segmentos de exemplo na primeira subida (só desenvolvimento)
 	SetupToken        string // SETUP_TOKEN: exigido na tela de configuração inicial (opcional)
 	FFmpegBin         string // FFMPEG_BIN: caminho do ffmpeg (vazio = PATH)
+	// Transcrição de mensagens de voz (whisper.cpp, local e gratuita). Desligada sem WHISPER_BIN e WHISPER_MODEL.
+	WhisperBin        string // WHISPER_BIN: whisper-cli
+	WhisperModel      string // WHISPER_MODEL: arquivo do modelo ggml
+	WhisperLang       string // WHISPER_LANG: idioma (padrão pt)
+	WhisperThreads    int    // WHISPER_THREADS: núcleos (padrão: metade)
+	WhisperMaxSeconds int    // WHISPER_MAX_SECONDS: áudios mais longos não são transcritos (padrão 600)
+	WhisperMinFreeMB  int    // WHISPER_MIN_FREE_MB: só transcreve com esta memória livre (padrão 1000; -1 desliga a proteção)
 	FFprobeBin        string // FFPROBE_BIN: caminho do ffprobe (vazio = PATH)
 }
 
@@ -93,7 +102,13 @@ func Load() (Config, error) {
 		WebDir:            os.Getenv("WEB_DIR"),
 		FFmpegBin:         os.Getenv("FFMPEG_BIN"),
 		FFprobeBin:        os.Getenv("FFPROBE_BIN"),
+		WhisperBin:        os.Getenv("WHISPER_BIN"),
+		WhisperModel:      os.Getenv("WHISPER_MODEL"),
+		WhisperLang:       os.Getenv("WHISPER_LANG"),
 	}
+	cfg.WhisperThreads, _ = strconv.Atoi(os.Getenv("WHISPER_THREADS"))
+	cfg.WhisperMaxSeconds, _ = strconv.Atoi(os.Getenv("WHISPER_MAX_SECONDS"))
+	cfg.WhisperMinFreeMB, _ = strconv.Atoi(os.Getenv("WHISPER_MIN_FREE_MB"))
 	cfg.MaxAttachment = 25 << 20
 	if v := os.Getenv("MAX_ATTACHMENT_MB"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -101,6 +116,15 @@ func Load() (Config, error) {
 			return cfg, errors.New("MAX_ATTACHMENT_MB deve estar entre 1 e 100")
 		}
 		cfg.MaxAttachment = int64(n) << 20
+	}
+	for name, dst := range map[string]*int{"DB_MAX_CONNS": &cfg.DBMaxConns, "DB_MIN_CONNS": &cfg.DBMinConns} {
+		if v := os.Getenv(name); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 || n > 200 {
+				return cfg, errors.New(name + " deve ser um número de conexões entre 1 e 200")
+			}
+			*dst = n
+		}
 	}
 	cfg.HistoryMediaBudget = 2048 << 20 // 2 GB
 	if v := os.Getenv("HISTORY_MEDIA_MAX_MB"); v != "" {

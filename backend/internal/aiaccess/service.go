@@ -65,6 +65,10 @@ type Settings struct {
 	AllowAutomation bool `json:"allowAutomation"`
 	// AllowAttend libera tokens "attend": a IA conversa e envia como um atendente.
 	AllowAttend bool `json:"allowAttend"`
+	// ShowContactPhone mostra à IA o telefone do CADASTRO do contato por inteiro (o campo "phone"), mesmo com "Ocultar telefones" ligado:
+	// é o que permite casar o cliente do Asaas com o contato. Números dentro de mensagens seguem ocultos. Não vale para clientes OAuth
+	// nem no modo estrito.
+	ShowContactPhone bool `json:"showContactPhone"`
 }
 
 // Token é um token pessoal (nunca inclui o segredo).
@@ -79,6 +83,7 @@ type Token struct {
 	Revoked    bool       `json:"revoked"`
 	Expired    bool       `json:"expired"`
 	Provider   string     `json:"provider"`        // claude | chatgpt | grok | gemini | other | ""
+	Lane       string     `json:"lane"`            // raia a que o token está preso ("" = nenhuma)
 	Owner      string     `json:"owner,omitempty"` // só na visão do administrador
 	OwnerID    string     `json:"ownerId,omitempty"`
 }
@@ -106,6 +111,10 @@ type Principal struct {
 	// Provider e App identificam a IA (a tela mostra a logo do provedor nas mensagens automáticas).
 	Provider string
 	App      string
+	// Lane: a raia a que este token do atendente autônomo está preso (docs/mcp-raia.md); vazio = sem raia.
+	Lane string
+	// Agent: o nome deste agente (o nome dado ao token, ex.: "HM Financeiro"; em conexões por login, o aplicativo). Distingue vários agentes da mesma pessoa e do mesmo provedor.
+	Agent string
 }
 
 type Service struct {
@@ -133,13 +142,13 @@ func NewService(db *pgxpool.Pool) *Service {
 
 // --- configuração ----------------------------------------------------------
 
-const selectSettings = `SELECT enabled, mask_documents, mask_phones, allow_write, allow_send, mask_emails, strict_privacy, allow_oauth, oauth_redirect_hosts, allow_automation, allow_attend FROM ai_settings WHERE id`
+const selectSettings = `SELECT enabled, mask_documents, mask_phones, allow_write, allow_send, mask_emails, strict_privacy, allow_oauth, oauth_redirect_hosts, allow_automation, allow_attend, show_contact_phone FROM ai_settings WHERE id`
 
 func (s *Service) Settings(ctx context.Context) (Settings, error) {
 	var st Settings
 	scan := func() error {
 		return s.db.QueryRow(ctx, selectSettings).
-			Scan(&st.Enabled, &st.MaskDocuments, &st.MaskPhones, &st.AllowWrite, &st.AllowSend, &st.MaskEmails, &st.StrictPrivacy, &st.AllowOAuth, &st.OAuthRedirectHosts, &st.AllowAutomation, &st.AllowAttend)
+			Scan(&st.Enabled, &st.MaskDocuments, &st.MaskPhones, &st.AllowWrite, &st.AllowSend, &st.MaskEmails, &st.StrictPrivacy, &st.AllowOAuth, &st.OAuthRedirectHosts, &st.AllowAutomation, &st.AllowAttend, &st.ShowContactPhone)
 	}
 	err := scan()
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -164,12 +173,12 @@ func (s *Service) SetSettings(ctx context.Context, actorID, ip string, in Settin
 	}
 	err = database.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE ai_settings SET enabled = $1, mask_documents = $2, mask_phones = $3,
-			allow_write = $5, allow_send = $6, mask_emails = $7, strict_privacy = $8, allow_oauth = $9, oauth_redirect_hosts = $10, allow_automation = $11, allow_attend = $12,
-			updated_at = now(), updated_by = $4 WHERE id`, in.Enabled, in.MaskDocuments, in.MaskPhones, actorID, in.AllowWrite, in.AllowSend, in.MaskEmails, in.StrictPrivacy, in.AllowOAuth, hosts, in.AllowAutomation, in.AllowAttend); err != nil {
+			allow_write = $5, allow_send = $6, mask_emails = $7, strict_privacy = $8, allow_oauth = $9, oauth_redirect_hosts = $10, allow_automation = $11, allow_attend = $12, show_contact_phone = $13,
+			updated_at = now(), updated_by = $4 WHERE id`, in.Enabled, in.MaskDocuments, in.MaskPhones, actorID, in.AllowWrite, in.AllowSend, in.MaskEmails, in.StrictPrivacy, in.AllowOAuth, hosts, in.AllowAutomation, in.AllowAttend, in.ShowContactPhone); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Entry{ActorID: actorID, Action: "ai.settings.update", TargetType: "ai_settings", IP: ip,
-			Metadata: map[string]any{"enabled": in.Enabled, "maskDocuments": in.MaskDocuments, "maskPhones": in.MaskPhones, "allowWrite": in.AllowWrite, "allowSend": in.AllowSend, "maskEmails": in.MaskEmails, "strictPrivacy": in.StrictPrivacy, "allowOauth": in.AllowOAuth, "oauthRedirectHosts": hosts}})
+			Metadata: map[string]any{"enabled": in.Enabled, "maskDocuments": in.MaskDocuments, "maskPhones": in.MaskPhones, "allowWrite": in.AllowWrite, "allowSend": in.AllowSend, "maskEmails": in.MaskEmails, "strictPrivacy": in.StrictPrivacy, "allowOauth": in.AllowOAuth, "oauthRedirectHosts": hosts, "showContactPhone": in.ShowContactPhone}})
 	})
 	if err != nil {
 		return Settings{}, err
@@ -286,7 +295,7 @@ func (s *Service) Create(ctx context.Context, userID, ip, name string, ttlDays i
 func (s *Service) List(ctx context.Context, userID string, all bool) ([]Token, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT t.id::text, t.name, t.prefix, t.scopes, t.expires_at, t.created_at, t.last_used_at, t.revoked_at IS NOT NULL,
-		       t.expires_at <= now(), u.name, u.id::text, t.provider
+		       t.expires_at <= now(), u.name, u.id::text, t.provider, coalesce(t.lane_key, '')
 		  FROM api_tokens t JOIN users u ON u.id = t.user_id
 		 WHERE ($2::boolean OR t.user_id = $1)
 		 ORDER BY t.created_at DESC LIMIT 200`, userID, all)
@@ -297,7 +306,7 @@ func (s *Service) List(ctx context.Context, userID string, all bool) ([]Token, e
 	out := []Token{}
 	for rows.Next() {
 		var t Token
-		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &t.Scopes, &t.ExpiresAt, &t.CreatedAt, &t.LastUsedAt, &t.Revoked, &t.Expired, &t.Owner, &t.OwnerID, &t.Provider); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &t.Scopes, &t.ExpiresAt, &t.CreatedAt, &t.LastUsedAt, &t.Revoked, &t.Expired, &t.Owner, &t.OwnerID, &t.Provider, &t.Lane); err != nil {
 			return nil, err
 		}
 		if !all {
@@ -343,13 +352,13 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (Principal, erro
 	)
 	err := s.db.QueryRow(ctx, `
 		SELECT t.id::text, t.prefix, t.scopes, t.token_hash, t.last_used_at, u.id::text, u.name, u.role = 'admin', u.role = 'manager',
-		       t.kind, t.grant_id::text, c.name, t.provider
+		       t.kind, t.grant_id::text, c.name, t.provider, t.name, coalesce(t.lane_key, '')
 		  FROM api_tokens t JOIN users u ON u.id = t.user_id
 		  LEFT JOIN oauth_grants g ON g.id = t.grant_id AND g.revoked_at IS NULL
 		  LEFT JOIN oauth_clients c ON c.client_id = g.client_id
 		 WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now() AND u.is_active
 		   AND (t.kind = 'personal' OR g.id IS NOT NULL)`, hashToken(raw)).
-		Scan(&p.TokenID, &p.Prefix, &p.Scopes, &hash, &last, &p.UserID, &p.Name, &p.Admin, &p.Manager, &kind, &grantID, &client, &p.Provider)
+		Scan(&p.TokenID, &p.Prefix, &p.Scopes, &hash, &last, &p.UserID, &p.Name, &p.Admin, &p.Manager, &kind, &grantID, &client, &p.Provider, &p.Agent, &p.Lane)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, ErrBadToken
 	}
@@ -392,10 +401,16 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (Principal, erro
 			p.Automate = true
 		}
 	}
+	if !p.Attend {
+		p.Lane = "" // a raia só vale para o atendente autônomo
+	}
 	if p.Provider == "" && p.OAuth {
 		p.Provider = providerOf(p.ClientName)
 	}
 	p.App = appName(p.Provider, p.ClientName)
+	if p.OAuth {
+		p.Agent = p.App // conexão por login: o nome do token é técnico; vale o aplicativo
+	}
 	if last == nil || time.Since(*last) > time.Minute {
 		_, _ = s.db.Exec(ctx, `UPDATE api_tokens SET last_used_at = now() WHERE id = $1`, p.TokenID)
 	}
@@ -464,7 +479,8 @@ func MaskerFor(st Settings, p Principal) Masker {
 	if p.OAuth {
 		return Masker{Documents: true, Phones: true, Emails: true, Addresses: true, Strict: st.StrictPrivacy}
 	}
-	return Masker{Documents: st.MaskDocuments, Phones: st.MaskPhones, Emails: st.MaskEmails, Addresses: st.MaskDocuments, Strict: st.StrictPrivacy}
+	return Masker{Documents: st.MaskDocuments, Phones: st.MaskPhones, Emails: st.MaskEmails, Addresses: st.MaskDocuments, Strict: st.StrictPrivacy,
+		OwnPhone: st.ShowContactPhone && !st.StrictPrivacy}
 }
 
 // validProvider: provedores de IA reconhecidos (cada um tem a sua logo na tela).
@@ -503,4 +519,41 @@ func appName(provider, client string) string {
 		return n
 	}
 	return "IA"
+}
+
+// BindLane (administrador) prende um token do atendente autônomo a uma raia, ou solta (laneKey vazio). Preso, só a raia vale para o token.
+func (s *Service) BindLane(ctx context.Context, actorID, ip, tokenID, laneKey string) error {
+	var scopes []string
+	var revoked bool
+	if !httpx.ValidUUID(tokenID) {
+		return ErrNotFound
+	}
+	if err := s.db.QueryRow(ctx, `SELECT scopes, revoked_at IS NOT NULL FROM api_tokens WHERE id = $1 AND kind = 'personal'`, tokenID).Scan(&scopes, &revoked); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if revoked {
+		return ErrNotFound
+	}
+	if laneKey != "" {
+		if !contains(scopes, ScopeAttend) {
+			return httpx.FieldErrors{"laneKey": "Só tokens do atendente autônomo podem ter uma raia."}
+		}
+		var one int
+		if err := s.db.QueryRow(ctx, `SELECT 1 FROM ai_lanes WHERE key = $1`, laneKey).Scan(&one); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return httpx.FieldErrors{"laneKey": "Raia não encontrada."}
+			}
+			return err
+		}
+	}
+	return database.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE api_tokens SET lane_key = NULLIF($2, '') WHERE id = $1`, tokenID, laneKey); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Entry{ActorID: actorID, Action: "ai.token.lane", TargetType: "api_token", TargetID: tokenID, IP: ip,
+			Metadata: map[string]any{"lane": laneKey}})
+	})
 }

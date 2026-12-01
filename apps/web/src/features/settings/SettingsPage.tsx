@@ -7,8 +7,11 @@ import { APP_VERSION } from "@/lib/version";
 import { DEMO } from "@/lib/env";
 import { regenerateRecoveryCodes, useMe } from "@/features/auth/api";
 import { ThemeSwitcher } from "@/features/shell/ThemeSwitcher";
+import { DuplicatesCard } from "./DuplicatesCard";
 import { HandoverCard } from "./HandoverCard";
+import { MicrophoneSettings } from "./MicrophoneSettings";
 import { SoundSettings } from "./SoundSettings";
+import { TransferSettings } from "./TransferSettings";
 
 /** Cartão de configuração. A explicação (`info`) fica atrás do botão "i", para a tela mostrar só o que importa. */
 function Card({ title, info, children }: { title: string; info?: React.ReactNode; children: React.ReactNode }) {
@@ -65,10 +68,27 @@ export function SettingsPage() {
 
         <ChangePassword />
 
+        {me.user.role === "admin" && (
+          <Card
+            title="Duplicatas"
+            info="Ao reconectar o WhatsApp, o mesmo chat pode chegar por dois endereços (o número e um identificador oculto) e as mensagens, os arquivos e até o contato ficam repetidos. Aqui você vê o que está repetido e, se quiser, corrige: fica uma cópia de cada e os contatos são unidos. Antes de corrigir, mostra o que será feito."
+          >
+            <DuplicatesCard />
+          </Card>
+        )}
+
         {me.user.role === "admin" && <HandoverCard />}
 
         <Card title="Sons e notificações" info="Efeitos ao enviar e receber mensagens e avisos sonoros de novas mensagens. As preferências ficam salvas neste navegador para a sua conta.">
           <SoundSettings />
+        </Card>
+
+        <Card title="Microfone" info="Ajusta a gravação das mensagens de voz e permite testar o microfone: grava 5 segundos, toca de volta e mostra a qualidade que o aparelho entrega. Se a voz sair oca, tente desligar a redução de ruído.">
+          <MicrophoneSettings />
+        </Card>
+
+        <Card title="Transferências" info="O que acontece com o seu lembrete quando você transfere uma conversa. A preferência fica salva neste navegador para a sua conta.">
+          <TransferSettings userId={me.user.id} />
         </Card>
 
         <Card title="Sobre o app">

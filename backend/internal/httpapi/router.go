@@ -19,6 +19,7 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/config"
 	"github.com/vyctinho77/chathm/backend/internal/conversations"
 	"github.com/vyctinho77/chathm/backend/internal/instance"
+	"github.com/vyctinho77/chathm/backend/internal/internalchat"
 	"github.com/vyctinho77/chathm/backend/internal/platform/httpx"
 	"github.com/vyctinho77/chathm/backend/internal/realtime"
 	"github.com/vyctinho77/chathm/backend/internal/segments"
@@ -26,6 +27,7 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/teams"
 	"github.com/vyctinho77/chathm/backend/internal/users"
 	"github.com/vyctinho77/chathm/backend/internal/whatsapp"
+	"github.com/vyctinho77/chathm/backend/internal/writing"
 )
 
 type Deps struct {
@@ -44,6 +46,7 @@ type Deps struct {
 	Instance      *instance.Service
 	AI            *aiaccess.Service
 	Automation    *automation.Service
+	InternalChat  *internalchat.Service
 	// Simulate habilita POST /dev/whatsapp/inbound (provedor fake em development).
 	Simulate func(whatsapp.InboundMessage)
 }
@@ -99,6 +102,13 @@ func NewRouter(d Deps) http.Handler {
 		autoSvc = automation.NewService(d.DB, d.Conversations, nil, nil, d.Logger)
 	}
 	autoH := automation.NewHandler(autoSvc, d.WhatsApp.Connected)
+	chatSvc := d.InternalChat
+	if chatSvc == nil {
+		chatSvc = internalchat.NewService(d.DB, d.Hub) // sem armazenamento: anexos indisponíveis
+		chatSvc.SetConversations(d.Conversations)
+	}
+	chatH := internalchat.NewHandler(chatSvc)
+	writingH := writing.NewHandler(writing.NewService(d.DB))
 	oauthH := aiaccess.NewOAuthHandler(aiSvc, baseURL)
 	mcpH := aiaccess.NewMCP(aiSvc, d.Conversations, d.Segments, d.Tags, agendaSvc, d.Teams, d.Users, autoSvc, d.Config.AllowedOrigins, d.Logger)
 
@@ -115,7 +125,8 @@ func NewRouter(d Deps) http.Handler {
 	// MCP (acesso por IA): só token Bearer, sem cookie; independe da sessão do app.
 	mcpH.SetBaseURL(baseURL)
 	r.Handle("/mcp", mcpH)
-	oauthH.Routes(r) // /.well-known/oauth-*, /oauth/register|authorize|token|revoke
+	r.Get("/mcp/replies", mcpH.ServeReplies) // espera de respostas por HTTP simples, para quem não tem endereço público
+	oauthH.Routes(r)                         // /.well-known/oauth-*, /oauth/register|authorize|token|revoke
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(d.Auth.LoadSession)
@@ -143,11 +154,15 @@ func NewRouter(d Deps) http.Handler {
 			agendaH.Routes(r)
 			aiH.Routes(r)
 			autoH.Routes(r)
+			chatH.Routes(r)
+			writingH.Routes(r)
+			r.Get("/presence", d.Hub.PresenceHandler())
 			r.Get("/ws", d.Hub.Handler(validateWS))
 
 			r.Group(func(r chi.Router) {
 				r.Use(auth.RequireAdmin)
 				usersH.AdminRoutes(r)
+				convsH.AdminRoutes(r)
 				d.Auth.AdminRoutes(r)
 				if d.Instance != nil {
 					instance.NewHandler(d.Instance, d.Auth).Routes(r)

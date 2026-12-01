@@ -5,13 +5,18 @@ import { Menu, MenuItem } from "@/components/Menu";
 import { IconButton } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";
+import { EmojiPicker } from "./Reactions";
 import { useVoiceRecorder } from "./useVoiceRecorder";
 import { recordingError } from "./voiceCapture";
 import { getDraft, setDraft } from "./drafts";
 import type { OutgoingDraft } from "./store";
 import { AttachmentPreview, type AttachmentSelection } from "./AttachmentPreview";
+import { MentionPopup } from "./MentionPopup";
+import { useAccentTextarea } from "./useAccentTextarea";
+import { SpellBackdrop } from "./SpellCheck";
+import { useSpellcheck } from "./useSpellcheck";
+import { applyMention, extractMentions, filterPeople, findMentionQuery, mentionListId, mentionOptionId, type MentionPerson, type MentionRef } from "./mentions";
 
-const quickEmojis = ["😀", "😉", "🙏", "👍", "👏", "✅", "📄", "📎", "⏰", "💰", "🎉", "❤️"];
 
 const MAX_FILE = 25 * 1024 * 1024; // padrão do servidor (MAX_ATTACHMENT_MB); a validação real é do backend
 
@@ -49,6 +54,9 @@ export function Composer({
   edit,
   onCancelEdit,
   onSaveEdit,
+  mentionPeople,
+  myId,
+  attachExtras,
 }: {
   /** Mensagem sendo respondida: aparece como citação acima do campo e vai junto no envio. */
   reply?: { author: string; text: string } | null;
@@ -56,7 +64,13 @@ export function Composer({
   /** Edição de uma mensagem enviada: o campo começa com o texto atual; Enter salva, Esc cancela. */
   edit?: { id: string; text: string } | null;
   onCancelEdit?: () => void;
-  onSaveEdit?: (text: string) => Promise<void>;
+  onSaveEdit?: (text: string, mentions?: MentionRef[]) => Promise<void>;
+  /** Chat interno: quem pode ser mencionado com @ (liga o autocompletar e a lista de quem foi citado no envio). */
+  mentionPeople?: MentionPerson[];
+  /** Quem está escrevendo (não aparece na lista de menções). */
+  myId?: string;
+  /** Itens a mais no menu de anexar (o chat interno acrescenta "Conversa de cliente"). */
+  attachExtras?: { label: string; icon: React.ReactNode; onClick: () => void }[];
   conversationId: string;
   disabled?: boolean;
   disabledReason?: string;
@@ -70,8 +84,15 @@ export function Composer({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [attachments, setAttachments] = useState<AttachmentSelection | null>(null);
+  // @menção: posição do cursor, item escolhido na lista, lista dispensada com Esc e quem foi escolhido (nome → id).
+  const [caret, setCaret] = useState(0);
+  const [mentionIdx, setMentionIdx] = useState(0);
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  const picked = useRef(new Map<string, string>());
   const reducedMotion = useReducedMotion();
   const ta = useRef<HTMLTextAreaElement>(null);
+  // Corretor de acentos (preferência em Configurações → Escrita): vale para o texto digitado neste campo.
+  const accent = useAccentTextarea({ ref: ta, onValue: (v, caret) => { update(v); setCaret(caret); } });
   const docInput = useRef<HTMLInputElement>(null);
   const imgInput = useRef<HTMLInputElement>(null);
   const hdInput = useRef<HTMLInputElement>(null);
@@ -90,8 +111,49 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text]);
 
+  // Sublinhado das palavras que não existem e cartão de sugestões no botão direito.
+  const spell = useSpellcheck({
+    ref: ta, text, caret,
+    onReplace: (start, end, to) => {
+      update(text.slice(0, start) + to + text.slice(end));
+      const at = start + to.length;
+      setCaret(at);
+      requestAnimationFrame(() => { ta.current?.focus(); ta.current?.setSelectionRange(at, at); });
+    },
+  });
+
+  const mentionQuery = mentionPeople ? findMentionQuery(text, caret) : null;
+  if (!mentionQuery && dismissedAt !== null) setDismissedAt(null);
+  const mentionOptions = mentionQuery && mentionQuery.start !== dismissedAt ? filterPeople(mentionPeople ?? [], mentionQuery.query, myId ?? "") : [];
+  const mentionOpen = mentionOptions.length > 0;
+  const activeMention = mentionOpen ? Math.min(mentionIdx, mentionOptions.length - 1) : 0;
+
+  function pickMention(p: MentionPerson) {
+    if (!mentionQuery) return;
+    const next = applyMention(text, mentionQuery.start, caret, p.name);
+    picked.current.set(p.name, p.id);
+    update(next.text);
+    setCaret(next.caret);
+    requestAnimationFrame(() => {
+      ta.current?.focus();
+      ta.current?.setSelectionRange(next.caret, next.caret);
+    });
+  }
+
+  /** Coloca o emoji onde está o cursor (ou no lugar do trecho selecionado) e deixa o cursor depois dele. A cartela continua aberta para escolher mais. */
+  function insertEmoji(emoji: string) {
+    const el = ta.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? start;
+    update(text.slice(0, start) + emoji + text.slice(end));
+    const at = start + emoji.length;
+    setCaret(at);
+    requestAnimationFrame(() => ta.current?.setSelectionRange(at, at));
+  }
+
   function update(v: string) {
     setText(v);
+    setMentionIdx(0);
     if (!edit) setDraft(conversationId, v); // editar não mexe no rascunho da conversa
   }
 
@@ -102,13 +164,13 @@ export function Composer({
   }, [focusKey]);
 
   async function saveEdit() {
-    const t = text.trim();
+    const t = accent.finish(text.trim());
     if (!edit || !t || saving) return;
     if (t === edit.text.trim()) return onCancelEdit?.();
     setSaving(true);
     setError("");
     try {
-      await onSaveEdit?.(t);
+      await onSaveEdit?.(t, mentionPeople ? extractMentions(t, mentionPeople, picked.current) : undefined);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível editar.");
     } finally {
@@ -118,13 +180,34 @@ export function Composer({
 
   function sendText() {
     if (edit) return void saveEdit();
-    const t = text.trim();
+    const t = accent.finish(text.trim());
     if (!t || disabled) return;
-    onSend({ kind: "text", text: t });
+    const mentions = mentionPeople ? extractMentions(t, mentionPeople, picked.current) : [];
+    onSend({ kind: "text", text: t, ...(mentions.length ? { mentions } : {}) });
+    picked.current.clear();
+    accent.reset();
     update("");
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (accent.onKeyDown(e)) return; // Backspace logo depois de uma correção de acento desfaz a correção
+    if (mentionOpen && !e.nativeEvent.isComposing) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setMentionIdx((activeMention + (e.key === "ArrowDown" ? 1 : mentionOptions.length - 1)) % mentionOptions.length);
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        pickMention(mentionOptions[activeMention]!);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setDismissedAt(mentionQuery!.start);
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       sendText();
@@ -225,6 +308,7 @@ export function Composer({
       {attachments && <AttachmentPreview selection={attachments} onClose={() => setAttachments(null)} onSend={onSend} />}
       {error && <p className="px-2 pb-1 text-xs text-danger">{error}</p>}
       <div className="relative">
+      {mentionOpen && <MentionPopup people={mentionOptions} index={activeMention} onPick={pickMention} onHover={setMentionIdx} />}
       {(reply || edit) && !recorder.recording && (
         <div className="mb-1 flex items-start gap-2 rounded-2xl bg-panel px-3 py-2 shadow-sm">
           <span className="mt-0.5 text-brand-ink [&>svg]:size-4">{edit ? <Pencil /> : <Reply />}</span>
@@ -253,29 +337,15 @@ export function Composer({
           <Menu
             align="left"
             placement="top"
-            className="grid w-64 grid-cols-6 gap-1 p-2"
+            // A cartela traz a própria moldura: sem a borda, o fundo e a sombra padrão do menu.
+            className="min-w-0 overflow-visible rounded-2xl border-0 bg-transparent p-0 shadow-none"
             trigger={({ toggle }) => (
               <IconButton label="Emojis" onClick={toggle}>
                 <Smile className="size-5" />
               </IconButton>
             )}
           >
-            {(close) =>
-              quickEmojis.map((e) => (
-                <button
-                  key={e}
-                  type="button"
-                  className="rounded-md p-1 text-xl hover:bg-hover"
-                  onClick={() => {
-                    update(text + e);
-                    close();
-                    ta.current?.focus();
-                  }}
-                >
-                  {e}
-                </button>
-              ))
-            }
+            {() => <EmojiPicker searchLabel="Pesquisar emoji" onPick={insertEmoji} />}
           </Menu>
           <Menu
             align="left"
@@ -304,6 +374,11 @@ export function Composer({
                 <MenuItem icon={<MapPin />} onClick={() => (sendLocation(), close())}>
                   Localização atual
                 </MenuItem>
+                {attachExtras?.map((x) => (
+                  <MenuItem key={x.label} icon={x.icon} onClick={() => (x.onClick(), close())}>
+                    {x.label}
+                  </MenuItem>
+                ))}
               </>
             )}
           </Menu>
@@ -311,17 +386,28 @@ export function Composer({
           <input ref={imgInput} type="file" multiple accept="image/jpeg,image/png,image/webp" hidden onChange={onFile("image")} />
           <input ref={hdInput} type="file" multiple accept="image/jpeg,image/png,image/webp" hidden onChange={onFile("image", true)} />
 
+          <div className="relative mx-1 min-w-0 flex-1">
+          <SpellBackdrop text={text} unknown={spell.unknown} backdrop={spell.backdrop} className="px-2 py-2 text-[14.2px] leading-[19px]" />
           <textarea
             ref={ta}
             rows={1}
             value={text}
-            onChange={(e) => update(e.target.value)}
+            onChange={accent.onChange}
             onKeyDown={onKeyDown}
+            onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
+            onClick={(e) => setCaret(e.currentTarget.selectionStart)}
             onPaste={onPaste}
+            {...(mentionPeople ? { role: "combobox", "aria-autocomplete": "list", "aria-expanded": mentionOpen, "aria-controls": mentionOpen ? mentionListId : undefined, "aria-activedescendant": mentionOpen ? mentionOptionId(mentionOptions[activeMention]!.id) : undefined } : {})}
             placeholder="Digite uma mensagem"
             aria-label="Mensagem"
-            className="mx-1 max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[13.5px] leading-5 outline-none placeholder:text-muted focus-visible:outline-none"
+            onScroll={spell.onScroll}
+            onContextMenu={spell.onContextMenu}
+            {...accent.attrs}
+            spellCheck={false} // o sublinhado e o cartão de sugestões são do ChatHM (useSpellcheck); o do navegador ficaria duplicado
+            className="relative z-10 block max-h-40 min-h-9 w-full min-w-0 resize-none bg-transparent px-2 py-2 text-[14.2px] leading-[19px] outline-none placeholder:text-muted focus-visible:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           />
+          {spell.card}
+          </div>
 
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
