@@ -26,3 +26,16 @@ pelo hardware, e a supressão nativa varia conforme navegador e dispositivo.
 
 Referências: [restrições de captura](https://www.w3.org/TR/mediacapture-streams/)
 e [filtros Web Audio](https://www.w3.org/TR/webaudio/#BiquadFilterNode).
+
+## Gravação sem som
+
+Os nós de Web Audio (fonte, filtros, destino) ficam guardados até o fim da gravação: sem
+referência o Chrome os descarta e o arquivo sai mudo de vez em quando. Se o `AudioContext`
+não estiver em `running` (política de autoplay), grava-se direto do microfone. Um medidor
+acompanha o pico do sinal; se a gravação (1 s ou mais) terminar sem som, ela não é enviada e
+o app avisa para gravar de novo.
+
+## Player
+
+Áudio recebido usa play e barras em cinza (escuro = já tocado, claro = a tocar), como no
+WhatsApp; o microfone na foto é verde (não ouvido) ou azul (ouvido).

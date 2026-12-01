@@ -76,9 +76,8 @@ export function AudioPlayer({
     ? playedAt
       ? { text: "text-audio-played-out", on: "bg-audio-played-out", off: "bg-audio-played-out/60", ring: "ring-out" }
       : { text: "text-out-fg", on: "bg-out-fg", off: "bg-out-fg/40", ring: "ring-out" }
-    : heard
-      ? { text: "text-audio-heard", on: "bg-audio-heard", off: "bg-audio-heard/35", ring: "ring-in" }
-      : { text: "text-audio-new", on: "bg-audio-new", off: "bg-audio-new/35", ring: "ring-in" };
+    : // Recebido: play e barras cinza como no WhatsApp; só o microfone da foto indica ouvido (azul) ou novo (verde).
+      { text: heard ? "text-audio-heard" : "text-audio-new", play: "text-audio-wave", on: "bg-audio-wave", off: "bg-audio-wave-off", ring: "ring-in" };
 
   useEffect(() => {
     if (!playing || url) return;
@@ -172,10 +171,10 @@ export function AudioPlayer({
           title={unavailable ? "Reprodução disponível quando o download de mídias for ativado (Fase 4)" : undefined}
           className={cn(
             "inline-flex size-8 items-center justify-center rounded-full hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/10",
-            tone.text,
+            "play" in tone ? tone.play : tone.text,
           )}
         >
-          {playing ? <Pause className="size-[18px] fill-current" /> : <Play className="size-[18px] fill-current" />}
+          {playing ? <Pause className="size-[18px] fill-current" strokeLinejoin="round" strokeWidth={3} /> : <Play className="size-[18px] fill-current" strokeLinejoin="round" strokeWidth={3} />}
         </button>
       </div>
       <div className="min-w-0 flex-1">

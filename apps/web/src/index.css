@@ -28,6 +28,8 @@
   /* Mensagens de voz recebidas (balão claro nos dois temas): verde = ainda não ouvida, azul = já ouvida. */
   --c-audio-new: #1b9a4b;
   --c-audio-heard: #1d6fd1;
+  --c-audio-wave: #6b7276; /* barras e play do áudio recebido, estilo WhatsApp: cinza escuro (já tocado) e claro (a tocar) */
+  --c-audio-wave-off: #c5c9cb;
   --c-audio-played-out: #7cc8ff; /* áudio enviado já ouvido pelo cliente, sobre o balão verde-oliva */
   --c-auth-bg: #eceeee;
   --c-input: #e7ebeb;
@@ -60,6 +62,8 @@
   --c-read: #53bdeb;
   --c-audio-new: #1b9a4b;
   --c-audio-heard: #1d6fd1;
+  --c-audio-wave: #6b7276;
+  --c-audio-wave-off: #c5c9cb;
   --c-audio-played-out: #7cc8ff;
   --c-auth-bg: #111111;
   --c-input: #242424;
@@ -93,6 +97,8 @@
   --color-read: var(--c-read);
   --color-audio-new: var(--c-audio-new);
   --color-audio-heard: var(--c-audio-heard);
+  --color-audio-wave: var(--c-audio-wave);
+  --color-audio-wave-off: var(--c-audio-wave-off);
   --color-audio-played-out: var(--c-audio-played-out);
   --color-danger: var(--c-danger);
   --color-warning: var(--c-warning);

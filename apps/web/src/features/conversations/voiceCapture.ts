@@ -9,7 +9,16 @@ export const voiceConstraints: MediaTrackConstraints = {
   autoGainControl: { ideal: false },
 };
 
-export type VoiceCapture = { stream: MediaStream; input: MediaStream; dispose: () => void };
+export type VoiceCapture = {
+  stream: MediaStream;
+  input: MediaStream;
+  /** Maior nível de sinal (0 a 1) captado desde a abertura; `null` quando não dá para medir. */
+  peak: () => number | null;
+  dispose: () => void;
+};
+
+/** Abaixo disso a gravação é considerada muda (ruído de fundo fica bem acima). */
+export const SILENT_PEAK = 0.002;
 
 export async function openVoiceCapture(): Promise<VoiceCapture> {
   const input = await navigator.mediaDevices.getUserMedia({ audio: voiceConstraints });
@@ -18,9 +27,16 @@ export async function openVoiceCapture(): Promise<VoiceCapture> {
   let context: AudioContext | undefined;
   let output: MediaStream | undefined;
   let disposed = false;
+  let peak: number | null = null;
+  let meter: ReturnType<typeof setInterval> | undefined;
+  // O Chrome descarta nós de Web Audio sem referência (coleta de lixo) e o áudio gravado sai mudo "às vezes":
+  // por isso eles ficam guardados até o fim da gravação.
+  let nodes: AudioNode[] = [];
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    if (meter) clearInterval(meter);
+    nodes = [];
     input.getTracks().forEach(track => track.stop());
     output?.getTracks().forEach(track => track.stop());
     if (context && context.state !== "closed") void context.close().catch(() => undefined);
@@ -29,6 +45,8 @@ export async function openVoiceCapture(): Promise<VoiceCapture> {
   try {
     context = new AudioContext({ sampleRate: 48_000 });
     await context.resume();
+    // Contexto suspenso (política de autoplay) entrega só silêncio: nesse caso grava direto do microfone.
+    if (context.state !== "running") throw new Error("audio context not running");
     const source = context.createMediaStreamSource(input);
     const highpass = context.createBiquadFilter();
     highpass.type = "highpass";
@@ -45,13 +63,31 @@ export async function openVoiceCapture(): Promise<VoiceCapture> {
     highpass.connect(lowpass);
     lowpass.connect(destination);
     // Não conecta aos alto-falantes: a própria voz não retorna ao microfone.
+    nodes = [source, highpass, lowpass, destination];
+    try {
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      lowpass.connect(analyser);
+      nodes.push(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      peak = 0;
+      meter = setInterval(() => {
+        analyser.getFloatTimeDomainData(samples);
+        for (const v of samples) peak = Math.max(peak ?? 0, Math.abs(v));
+      }, 100);
+    } catch {
+      peak = null; // sem medidor: não bloqueia a gravação
+    }
     output = destination.stream;
-    return { stream: output, input, dispose };
+    return { stream: output, input, peak: () => peak, dispose };
   } catch {
     // Se o navegador não permitir Web Audio, mantém a captura com supressão nativa.
+    if (meter) clearInterval(meter);
+    nodes = [];
+    peak = null;
     if (context && context.state !== "closed") void context.close().catch(() => undefined);
     context = undefined;
-    return { stream: input, input, dispose };
+    return { stream: input, input, peak: () => null, dispose };
   }
 }
 
