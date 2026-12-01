@@ -31,12 +31,12 @@ export async function openVoiceCapture(): Promise<VoiceCapture> {
   let meter: ReturnType<typeof setInterval> | undefined;
   // O Chrome descarta nós de Web Audio sem referência (coleta de lixo) e o áudio gravado sai mudo "às vezes":
   // por isso eles ficam guardados até o fim da gravação.
-  let nodes: AudioNode[] = [];
+  const nodes: AudioNode[] = [];
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     if (meter) clearInterval(meter);
-    nodes = [];
+    nodes.length = 0;
     input.getTracks().forEach(track => track.stop());
     output?.getTracks().forEach(track => track.stop());
     if (context && context.state !== "closed") void context.close().catch(() => undefined);
@@ -63,7 +63,7 @@ export async function openVoiceCapture(): Promise<VoiceCapture> {
     highpass.connect(lowpass);
     lowpass.connect(destination);
     // Não conecta aos alto-falantes: a própria voz não retorna ao microfone.
-    nodes = [source, highpass, lowpass, destination];
+    nodes.push(source, highpass, lowpass, destination);
     try {
       const analyser = context.createAnalyser();
       analyser.fftSize = 1024;
@@ -83,7 +83,7 @@ export async function openVoiceCapture(): Promise<VoiceCapture> {
   } catch {
     // Se o navegador não permitir Web Audio, mantém a captura com supressão nativa.
     if (meter) clearInterval(meter);
-    nodes = [];
+    nodes.length = 0;
     peak = null;
     if (context && context.state !== "closed") void context.close().catch(() => undefined);
     context = undefined;
