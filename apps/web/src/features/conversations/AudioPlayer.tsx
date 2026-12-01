@@ -200,7 +200,7 @@ export function AudioPlayer({
             <span
               key={i}
               className={cn("w-[2px] shrink-0 rounded-full", i / bars.length < progress ? tone.on : tone.off)}
-              style={{ height: `${Math.round(10 + h * 72)}%` }}
+              style={{ height: `${Math.round(14 + h * 40)}%` }}
             />
           ))}
         </div>
