@@ -111,6 +111,14 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text]);
 
+  // O botão de gravar nasce no mesmo lugar do "Enviar" assim que o texto some. Um toque/clique duplo no Enviar caía nele
+  // e abria o microfone: ignora cliques logo depois que ele aparece.
+  const micVisible = !attachments && ((!text.trim() && !edit) || recorder.recording);
+  const micReadyAt = useRef(0);
+  useEffect(() => {
+    if (micVisible) micReadyAt.current = performance.now() + 700;
+  }, [micVisible]);
+
   // Sublinhado das palavras que não existem e cartão de sugestões no botão direito.
   const spell = useSpellcheck({
     ref: ta, text, caret,
@@ -429,13 +437,14 @@ export function Composer({
           </AnimatePresence>
         </div>
       )}
-      {!attachments && ((!text.trim() && !edit) || recorder.recording) && (
+      {micVisible && (
         <button
           type="button"
           aria-label={recorder.recording ? "Enviar áudio" : mediaDisabledReason ?? (recorder.starting ? "Preparando microfone" : recorder.supported ? "Gravar áudio" : "Gravação de áudio indisponível neste navegador")}
           disabled={!recorder.supported || recorder.starting || !!mediaDisabledReason}
           onClick={() => {
             if (recorder.recording) return recorder.stop();
+            if (performance.now() < micReadyAt.current) return;
             setError("");
             void recorder.start().catch((error: unknown) => setError(recordingError(error)));
           }}
