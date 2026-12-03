@@ -31,7 +31,7 @@ services:
         while [ $$i -lt 120 ]; do
           s=$$(docker inspect -f '{{.State.Health.Status}}' chathm-app-1 2>/dev/null)
           echo health=$$s
-          if [ "$$s" = healthy ]; then echo DEPLOY_OK; docker image prune -f >/dev/null 2>&1; exit 0; fi
+          if [ "$$s" = healthy ]; then echo DEPLOY_OK; exit 0; fi
           if [ "$$s" = unhealthy ]; then break; fi
           i=$$((i+1)); sleep 2
         done
