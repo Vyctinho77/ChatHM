@@ -25,3 +25,13 @@ export function setDraft(id: string, text: string) {
     /* ignore */
   }
 }
+
+/** Apaga todos os rascunhos (troca de perfil ou saída: o próximo a usar o computador não vê o que a pessoa digitou). */
+export function clearDrafts() {
+  for (const id of Object.keys(drafts)) delete drafts[id];
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    /* ignore */
+  }
+}

@@ -276,6 +276,43 @@ func TestLoginLogout(t *testing.T) {
 	}
 }
 
+// Trocar de perfil no mesmo computador: o login novo encerra a sessão que estava aberta naquele navegador.
+func TestLoginOverOpenSessionRevokesIt(t *testing.T) {
+	e := setup(t)
+	e.createUser("ana@x.com", auth.RoleAgent)
+	e.createUser("bia@x.com", auth.RoleAgent)
+
+	// Cópia do navegador da Ana: guarda o cookie dela antes de a Bia entrar por cima.
+	ana := e.client()
+	r := ana.login("ana@x.com", password)
+	expect(t, r, 200)
+	if r.header.Get("Clear-Site-Data") != "" {
+		t.Fatal("primeiro login não deve limpar o cache")
+	}
+	anaCookie := r.header.Get("Set-Cookie")
+	anaToken := strings.TrimPrefix(strings.SplitN(anaCookie, ";", 2)[0], "chathm_session=")
+	if anaToken == "" || anaToken == anaCookie {
+		t.Fatalf("não achei o cookie da sessão em %q", anaCookie)
+	}
+
+	r = ana.login("bia@x.com", password) // mesma jarra de cookies: a Bia entra por cima
+	expect(t, r, 200)
+	if r.header.Get("Clear-Site-Data") != `"cache"` {
+		t.Fatalf("Clear-Site-Data = %q", r.header.Get("Clear-Site-Data"))
+	}
+	if ana.do("GET", "/api/v1/auth/me", nil).body["user"].(map[string]any)["email"] != "bia@x.com" {
+		t.Fatal("o navegador deveria estar como Bia")
+	}
+
+	// A sessão antiga da Ana não vale mais, mesmo que alguém ainda tenha o cookie dela.
+	var revoked bool
+	_ = e.pool.QueryRow(context.Background(), `
+		SELECT revoked_at IS NOT NULL FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = 'ana@x.com'`).Scan(&revoked)
+	if !revoked {
+		t.Fatal("sessão da Ana continua ativa")
+	}
+}
+
 func TestBruteForceThrottle(t *testing.T) {
 	e := setup(t)
 	e.createUser("bia@x.com", auth.RoleAgent)

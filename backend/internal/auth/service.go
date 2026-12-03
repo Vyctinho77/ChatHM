@@ -330,6 +330,24 @@ func (s *Service) Logout(ctx context.Context, sess *Session, c Client) error {
 	})
 }
 
+// revokeReplaced encerra a sessão cujo cookie acabou de ser substituído por um novo login (keepID é a nova).
+// Devolve true quando havia uma sessão ativa para encerrar. Falhas não impedem o login novo.
+func (s *Service) revokeReplaced(ctx context.Context, oldToken, keepID string, c Client) bool {
+	if oldToken == "" {
+		return false
+	}
+	var id, userID string
+	err := s.db.QueryRow(ctx, `
+		UPDATE sessions SET revoked_at = now()
+		 WHERE token_hash = $1 AND revoked_at IS NULL AND id::text <> $2
+		RETURNING id::text, user_id::text`, hashToken(oldToken), keepID).Scan(&id, &userID)
+	if err != nil {
+		return false
+	}
+	_ = audit.Record(ctx, s.db, audit.Entry{ActorID: userID, Action: audit.Logout, IP: c.IP})
+	return true
+}
+
 // RevokeUserSessions revoga as sessões ativas do usuário, exceto exceptID (pode ser "").
 func RevokeUserSessions(ctx context.Context, db database.DBTX, userID, exceptID string) error {
 	_, err := db.Exec(ctx, `

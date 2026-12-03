@@ -300,6 +300,11 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		httpx.Internal(w, r, err)
 	default:
+		// Entrar por cima de uma sessão aberta (troca de perfil no mesmo computador): o cookie anterior some daqui,
+		// então a sessão dele é encerrada no servidor e o cache do navegador é limpo, como no logout.
+		if old, cerr := r.Cookie(s.cfg.CookieName); cerr == nil && s.revokeReplaced(r.Context(), old.Value, sess.ID, ClientFrom(r)) {
+			w.Header().Set("Clear-Site-Data", `"cache"`)
+		}
 		s.setCookie(w, token)
 		httpx.JSON(w, http.StatusOK, s.me(sess))
 	}

@@ -53,6 +53,8 @@ Um escritório por servidor. Nada exige o terminal.
    a define em Equipe, e até lá só vê a fila geral sem responsável.
 4. **Login**: `POST /auth/login {email, code}` — `code` é o TOTP de 6 dígitos (cada código vale uma vez) ou um código de recuperação
    (uso único). Senha continua para contas antigas.
+   Entrar por cima de uma sessão aberta no mesmo navegador (troca de perfil, ver `troca-de-perfil.md`) encerra a sessão anterior e responde
+   `Clear-Site-Data: "cache"`.
 5. **Celular perdido**: código de recuperação (`POST /auth/recovery-codes` gera outros 8) ou o administrador redefine em Equipe
    (`POST /users/{id}/invite`, gera um código pessoal que a pessoa usa em "Sou da equipe → código pessoal"). Convite pessoal:
    `POST /users/invite {email, name, role, teamIds}` (conta inativa até a pessoa configurar o autenticador).
