@@ -43,7 +43,11 @@ func (m *MCP) ServeReplies(w http.ResponseWriter, r *http.Request) {
 		out, _ := res.(map[string]any)
 		if n, _ := out["total"].(int); n > 0 || !time.Now().Before(deadline) {
 			out["timedOut"] = n == 0
-			m.svc.Record(r.Context(), p, "http_replies", map[string]any{"total": n}, true)
+			if n > 0 {
+				m.svc.Record(r.Context(), p, "http_replies", map[string]any{"total": n}, true)
+			} else {
+				m.svc.RecordIdlePoll(r.Context(), p) // espera sem resposta: só um resumo por janela
+			}
 			m.writeMasked(w, r.Context(), p, out)
 			return
 		}

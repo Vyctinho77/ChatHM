@@ -681,7 +681,7 @@ func TestAIAccessDraftAndSendNeedHumanApproval(t *testing.T) {
 	// Pedir envio exige a liberação do administrador.
 	expect(t, w.ana.do("POST", "/api/v1/ai/tokens", map[string]any{"name": "x", "scopes": []string{"send"}}), 422)
 	set(true)
-	writeTok := w.mkWriteToken(w.ana, "rascunho")
+	writeTok := w.mkWriteToken(w.ana, "redator")
 	sendTok := w.mkScopedToken(w.ana, "envio", "send")
 	biaTok := w.mkWriteToken(w.bia, "bia")
 

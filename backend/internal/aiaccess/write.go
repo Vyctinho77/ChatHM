@@ -254,7 +254,7 @@ func addWrite[In any](m *MCP, s *mcp.Server, p Principal, name, desc string, ide
 				return nil, nil, errors.New("limite de alterações por minuto atingido; tente de novo em instantes")
 			}
 			out, meta, err := h(ctx, in)
-			m.svc.Record(ctx, p, name, meta, err == nil)
+			m.svc.RecordErr(ctx, p, name, meta, err)
 			if err != nil {
 				return nil, nil, err
 			}

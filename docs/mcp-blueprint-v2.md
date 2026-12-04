@@ -1,6 +1,6 @@
 # Blueprint v2: agentes de IA no ChatHM (MCP + Atendimento por IA em um só lugar)
 
-Status: **proposta para decisão, nada implementado.** Escrito em 04/12/2026 a partir de `mcp.md`, `mcp-automacao.md`, `mcp-raia.md`,
+Status: **decisões tomadas em 04/12/2026 (seção 11); fase 0 (telemetria) implementada, o resto é plano.** Escrito em 04/12/2026 a partir de `mcp.md`, `mcp-automacao.md`, `mcp-raia.md`,
 `mcp-autonomia-grok.md`, do código (`backend/internal/aiaccess`, `backend/internal/automation`, `apps/web/src/features/{mcp,automation}`) e do
 uso real em produção (seção 2). As decisões que dependem de você estão na seção 11.
 
@@ -52,9 +52,9 @@ A proposta troca isso por **classes de dado** com uma regra clara por classe, ap
 | Classe | O que é | Regra para a IA |
 |---|---|---|
 | **S0, segredos** | senha, código de verificação, token, chave, cartão, agência/conta, chave PIX, boleto | nunca sai, nunca entra (já é assim; vira regra fixa, sem opção) |
-| **P1, pessoa física sensível** | CPF (inclusive o de sócio), RG, CNH, PIS, título de eleitor, passaporte, data de nascimento, endereço residencial, foto/documento/selfie | **nunca sai.** Aparece como `[CPF]`, `[RG]`... A IA localiza o cadastro pelo número que ela já conhece (`find_contact`), sem ver o valor. Não pode escrevê-lo em mensagem |
+| **P1, pessoa física sensível** | CPF (**inclusive o de sócio, mesmo dentro do cadastro da empresa**), RG, CNH, PIS, título de eleitor, passaporte, data de nascimento, endereço residencial, foto/documento/selfie | **nunca sai.** Aparece como `[CPF]`, `[RG]`... A IA localiza o cadastro pelo número que ela já conhece (`find_contact`), sem ver o valor. Não pode escrevê-lo em mensagem |
 | **E2, empresa** | CNPJ, razão social, regime, CNAE, endereço comercial, honorários, cobranças, guias, competências, prazos, certidões, filas, etiquetas, agenda | **livre**, sem opção de ocultar |
-| **C3, contato** | nome, telefone, e-mail de quem conversa | **livre quando o contato é de empresa** (tem CNPJ ou está ligado a uma). Contato de pessoa física sem empresa: nome livre, telefone e e-mail seguem uma opção (padrão: visíveis, pois o trabalho exige) |
+| **C3, contato** | nome, telefone, e-mail de quem conversa | **livre para qualquer contato** (empresa ou pessoa física): são úteis ao trabalho da IA. Só o modo estrito do administrador (nomes reduzidos) os restringe |
 
 **Como cada classe é imposta**
 1. **Por campo (determinístico).** O cadastro já separa CPF de CNPJ (`contacts.tax_id` tem 11 ou 14 dígitos). 11 dígitos é P1 e vira `[CPF]` na resposta; 14 é E2 e passa.
@@ -67,8 +67,7 @@ A proposta troca isso por **classes de dado** com uma regra clara por classe, ap
 5. **Um só ponto de saída.** Toda resposta de ferramenta passa por um único filtro de saída (`egress`), em vez de cada ferramenta lembrar de mascarar.
    Uma ferramenta nova **declara** as classes que devolve, e um teste impede que nasça sem declaração (mesmo modelo de `toolCapabilities`).
 
-**Migração:** as três opções atuais viram um padrão único (P1 oculto, E2 livre, C3 conforme o item acima). Quem hoje liberou documentos para o agente financeiro
-continua podendo, **por agente** e só para o que for E2 (CNPJ), nunca P1.
+**Migração:** as três opções atuais viram um padrão único (P1 oculto, E2 e C3 livres). P1 **não tem opção de liberar**, nem por agente. O CNPJ (E2) já é livre.
 
 ## 4. Autonomia: perfis em vez de caixas de escopo
 
@@ -92,24 +91,31 @@ Cliente pediu **PARAR** (opt-out) · **grupo** de WhatsApp · **pausa geral** do
 **passagem pendente para humano pedida pela própria IA** · **P1/S0 no texto**.
 
 ### 4.2 Limites por agente (configuráveis, valores padrão folgados)
-Rodadas por conversa · mensagens seguidas sem resposta · mensagens por cliente por dia · fila (opcional) · links permitidos · exigir fontes · modo sombra (opcional, padrão **desligado**).
+Rodadas por conversa · mensagens seguidas sem resposta · mensagens por cliente por dia · fila (opcional) · links permitidos · exigir fontes. *(O modo sombra sai, ver 4.4.)*
 
-### 4.3 Presença humana: de "parede" para "coexistência"
-Hoje, atendente na conversa **bloqueia** a IA (`humano_ativo`), e foi 86% das recusas de envio. Proposta:
+### 4.3 Presença humana: o humano pesa mais, mas pode coexistir
+Hoje, atendente na conversa **bloqueia** a IA (`humano_ativo`), e foi 86% das recusas de envio. **Decisão:** o humano tem peso maior; a coexistência é possível,
+por escolha do administrador, por agente.
 
 | Política | Comportamento |
 |---|---|
-| **Respeitar** (padrão do perfil Atendente) | IA se cala se há responsável ou resposta humana recente (como hoje) |
-| **Coexistir** (padrão do perfil Financeiro) | IA envia mesmo com responsável; a mensagem sai com a assinatura do agente (já existe) e o responsável é avisado |
+| **Respeitar** (padrão de **todos** os perfis) | IA se cala se há responsável ou resposta humana recente (como hoje) |
+| **Coexistir** (opção por agente) | IA envia mesmo com responsável; a mensagem sai com a assinatura do agente (já existe) e o responsável é avisado |
 
 Em qualquer política, a pessoa tem um botão **"Silenciar IA nesta conversa"** (`ai_muted`), que vira parede dura para aquela conversa até ser desfeito.
-Assim o controle sai do sistema (bloqueio por padrão) e vai para quem está atendendo (silêncio sob demanda). A opção `ignoreHuman` publicada em 04/12
-é o primeiro passo disso e passa a ser a política "Coexistir".
+Peso maior do humano quer dizer isto: **o silêncio de quem atende sempre vence a política do agente.** A opção `ignoreHuman`, publicada em 04/12, é o primeiro
+passo e passa a ser a política "Coexistir".
 
-### 4.4 Uma esteira de envio, não duas
-`send_as_attendant` e `send_automatic_message` passam pelo **mesmo motor de política** (seção 5). O agendamento ("enviar amanhã às 9h") vira recurso da esteira,
-não um sistema de autonomia à parte (níveis 1/2/3, aprovação, janela de revisão). A aprovação continua existindo como **modo sombra opcional**, mas deixa de ser
-o caminho padrão. **Antes de remover qualquer coisa:** confirmar que `automation.*` segue sem uso (hoje: 2 chamadas) e migrar os assuntos configurados.
+### 4.4 Uma esteira de envio e **sem aprovação humana**
+**Decisão:** a aprovação humana "sai de vez", porque não é usada (seção 2). `send_as_attendant` e `send_automatic_message` passam pelo **mesmo motor de política**
+(seção 5). O agendamento ("enviar amanhã às 9h") vira recurso da esteira. Saem:
+- `send_message` e `draft_reply` (pedido de envio e rascunho aprovados pela pessoa), com a tabela `ai_suggestions` e o cartão de sugestão na conversa;
+- os níveis de autonomia por assunto (1, 2, 3), a fila "Para aprovar" e a janela de revisão;
+- o **modo sombra** das raias (rascunhos para revisar). É a mesma mecânica de revisão humana e teve 0 uso. *Interpretação a confirmar:* se quiser um modo de teste, ele será
+  uma "simulação" que apenas registra o que a IA enviaria, sem fila de revisão.
+
+A segurança que a aprovação dava passa a vir de: perfil, paredes duras (4.1), limites (4.2), silêncio humano (4.3) e telemetria (seção 8).
+**Antes de remover qualquer coisa:** confirmar que `automation.*` segue sem uso (hoje: 2 chamadas), migrar os assuntos configurados e comunicar na tela.
 
 ## 5. Motor de política (uma decisão, um lugar)
 
@@ -133,26 +139,30 @@ Decide(agente, ação, alvo) → { permitir | recusar(código, motivo, como libe
 - **OAuth 2.1** (PKCE, registro dinâmico) para conectores que exigem login (ChatGPT, claude.ai).
 - Caminho **sem endereço público:** `GET /mcp/replies` (espera longa) e `scripts/chathm-listen.mjs`.
 
-**O que passa a ser tratado como camada de conexão, não de produto:** OAuth, webhook e listener ficam na aba **Conexão** (seção 7), com guia por provedor.
-Não recebem investimento novo até haver uso.
+**OAuth e webhook: saem, a menos que virem algo interno e sem configuração manual (decisão).** Hoje: 0 concessões OAuth ativas e webhook desligado, com status 405.
+Consequência a ter em mente: **sem OAuth, ChatGPT e claude.ai não conectam** (os conectores deles pedem OAuth), então ficam fora até haver demanda. O Grok conecta por token e não é afetado.
+*Reformulação possível, para decidir na fase de conexão:* "acordar a IA" sem configuração, por um **agente interno agendado** (o ChatHM chama o provedor em horários definidos, como
+já estudado em `mcp-autonomia-grok.md`, seção 4) ou por um **listener embutido** que dispensa colar endereço e segredo. O caminho `GET /mcp/replies` e o `chathm-listen` ficam
+até existir a alternativa.
 
-**O que falta provar (fase 6):** teste real com Claude Desktop/Code, ChatGPT, claude.ai e Gemini, com uma matriz "conecta, lista ferramentas, lê, envia".
-Os requisitos dos provedores mudam rápido; conferir a documentação oficial a cada entrega (como já diz `mcp.md`). Só o Grok tem uso comprovado.
+**Foco inicial: Grok (decisão).** É o único provedor com uso real (3 tokens ativos). A fase 6 vira "polir o Grok": guia **Conectar** com a configuração pronta da API da xAI
+(`server_url`, `authorization`, `allowed_tools` só com o necessário, sem as ferramentas embutidas de busca na web/X para o agente financeiro), teste de ponta a ponta e medição.
+Claude, ChatGPT e Gemini entram depois, um por vez, com sua matriz "conecta, lista ferramentas, lê, envia". Os requisitos dos provedores mudam rápido: conferir a documentação oficial a cada entrega.
 
 **Neutralidade:** nenhuma regra de negócio depende do provedor. O provedor só define identidade visual (logo e nome acima da mensagem) e a forma de conectar.
 
-## 7. Nova tela: o hub "MCP"
+## 7. Nova tela: o hub "Agentes de IA"
 
-Uma página só, em `/integracoes/mcp`. A rota atual de Atendimento por IA (`/automacao`, só administrador) passa a redirecionar para a aba equivalente.
+Uma página só, chamada **Agentes de IA** (decisão), em `/integracoes/mcp`. A rota atual de Atendimento por IA (`/automacao`, só administrador) passa a redirecionar para a aba equivalente.
 Quem não é administrador vê **Meus agentes** (os próprios tokens), como hoje.
 
 | Aba | Conteúdo | Substitui |
 |---|---|---|
 | **Agentes** | lista (nome, provedor, perfil, política de presença, última atividade, saúde); criar; **Conectar** (passo a passo por provedor); revogar | MCP → Tokens de acesso, "Raia da IA" por token |
-| **Regras** | perfis, limites por agente, privacidade (classes S0/P1/E2/C3), pausa geral, assunto/tarefa e links, fontes | Atendimento por IA → Controles, Raias, Assuntos; MCP → Permissões e Privacidade |
-| **Atividade** | linha do tempo de chamadas e decisões, recusas por código, passagens para humano, rascunhos (sombra) e envios agendados; métricas por agente | Atendimento por IA → Para aprovar, Fila e histórico; lista de passagens |
+| **Regras** | perfis, limites por agente, política de presença, privacidade (classes S0/P1/E2/C3), pausa geral, assunto/tarefa e links, fontes | Atendimento por IA → Controles, Raias, Assuntos; MCP → Permissões e Privacidade |
+| **Atividade** | linha do tempo de chamadas e decisões, recusas por código, passagens para humano e envios agendados; métricas por agente | Atendimento por IA → Fila e histórico; lista de passagens (a aba "Para aprovar" deixa de existir) |
 | **Biblioteca** | PDFs de guias e diretrizes por assunto | Atendimento por IA → Documentos |
-| **Conexão** | guia por provedor, aplicativos conectados por login (OAuth), aviso por webhook, listener | MCP → Como conectar, Aplicativos conectados, Aviso automático |
+| **Conexão** | guia **Conectar** por provedor (Grok primeiro) e o caminho para acordar a IA. Sem OAuth nem webhook (ver seção 6) | MCP → Como conectar; Aplicativos conectados e Aviso automático saem |
 
 **Regras de desenho:** poucas abas; nenhuma aba some por falta de dados (hoje "Para aprovar" e "Fila" aparecem e somem); explicações em ícone de informação
 (padrão já adotado no app); cada agente mostra **o que ele pode** em uma frase ("Atendente: responde e inicia conversa; não vê CPF; coexiste com atendente humano").
@@ -167,17 +177,17 @@ Registrar, **sem conteúdo de mensagem**:
 
 ## 9. Fases (cada uma publicável sozinha, sem reemitir token)
 
-| Fase | O quê | Risco | Pré-requisito |
+| Fase | O quê | Risco | Estado |
 |---|---|---|---|
-| **0. Telemetria** | agregar polling; gravar agente, código de decisão e motivo de erro; 👍/👎 na mensagem da IA | baixo (só log) | nenhum |
-| **1. Classes de dado e filtro de saída único** | classes S0/P1/E2/C3; filtro por campo (CPF vs CNPJ); `dado_pessoal` na saída; teste com corpus de textos reais mascarados | **médio** (privacidade) | decisão 11.1 e 11.2 |
-| **2. Agente e perfis** | tabela/visão de agente, perfil derivado de escopos e raia; sem mudar o token | baixo | fase 0 |
-| **3. Coexistência e silêncio** | política Respeitar/Coexistir por agente; botão "Silenciar IA nesta conversa" (`ai_muted`) | médio (comportamento) | fase 2 |
-| **4. Hub de tela** | as cinco abas, redirecionamentos, remoção das três páginas antigas | médio (UX) | fases 2 e 3 |
-| **5. Uma esteira de envio** | `send_automatic_message` passa pelo motor de política; níveis e aprovação viram modo sombra opcional; agendamento vira recurso | **alto** (mexe em cobrança) | fase 1; confirmar uso zero; migrar assuntos |
-| **6. Provedores** | matriz de testes reais; guia "Conectar" por provedor; revisar OAuth e webhook | médio | acesso às contas de teste |
+| **0. Telemetria** | agente, provedor e raia em toda chamada; motivo de erro em uma palavra; polling agregado (uma linha a cada 10 min por token). *Ainda falta:* 👍/👎 da equipe na mensagem da IA | baixo (só log) | **feita** (exceto 👍/👎) |
+| **1. Classes de dado e filtro de saída único** | S0/P1/E2/C3; filtro por campo (CPF vs CNPJ); CPF de sócio sempre P1; `dado_pessoal` na saída; teste com corpus de textos mascarados | **médio** (privacidade) | próxima |
+| **2. Agente e perfis** | tabela/visão de agente, perfil derivado de escopos e raia; sem mudar o token | baixo | |
+| **3. Humano pesa mais** | política Respeitar/Coexistir por agente; botão "Silenciar IA nesta conversa" (`ai_muted`) | médio (comportamento) | |
+| **4. Hub "Agentes de IA"** | as cinco abas, redirecionamentos, remoção das páginas antigas, do OAuth e do webhook (ver seção 6) | médio (UX) | |
+| **5. Fim da aprovação e uma esteira de envio** | remover `send_message`/`draft_reply`/sugestões, níveis, "Para aprovar" e modo sombra; `send_automatic_message` no motor de política; agendamento como recurso | **alto** (mexe em cobrança) | |
+| **6. Grok primeiro** | guia **Conectar** com a configuração pronta da xAI; teste de ponta a ponta; depois os outros provedores | médio | |
 
-**Ordem recomendada:** 0 → 1 → 2 → 3 → 4, depois 5 e 6. As fases 0 e 3 dão resultado percebido rápido (menos recusa e medição). A fase 1 é a que sustenta a promessa de privacidade e deve vir **antes** de abrir mais autonomia.
+**Ordem recomendada:** 0 → 1 → 2 → 3 → 4, depois 5 e 6. As fases 0 e 3 dão resultado percebido rápido (menos recusa e medição). A fase 1 sustenta a promessa de privacidade e vem **antes** de abrir mais autonomia.
 
 ## 10. Riscos e como tratar
 
@@ -191,17 +201,24 @@ Registrar, **sem conteúdo de mensagem**:
 | **Número de WhatsApp restringido** (integração não oficial) | limites de velocidade e por cliente continuam como paredes duras; avaliar API oficial para volume alto |
 | **Regressão na cobrança** ao unificar esteiras | fase 5 por último, com a esteira antiga ainda disponível e testes de integração por assunto |
 | **Complexidade nova** (motor de política) | uma função, uma tabela de códigos, teste de cobertura de todas as 40 ferramentas |
-| **Promessa de compatibilidade sem prova** | fase 6; comunicar na tela quais provedores foram testados e quando |
+| **Promessa de compatibilidade sem prova** | só o Grok é prometido; comunicar na tela quais provedores foram testados e quando |
+| **Sem aprovação humana, uma mensagem errada sai direto** | perfis, limites, silêncio humano, telemetria com 👍/👎 e passagem para humano; pausa geral continua |
+| **Sem OAuth, ChatGPT e claude.ai não conectam** | aceito por ora (decisão); reavaliar quando houver demanda |
 
-## 11. Decisões que dependem de você
+## 11. Decisões tomadas (04/12/2026)
 
-1. **Contato de pessoa física sem empresa:** telefone e e-mail ficam visíveis para a IA? *Sugestão:* sim (o trabalho exige), com opção de ocultar.
-2. **Sócios e responsáveis:** o CPF de sócio é sempre P1, mesmo dentro do cadastro da empresa? *Sugestão:* sim.
-3. **Coexistência como padrão:** para o perfil **Atendente** o padrão é respeitar ou coexistir? *Sugestão:* respeitar; coexistir só no Financeiro e por escolha do administrador.
-4. **Aprovação humana:** manter como modo sombra opcional (padrão desligado) ou remover de vez após a fase 5? *Sugestão:* manter opcional.
-5. **Nome da aba:** "MCP" ou algo que o escritório entenda melhor (por exemplo, "Agentes de IA")? *Sugestão:* "Agentes de IA (MCP)".
-6. **OAuth e webhook:** manter como estão (sem investimento) ou desligar para simplificar? *Sugestão:* manter na aba Conexão, sem investimento até haver uso.
-7. **Quais provedores testar primeiro na fase 6:** Claude, ChatGPT, Gemini? Quais contas de teste existem?
+1. **Telefone e e-mail de pessoa física:** visíveis para a IA (são úteis ao trabalho). Classe C3 livre.
+2. **CPF de sócio:** sempre dado sensível (P1), mesmo dentro do cadastro da empresa.
+3. **Presença humana:** o humano pesa mais (padrão "respeitar", com botão de silêncio que sempre vence); a coexistência é opção por agente.
+4. **Aprovação humana:** **sai de vez** (não é usada). Inclui pedidos de envio, sugestões, níveis por assunto e "Para aprovar". O modo sombra sai junto (a confirmar, ver 4.4).
+5. **Nome da aba:** **Agentes de IA**.
+6. **OAuth e webhook:** saem, salvo se reformulados em algo interno que funcione sem configuração manual (ideias na seção 6).
+7. **Provedor inicial:** **Grok**.
+
+**Ainda em aberto**
+- Confirmar que o **modo sombra** também sai (hoje 0 uso) ou se vira "simulação" sem revisão.
+- Como **acordar a IA sem configuração** (agente interno agendado ou listener embutido), antes de remover `GET /mcp/replies` e o `chathm-listen`.
+- 👍/👎 na mensagem da IA: onde aparece e quem pode avaliar.
 
 ## 12. Fora do escopo
 

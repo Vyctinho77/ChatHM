@@ -352,7 +352,7 @@ func addTool[In any](m *MCP, s *mcp.Server, p Principal, name, desc string, h fu
 				return nil, nil, err
 			}
 			out, err := h(ctx, in)
-			m.svc.Record(ctx, p, name, nil, err == nil)
+			m.svc.RecordErr(ctx, p, name, nil, err)
 			if err != nil {
 				return nil, nil, err
 			}

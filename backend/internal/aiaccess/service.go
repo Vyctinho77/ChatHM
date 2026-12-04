@@ -125,6 +125,7 @@ type Service struct {
 	mu      sync.Mutex
 	buckets map[string]*bucket // limite por token
 	limit   int
+	idle    map[string]*idleAgg // esperas sem resposta do polling, por token (telemetry.go)
 
 	box            *secretbox.Box // segredo do webhook
 	webhookClient  *http.Client
@@ -462,6 +463,16 @@ func (s *Service) Record(ctx context.Context, p Principal, tool string, meta map
 		meta = map[string]any{}
 	}
 	meta["tool"], meta["tokenPrefix"], meta["ok"] = tool, p.Prefix, ok
+	// Quem chamou, não só o prefixo do token (telemetry.go): o nome do agente, o provedor e a raia a que está preso.
+	if p.Agent != "" {
+		meta["agent"] = p.Agent
+	}
+	if p.Provider != "" {
+		meta["provider"] = p.Provider
+	}
+	if p.Lane != "" {
+		meta["lane"] = p.Lane
+	}
 	_ = audit.Record(context.WithoutCancel(ctx), s.db, audit.Entry{ActorID: p.UserID, Action: "mcp.call", TargetType: "api_token", TargetID: p.TokenID, Metadata: meta})
 }
 

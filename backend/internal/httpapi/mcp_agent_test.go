@@ -640,3 +640,45 @@ func TestContactPhoneVisibleToAgentOnlyAsCadastroField(t *testing.T) {
 		}
 	}
 }
+
+// Telemetria (blueprint v2, fase 0): a auditoria diz QUEM chamou (agente e provedor), traz o motivo do erro em uma palavra (nunca o texto)
+// e as esperas sem resposta do polling não viram uma linha por chamada.
+func TestMCPCallAuditNamesTheAgentAndKeepsPollingQuiet(t *testing.T) {
+	w, toks := agentTokens(t)
+	if o, isErr := w.tool(toks["attend"], "list_queues", map[string]any{}); isErr {
+		t.Fatalf("list_queues: %v", o)
+	}
+	if _, isErr := w.tool(toks["attend"], "get_conversation", map[string]any{"id": "22222222-2222-4222-8222-222222222222"}); !isErr {
+		t.Fatal("conversa inexistente deveria dar erro")
+	}
+	var agent, provider string
+	_ = w.e.pool.QueryRow(t.Context(), `SELECT metadata->>'agent', metadata->>'provider' FROM audit_logs WHERE action = 'mcp.call' AND metadata->>'tool' = 'list_queues' ORDER BY created_at DESC LIMIT 1`).Scan(&agent, &provider)
+	if agent != "atendente" || provider != "grok" {
+		t.Fatalf("a auditoria deveria trazer o agente e o provedor: %q / %q", agent, provider)
+	}
+	var code string
+	var okFlag bool
+	_ = w.e.pool.QueryRow(t.Context(), `SELECT coalesce(metadata->>'error', ''), (metadata->>'ok')::bool FROM audit_logs WHERE action = 'mcp.call' AND metadata->>'tool' = 'get_conversation' ORDER BY created_at DESC LIMIT 1`).Scan(&code, &okFlag)
+	if okFlag || code == "" || len(code) > 16 {
+		t.Fatalf("o erro deveria vir como uma palavra curta: ok=%v código=%q", okFlag, code)
+	}
+
+	// Esperas sem resposta: nenhuma linha por chamada (o resumo só sai a cada janela).
+	for i := 0; i < 3; i++ {
+		req, _ := http.NewRequest("GET", w.e.srv.URL+"/mcp/replies?wait=0", nil)
+		req.Header.Set("Authorization", "Bearer "+toks["attend"])
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Fatalf("polling: %d", res.StatusCode)
+		}
+	}
+	var polls int
+	_ = w.e.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_logs WHERE action = 'mcp.call' AND metadata->>'tool' LIKE 'http_replies%'`).Scan(&polls)
+	if polls != 0 {
+		t.Fatalf("esperas sem resposta não devem gerar uma linha cada: %d", polls)
+	}
+}
