@@ -12,7 +12,7 @@ import (
 )
 
 // laneWake: o que acorda uma IA presa a uma raia. Parte das respostas de clientes (as mesmas de list_pending_replies) e:
-//   - só deixa o que é da raia (a fila dela) e ainda não tem pessoa: conversa com responsável ou passada para um humano não acorda a IA;
+//   - só deixa o que é da raia (a fila dela) e ainda não tem pessoa: conversa com responsável (salvo raia com ignoreHuman) ou passada para um humano não acorda a IA;
 //   - acrescenta as conversas PARADAS (reason "parada"): o cliente escreveu e ninguém da equipe iniciou o atendimento há staleHours.
 //     O instante do aviso é o em que a conversa ficou parada (última mensagem do cliente + staleHours), então o cursor "since" de quem
 //     escuta (scripts/chathm-listen.mjs) funciona sem mudança: o que já foi avisado não volta;
@@ -29,7 +29,7 @@ func (m *MCP) laneWake(ctx context.Context, p Principal, key string, byID map[st
 		}
 	}
 	inLane := func(c conversations.Conversation) bool {
-		return c.Assignee == nil && (segKey == "" || c.Segment == segKey)
+		return (c.Assignee == nil || lane.IgnoreHuman) && (segKey == "" || c.Segment == segKey)
 	}
 	candidates := make([]string, 0, len(rows))
 	for _, r := range rows {

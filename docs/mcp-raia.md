@@ -27,6 +27,11 @@ sem trava de valores, números, CPF ou e-mail. O que sobra:
 **Da conversa (a primeira que falhar decide)**: raia ligada · conversa aberta · da fila da raia (se tiver fila) · sem passagem pendente para humano ·
 sem atendente humano (responsável, ou resposta de uma pessoa nos últimos *N* minutos, padrão 60) · não adiada.
 
+**Escrever mesmo com atendente (`ignoreHuman`, desligado por padrão, migração 47)**: por raia, o administrador liga *Escrever mesmo com atendente na conversa*
+(Atendimento por IA → Raias). Ligado, a IA envia mesmo que uma pessoa seja a responsável ou tenha respondido há pouco (`humano_ativo` deixa de recusar, e o
+"silêncio após uma pessoa" é ignorado); a conversa com responsável também passa a acordar a IA (`list_pending_replies`, `wait_for_replies`). Continuam valendo:
+passagem pendente para humano (`passada_para_humano`), conversa adiada ou encerrada, fila, limites, texto e a pausa global. O token não muda: a regra é da raia.
+
 **Do cliente → passa para um humano**: mandou foto ou documento (a IA não vê o conteúdo) ou pediu um atendente / reclamou
 ("quero falar com uma pessoa", "procon", "advogado", "cancelar"...).
 

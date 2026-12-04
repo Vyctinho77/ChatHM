@@ -144,6 +144,31 @@ func TestLaneHumanTakingOverSilencesTheAI(t *testing.T) {
 	}
 }
 
+// ignoreHuman (liberado pelo administrador na raia): o MESMO token continua escrevendo com uma pessoa na conversa; o que a pessoa
+// não pode ser: passada para humano pela IA (continua barrada).
+func TestLaneIgnoreHumanLetsTheSameTokenWriteWithAnAttendant(t *testing.T) {
+	e := laneSetup(t, "live", func(in map[string]any) { in["ignoreHuman"] = true })
+	if o := e.send(goodReply); o["ok"] != true {
+		t.Fatalf("antes: %v", o)
+	}
+	e.w.receiveFrom(e.phone, "Cliente Raia", "tenho outra dúvida")
+	expect(t, e.w.send(e.w.ana, e.convID, "Oi! Aqui é a Ana, vou te ajudar."), 201)
+	sent := len(e.w.e.wa.Sent())
+	if o := e.send("Posso ajudar também?"); o["ok"] != true || o["recusado"] == true {
+		t.Fatalf("com ignoreHuman a IA escreve mesmo com uma pessoa na conversa: %v", o)
+	}
+	if len(e.w.e.wa.Sent()) != sent+1 {
+		t.Fatal("a mensagem deveria ter saído")
+	}
+	// Passagem pendente para humano continua barrando.
+	if o, isErr := e.w.tool(e.token, "request_human", map[string]any{"conversation_id": e.convID, "reason": "pediu_ajuda", "summary": "Precisa de uma pessoa."}); isErr {
+		t.Fatalf("request_human: %v", o)
+	}
+	if o := e.send("Mais uma coisa."); o["recusado"] != true || o["codigo"] != "passada_para_humano" {
+		t.Fatalf("passagem pendente continua barrando: %v", o)
+	}
+}
+
 func TestLaneClientMediaGoesToAHumanAndTheAIStops(t *testing.T) {
 	e := laneSetup(t, "live", nil)
 	img := testPNG(32, 32)

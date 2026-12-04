@@ -3,7 +3,7 @@ import { draftTextError, isOldDraft, laneState, laneSummary, MAX_DRAFT_CHARS, ne
 
 const lane = (o: Partial<Lane> = {}): Lane => ({
   key: "certificado", label: "Certificado digital", enabled: false, mode: "shadow", canInitiate: false, segmentId: "", handoffSegmentId: "",
-  maxTurns: 12, maxConsecutive: 3, contactDaily: 10, humanQuietMinutes: 60, staleHours: 24, requireSources: true, allowedDomains: [], guidelines: "", updatedAt: "", ...o,
+  maxTurns: 12, maxConsecutive: 3, contactDaily: 10, humanQuietMinutes: 60, ignoreHuman: false, staleHours: 24, requireSources: true, allowedDomains: [], guidelines: "", updatedAt: "", ...o,
 });
 
 describe("raias: estado e confirmação", () => {

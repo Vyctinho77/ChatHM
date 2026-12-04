@@ -158,7 +158,7 @@ function LaneCard({ lane, segmentName, segments }: { lane: Lane; segmentName?: s
   const save = useMutation({
     mutationFn: () => api<Lane>("PUT", `/automation/lanes/${lane.key}`, {
       label: edited.label.trim(), enabled: edited.enabled, mode: edited.mode, canInitiate: edited.canInitiate, segmentId: edited.segmentId, handoffSegmentId: edited.handoffSegmentId,
-      maxTurns: edited.maxTurns, maxConsecutive: edited.maxConsecutive, contactDaily: edited.contactDaily, humanQuietMinutes: edited.humanQuietMinutes, staleHours: edited.staleHours,
+      maxTurns: edited.maxTurns, maxConsecutive: edited.maxConsecutive, contactDaily: edited.contactDaily, humanQuietMinutes: edited.humanQuietMinutes, ignoreHuman: edited.ignoreHuman, staleHours: edited.staleHours,
       requireSources: edited.requireSources, allowedDomains: edited.allowedDomains, guidelines: edited.guidelines,
     }),
     onSuccess: () => { setError(""); setConfirm(false); void qc.invalidateQueries({ queryKey: ["automation", "lanes"] }); },
@@ -238,6 +238,7 @@ function LaneCard({ lane, segmentName, segments }: { lane: Lane; segmentName?: s
                 {num("staleHours", "Conversas paradas após", "h", "A IA procura conversas sem nenhum atendimento há este tempo. 0 desliga.")}
               </div>
             </div>
+            <Row title="Escrever mesmo com atendente na conversa" hint="Liga: a IA envia mesmo quando uma pessoa é a responsável ou respondeu há pouco (ignora o silêncio acima). Continuam barradas: conversa passada para uma pessoa pela IA, adiada ou encerrada."><Switch checked={d.ignoreHuman} onChange={(v) => set({ ignoreHuman: v })} label={`${lane.label}: escrever com atendente na conversa`} /></Row>
             <Row title="Exigir fontes em regras, leis e prazos" hint="Respostas sobre regra do governo, lei, norma ou prazo só saem com as páginas consultadas, mostradas ao cliente no fim da mensagem."><Switch checked={d.requireSources} onChange={(v) => set({ requireSources: v })} label={`${lane.label}: exigir fontes`} /></Row>
             <div className="py-4">
               <label className="flex max-w-lg flex-col gap-2 text-xs font-medium text-muted">Links permitidos

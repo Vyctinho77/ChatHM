@@ -246,7 +246,7 @@ func (s *Service) applyReviewed(ctx context.Context, a Actor, in AttendInput, te
 	if err != nil {
 		return "", err
 	}
-	relaxed := Lane{Key: lane.Key, Label: lane.Label, Enabled: true, Mode: LaneLive, MaxTurns: 1000, MaxConsecutive: 1000, ContactDaily: 1000, HumanQuietMinutes: lane.HumanQuietMinutes}
+	relaxed := Lane{Key: lane.Key, Label: lane.Label, Enabled: true, Mode: LaneLive, MaxTurns: 1000, MaxConsecutive: 1000, ContactDaily: 1000, HumanQuietMinutes: lane.HumanQuietMinutes, IgnoreHuman: lane.IgnoreHuman}
 	f, err := s.laneFactsFor(ctx, in)
 	if errors.Is(err, errNoOpenConversation) {
 		f, err = s.laneFactsForContact(ctx, in.ContactID)

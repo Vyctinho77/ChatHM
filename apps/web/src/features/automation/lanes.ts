@@ -3,7 +3,7 @@
 export type Lane = {
   key: string; label: string; enabled: boolean; mode: "shadow" | "live"; canInitiate: boolean;
   segmentId: string; handoffSegmentId: string;
-  maxTurns: number; maxConsecutive: number; contactDaily: number; humanQuietMinutes: number; staleHours: number;
+  maxTurns: number; maxConsecutive: number; contactDaily: number; humanQuietMinutes: number; ignoreHuman: boolean; staleHours: number;
   requireSources: boolean; allowedDomains: string[]; guidelines: string; updatedAt: string;
 };
 export type LaneDraft = {

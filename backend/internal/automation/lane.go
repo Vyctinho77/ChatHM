@@ -18,7 +18,7 @@ import (
 // Raia da IA (docs/mcp-raia.md). Dentro da raia a IA age livremente, como uma atendente mínima: sem horário, sem assuntos e níveis, sem
 // aprovação, sem apresentar-se (o nome do agente já aparece acima da mensagem). Poucas regras, do servidor, valem a cada envio:
 //
-//	conversa: raia ligada, conversa aberta e da fila da raia, sem atendente humano e sem passagem pendente;
+//	conversa: raia ligada, conversa aberta e da fila da raia, sem atendente humano (a menos que a raia tenha "ignoreHuman") e sem passagem pendente;
 //	cliente:  pediu um atendente, reclamou ou mandou foto/documento (a IA não vê) → passa para um humano;
 //	orçamento: no máximo N rodadas por conversa, N mensagens seguidas sem resposta e N por cliente por dia;
 //	texto:    nunca pedir nem citar senha, código, cartão ou PIX; links só dos domínios da lista (lista vazia = qualquer link).
@@ -44,7 +44,8 @@ type Lane struct {
 	MaxConsecutive    int       `json:"maxConsecutive"`
 	ContactDaily      int       `json:"contactDaily"`
 	HumanQuietMinutes int       `json:"humanQuietMinutes"`
-	StaleHours        int       `json:"staleHours"` // 0 = não procura conversas paradas
+	IgnoreHuman       bool      `json:"ignoreHuman"` // true = a IA escreve mesmo com responsável ou resposta recente de uma pessoa
+	StaleHours        int       `json:"staleHours"`  // 0 = não procura conversas paradas
 	RequireSources    bool      `json:"requireSources"`
 	AllowedDomains    []string  `json:"allowedDomains"`
 	Guidelines        string    `json:"guidelines"`
@@ -63,6 +64,7 @@ type LaneInput struct {
 	MaxConsecutive    int      `json:"maxConsecutive"`
 	ContactDaily      int      `json:"contactDaily"`
 	HumanQuietMinutes int      `json:"humanQuietMinutes"`
+	IgnoreHuman       bool     `json:"ignoreHuman"`
 	StaleHours        int      `json:"staleHours"`
 	RequireSources    bool     `json:"requireSources"`
 	AllowedDomains    []string `json:"allowedDomains"`
@@ -73,13 +75,13 @@ type LaneInput struct {
 var ErrNoLane = errors.New("automation: raia não encontrada")
 
 const laneCols = `key, label, enabled, mode, can_initiate, coalesce(segment_id::text, ''), coalesce(handoff_segment_id::text, ''),
-	max_turns, max_consecutive, contact_daily, human_quiet_minutes, stale_hours, require_sources,
+	max_turns, max_consecutive, contact_daily, human_quiet_minutes, ignore_human, stale_hours, require_sources,
 	allowed_domains, guidelines, updated_at`
 
 func scanLane(row pgx.Row) (Lane, error) {
 	var l Lane
 	err := row.Scan(&l.Key, &l.Label, &l.Enabled, &l.Mode, &l.CanInitiate, &l.SegmentID, &l.HandoffSegmentID, &l.MaxTurns, &l.MaxConsecutive,
-		&l.ContactDaily, &l.HumanQuietMinutes, &l.StaleHours, &l.RequireSources, &l.AllowedDomains, &l.Guidelines, &l.UpdatedAt)
+		&l.ContactDaily, &l.HumanQuietMinutes, &l.IgnoreHuman, &l.StaleHours, &l.RequireSources, &l.AllowedDomains, &l.Guidelines, &l.UpdatedAt)
 	if l.AllowedDomains == nil {
 		l.AllowedDomains = []string{}
 	}
@@ -172,13 +174,13 @@ func (s *Service) SaveLane(ctx context.Context, actorID, ip, key string, in Lane
 		if _, err := tx.Exec(ctx, `
 			UPDATE ai_lanes SET label = $2, enabled = $3, mode = $4, can_initiate = $5, segment_id = $6, handoff_segment_id = $7, max_turns = $8,
 			       max_consecutive = $9, contact_daily = $10, human_quiet_minutes = $11, stale_hours = $12, require_sources = $13,
-			       allowed_domains = $14, guidelines = $15, updated_at = now(), updated_by = NULLIF($16, '')::uuid
+			       allowed_domains = $14, guidelines = $15, ignore_human = $17, updated_at = now(), updated_by = NULLIF($16, '')::uuid
 			 WHERE key = $1`, key, in.Label, in.Enabled, in.Mode, in.CanInitiate, seg, hand, in.MaxTurns, in.MaxConsecutive, in.ContactDaily,
-			in.HumanQuietMinutes, in.StaleHours, in.RequireSources, domains, in.Guidelines, actorID); err != nil {
+			in.HumanQuietMinutes, in.StaleHours, in.RequireSources, domains, in.Guidelines, actorID, in.IgnoreHuman); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Entry{ActorID: actorID, Action: "ai.lane.update", TargetType: "ai_lane", TargetID: key, IP: ip,
-			Metadata: map[string]any{"enabled": in.Enabled, "mode": in.Mode, "canInitiate": in.CanInitiate, "maxTurns": in.MaxTurns, "staleHours": in.StaleHours}})
+			Metadata: map[string]any{"enabled": in.Enabled, "mode": in.Mode, "canInitiate": in.CanInitiate, "maxTurns": in.MaxTurns, "staleHours": in.StaleHours, "ignoreHuman": in.IgnoreHuman}})
 	})
 	if err != nil {
 		var pe interface{ SQLState() string }
@@ -338,10 +340,10 @@ func decideLane(l Lane, f laneFacts, text string) laneDecision {
 	if f.OpenHandoff {
 		return deny("passada_para_humano", "Esta conversa já foi passada para um atendente. Não escreva: a equipe vai continuar.")
 	}
-	if f.Assignee != "" {
+	if f.Assignee != "" && !l.IgnoreHuman {
 		return deny("humano_ativo", "Um atendente está com esta conversa. A IA não escreve aqui.")
 	}
-	if f.LastHumanOut != nil && l.HumanQuietMinutes > 0 && f.Now.Sub(*f.LastHumanOut) < time.Duration(l.HumanQuietMinutes)*time.Minute {
+	if f.LastHumanOut != nil && !l.IgnoreHuman && l.HumanQuietMinutes > 0 && f.Now.Sub(*f.LastHumanOut) < time.Duration(l.HumanQuietMinutes)*time.Minute {
 		return deny("humano_ativo", "Um atendente respondeu há pouco nesta conversa. Aguarde antes de escrever.")
 	}
 	if f.Snoozed {
