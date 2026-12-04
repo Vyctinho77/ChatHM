@@ -21,8 +21,9 @@ export function filterConversations(conversations: Conversation[], filter: Conve
     if (filter === "snoozed" ? !c.snoozedUntil : !!c.snoozedUntil) return false;
     // "Minhas": as que eu atendo e as em que fui incluída como participante.
     if (filter === "mine" && c.assignee?.id !== myId && !c.participants?.some((p) => p.id === myId)) return false;
-    // "Não atribuídos" = fila geral e sem responsável: atendimento iniciado (com responsável) sai desta aba.
-    if (filter === "general" && (c.segment !== "geral" || c.assignee)) return false;
+    // "Não atribuídos" = ninguém atende ainda, em qualquer fila (geral ou de equipe): o que a classificação por palavras-chave
+    // encaminhou a uma equipe continua aqui até alguém assumir. Atendimento iniciado (com responsável) sai desta aba.
+    if (filter === "general" && c.assignee) return false;
     if (filter === "groups" && c.contact.kind !== "group") return false;
     if (segment === "geral" && c.assignee) return false; // o chip "Não atribuídos" da fila geral segue a mesma regra
     return !segment || c.segment === segment;

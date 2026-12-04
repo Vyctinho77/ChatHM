@@ -154,7 +154,7 @@ que veja a conversa aplica e remove. Etiquetas nunca alteram o segmento.
 - **Encerrar para todos**: o atendimento sai da lista de todos. (**Encerrar minha parte** só tira a conversa de quem pede.) Se o cliente voltar, abre-se um novo atendimento, classificado de novo:
   assuntos da minha equipe caem na fila da equipe (qualquer integrante assume ao responder); outros assuntos aparecem só
   para as outras equipes. O histórico anterior só é visível a quem podia ver aquele atendimento.
-- Filtros da lista: **Minhas** (atribuídas a mim), **Não atribuídos** (sem equipe) e **Todas**.
+- Filtros da lista: **Minhas** (atribuídas a mim), **Não atribuídos** (ninguém atende ainda, na fila geral ou na de uma equipe: some da aba quando alguém assume) e **Todas**.
 
 ## Começando do zero
 

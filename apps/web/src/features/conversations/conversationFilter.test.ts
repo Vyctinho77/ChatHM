@@ -45,7 +45,7 @@ describe("não atribuídos", () => {
 
   it("atendimento iniciado (com responsável) sai da aba, meu ou de outra pessoa", () => {
     const all = [waiting, started, startedByOther, folhaWaiting];
-    expect(filterConversations(all, "general", "me", null).map((c) => c.id)).toEqual(["waiting"]);
+    expect(filterConversations(all, "general", "me", null).map((c) => c.id)).toEqual(["waiting", "folha"]);
     // continua nas outras abas
     expect(filterConversations(all, "mine", "me", null).map((c) => c.id)).toEqual(["started"]);
     expect(filterConversations(all, "all", "me", null).map((c) => c.id)).toEqual(["waiting", "started", "other", "folha"]);
@@ -129,6 +129,17 @@ describe("rótulo da fila geral", () => {
     expect(segmentLabel({ segment: "geral" })).toBe("Não atribuídos");
     expect(segmentLabel({ segment: "geral", assignee: { id: "ana", name: "Ana" } })).toBe("Fila geral");
     expect(segmentLabel({ segment: "folha", segmentName: "Folha de pagamento", assignee: { id: "ana" } })).toBe("Folha de pagamento");
+  });
+});
+
+describe("Não atribuídos inclui as filas de equipe", () => {
+  it("mostra a conversa sem responsável mesmo classificada em um segmento, e a tira quando alguém assume", () => {
+    const fiscal = conversation("fiscal", { assignee: undefined, status: "new", segment: "nota", segmentName: "Notas" });
+    const geral = conversation("geral", { assignee: undefined, status: "new" });
+    const taken = conversation("taken", { segment: "nota", segmentName: "Notas" });
+    expect(filterConversations([fiscal, geral, taken], "general", "me", null).map((c) => c.id)).toEqual(["fiscal", "geral"]);
+    expect(filterConversations([fiscal, geral, taken], "general", "me", "nota").map((c) => c.id)).toEqual(["fiscal"]);
+    expect(countsByTab([fiscal, geral, taken], "me").general.contacts).toBe(2);
   });
 });
 
