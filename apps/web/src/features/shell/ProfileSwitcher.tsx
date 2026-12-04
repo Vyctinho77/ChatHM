@@ -3,9 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle, Plus, X } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { Field } from "@/components/ui";
-import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { loginWithCode, meKey, useSetMe, type Me } from "@/features/auth/api";
+import { ApiError, errorMessage } from "@/lib/api";
+import { forgetProfileSession, loginWithCode, meKey, switchProfile, useSetMe, type Me } from "@/features/auth/api";
 import { CodeInput } from "@/features/auth/CodeInput";
 import { forgetProfile, rememberProfile, useProfiles, type Profile } from "@/features/auth/profiles";
 import { clearDrafts } from "@/features/conversations/drafts";
@@ -18,8 +18,9 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
 /**
  * Fileira de perfis no topo do card do usuário (como Netflix/YouTube), para quem divide o computador com colegas.
- * Trocar pede o código do autenticador da pessoa: o servidor encerra a sessão anterior deste navegador
- * e a tela recarrega limpa (conversas, rascunhos e conexão em tempo real são da nova pessoa).
+ * Quem já entrou neste navegador troca com um clique: o servidor guarda a sessão de cada um (cookie httpOnly) e a tela recarrega
+ * limpa (conversas, rascunhos e tempo real são da nova pessoa). Só pede o código do autenticador para entrar a primeira vez
+ * ou quando a sessão guardada venceu.
  */
 export function ProfileSwitcher({ me, onSwitched }: { me: Me; onSwitched?: () => void }) {
   const qc = useQueryClient();
@@ -43,28 +44,50 @@ export function ProfileSwitcher({ me, onSwitched }: { me: Me; onSwitched?: () =>
     setEmail("");
   }
 
+  function finish(next: Me) {
+    rememberProfile(next.user);
+    clearDrafts();
+    if (DEMO) {
+      // A demonstração vive só na memória da página: recarregar apagaria a sessão.
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] });
+      setMe(next);
+      setTarget(null);
+      setBusy(false);
+      onSwitched?.();
+    } else {
+      window.location.reload();
+    }
+  }
+
   async function submit(address: string, value: string) {
     if (busy || value.length !== 6 || !address.trim()) return;
     setBusy(true);
     setError("");
     try {
-      const next = await loginWithCode(address.trim(), value);
-      rememberProfile(next.user);
-      clearDrafts();
-      if (DEMO) {
-        // A demonstração vive só na memória da página: recarregar apagaria a sessão.
-        qc.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] });
-        setMe(next);
-        setTarget(null);
-        setBusy(false);
-        onSwitched?.();
-      } else {
-        window.location.reload();
-      }
+      finish(await loginWithCode(address.trim(), value));
     } catch (err) {
       setError(errorMessage(err));
       setCode("");
       setBusy(false);
+    }
+  }
+
+  /** Clique no perfil: troca direto; se não há sessão guardada (primeira vez ou venceu), abre o campo do código. */
+  async function quickSwitch(p: { email: string; name: string }) {
+    if (busy) return;
+    setTarget(null);
+    setError("");
+    setBusy(true);
+    try {
+      finish(await switchProfile(p.email));
+    } catch (err) {
+      setBusy(false);
+      if (err instanceof ApiError && err.code === "no_profile") {
+        pick({ email: p.email, name: p.name });
+      } else {
+        setTarget({ email: p.email, name: p.name });
+        setError(errorMessage(err));
+      }
     }
   }
 
@@ -91,7 +114,7 @@ export function ProfileSwitcher({ me, onSwitched }: { me: Me; onSwitched?: () =>
             <li key={p.email} className="group/profile relative w-[52px]">
               <button
                 type="button"
-                onClick={() => pick({ email: p.email, name: p.name })}
+                onClick={() => void quickSwitch(p)}
                 disabled={busy}
                 aria-label={`Trocar para ${p.name}`}
                 aria-pressed={active}
@@ -105,6 +128,7 @@ export function ProfileSwitcher({ me, onSwitched }: { me: Me; onSwitched?: () =>
                 type="button"
                 onClick={() => {
                   forgetProfile(p.email);
+                  void forgetProfileSession(p.email).catch(() => undefined);
                   if (active) pick(null);
                 }}
                 aria-label={`Remover ${p.name} deste computador`}
@@ -150,7 +174,7 @@ export function ProfileSwitcher({ me, onSwitched }: { me: Me; onSwitched?: () =>
               if (v.length === 6) void submit(address, v);
             }}
           />
-          <p className="text-[11px] text-muted">Código do autenticador {target === "new" ? "de quem vai entrar" : `de ${firstName(target.name)}`}.</p>
+          <p className="text-[11px] text-muted">{target === "new" ? "Código do autenticador de quem vai entrar." : `A sessão de ${firstName(target.name)} venceu: digite o código do autenticador dele(a).`}</p>
           {error && (
             <p role="alert" className="text-xs text-danger">
               {error}

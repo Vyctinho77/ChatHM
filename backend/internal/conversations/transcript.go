@@ -44,7 +44,7 @@ func (s *Service) transcribeNow(msgID, convID string, audio []byte, durationSec 
 // setTranscript grava o estado e o texto. Não avisa as telas: a equipe não vê a transcrição (só os agentes de IA, pelo MCP).
 func (s *Service) setTranscript(ctx context.Context, msgID, _, state, text string) {
 	if state == "done" {
-		_, _ = s.db.Exec(ctx, `UPDATE messages SET payload = payload || jsonb_build_object('transcriptState', $2::text, 'transcript', $3::text) WHERE id = $1`, msgID, state, text)
+		_, _ = s.db.Exec(ctx, `UPDATE messages SET payload = payload || jsonb_build_object('transcriptState', $2::text, 'transcript', $3::text, 'transcriptAt', now()) WHERE id = $1`, msgID, state, text)
 	} else {
 		_, _ = s.db.Exec(ctx, `UPDATE messages SET payload = payload || jsonb_build_object('transcriptState', $2::text) WHERE id = $1`, msgID, state)
 	}
@@ -93,9 +93,9 @@ func (s *Service) BackfillTranscripts(ctx context.Context) {
 	rows, err := s.db.Query(ctx, `
 		SELECT m.id::text, m.conversation_id::text, a.storage_key, coalesce((m.payload->>'durationSec')::int, 0)
 		  FROM messages m JOIN attachments a ON a.message_id = m.id
-		 WHERE m.kind = 'audio' AND m.direction = 'in' AND m.deleted_at IS NULL AND m.sent_at > now() - interval '7 days'
+		 WHERE m.kind = 'audio' AND m.direction = 'in' AND m.deleted_at IS NULL AND m.sent_at > now() - make_interval(secs => $1)
 		   AND coalesce(m.payload->>'transcriptState', 'pending') = 'pending'
-		 ORDER BY m.sent_at DESC LIMIT 200`)
+		 ORDER BY m.sent_at DESC LIMIT 200`, s.backfillWindow().Seconds())
 	if err != nil {
 		return
 	}
@@ -121,4 +121,47 @@ func (s *Service) BackfillTranscripts(ctx context.Context) {
 		}
 		s.transcribeNow(it.id, it.conv, data, it.dur)
 	}
+}
+
+// backfillWindow: até 7 dias para trás, mas nunca além do prazo de validade (transcrever o que já nasceria vencido seria trabalho perdido).
+func (s *Service) backfillWindow() time.Duration {
+	w := 7 * 24 * time.Hour
+	if s.transcriptTTL > 0 && s.transcriptTTL < w {
+		w = s.transcriptTTL
+	}
+	return w
+}
+
+// RunTranscriptJanitor apaga o texto das transcrições vencidas: a transcrição é efêmera, só para o agente de IA ler logo depois do áudio chegar.
+// A mensagem fica com transcriptState = "expired" (o agente vê "transcriptUnavailable: expired"); o áudio continua tocável.
+func (s *Service) RunTranscriptJanitor(ctx context.Context) {
+	if s.transcriber == nil || s.transcriptTTL <= 0 {
+		return
+	}
+	t := time.NewTicker(15 * time.Minute)
+	defer t.Stop()
+	for {
+		if n, err := s.PurgeExpiredTranscripts(ctx); err != nil {
+			slog.Warn("limpeza de transcrições falhou", "err", err)
+		} else if n > 0 {
+			slog.Info("transcrições vencidas apagadas", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// PurgeExpiredTranscripts remove o texto transcrito com mais de transcriptTTL (para textos antigos, sem data, vale a data da mensagem).
+func (s *Service) PurgeExpiredTranscripts(ctx context.Context) (int64, error) {
+	if s.transcriptTTL <= 0 {
+		return 0, nil
+	}
+	tag, err := s.db.Exec(ctx, `UPDATE messages
+		   SET payload = (payload - 'transcript' - 'transcriptAt') || '{"transcriptState":"expired"}'::jsonb
+		 WHERE payload ? 'transcript'
+		   AND coalesce((payload->>'transcriptAt')::timestamptz, sent_at) < now() - make_interval(secs => $1)`, s.transcriptTTL.Seconds())
+	return tag.RowsAffected(), err
 }

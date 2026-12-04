@@ -510,8 +510,8 @@ func msgView(m conversations.Message, p Principal, contactID string) any {
 			switch st := str(m["transcriptState"]); st {
 			case "pending":
 				media["transcriptPending"] = true // ainda transcrevendo: leia de novo em instantes
-			case "failed", "toolong", "empty":
-				media["transcriptUnavailable"] = st // failed: não deu; toolong: áudio longo demais; empty: sem fala
+			case "failed", "toolong", "empty", "expired":
+				media["transcriptUnavailable"] = st // failed: não deu; toolong: áudio longo demais; empty: sem fala; expired: o texto já foi apagado (é efêmero)
 			}
 		}
 		if len(media) > 0 {

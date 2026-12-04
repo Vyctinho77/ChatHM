@@ -109,6 +109,7 @@ func NewServices(ctx context.Context, cfg config.Config, db *pgxpool.Pool, opt O
 	convs.SetBox(box) // referências de mídia do histórico (cifradas)
 	if t := transcribe.New(transcribe.Config{Bin: cfg.WhisperBin, Model: cfg.WhisperModel, FFmpeg: cfg.FFmpegBin, Lang: cfg.WhisperLang, Threads: cfg.WhisperThreads, MaxSeconds: cfg.WhisperMaxSeconds, MinFreeMB: cfg.WhisperMinFreeMB}); t != nil {
 		convs.SetTranscriber(t)
+		convs.SetTranscriptTTL(time.Duration(cfg.TranscriptTTLHours) * time.Hour)
 		opt.Logger.Info("transcrição de áudios ligada", "model", cfg.WhisperModel)
 	}
 	convs.SetHistoryMediaBudget(cfg.HistoryMediaBudget)

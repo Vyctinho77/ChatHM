@@ -63,13 +63,14 @@ type Config struct {
 	SetupToken        string // SETUP_TOKEN: exigido na tela de configuração inicial (opcional)
 	FFmpegBin         string // FFMPEG_BIN: caminho do ffmpeg (vazio = PATH)
 	// Transcrição de mensagens de voz (whisper.cpp, local e gratuita). Desligada sem WHISPER_BIN e WHISPER_MODEL.
-	WhisperBin        string // WHISPER_BIN: whisper-cli
-	WhisperModel      string // WHISPER_MODEL: arquivo do modelo ggml
-	WhisperLang       string // WHISPER_LANG: idioma (padrão pt)
-	WhisperThreads    int    // WHISPER_THREADS: núcleos (padrão: metade)
-	WhisperMaxSeconds int    // WHISPER_MAX_SECONDS: áudios mais longos não são transcritos (padrão 600)
-	WhisperMinFreeMB  int    // WHISPER_MIN_FREE_MB: só transcreve com esta memória livre (padrão 1000; -1 desliga a proteção)
-	FFprobeBin        string // FFPROBE_BIN: caminho do ffprobe (vazio = PATH)
+	WhisperBin         string // WHISPER_BIN: whisper-cli
+	WhisperModel       string // WHISPER_MODEL: arquivo do modelo ggml
+	WhisperLang        string // WHISPER_LANG: idioma (padrão pt)
+	WhisperThreads     int    // WHISPER_THREADS: núcleos (padrão: metade)
+	WhisperMaxSeconds  int    // WHISPER_MAX_SECONDS: áudios mais longos não são transcritos (padrão 600)
+	WhisperMinFreeMB   int    // WHISPER_MIN_FREE_MB: só transcreve com esta memória livre (padrão 1000; -1 desliga a proteção)
+	TranscriptTTLHours int    // TRANSCRIPT_TTL_HOURS: horas até o texto transcrito ser apagado (padrão 24; -1 = guarda para sempre)
+	FFprobeBin         string // FFPROBE_BIN: caminho do ffprobe (vazio = PATH)
 }
 
 func (c Config) IsDevelopment() bool { return c.Env == "development" }
@@ -109,6 +110,10 @@ func Load() (Config, error) {
 	cfg.WhisperThreads, _ = strconv.Atoi(os.Getenv("WHISPER_THREADS"))
 	cfg.WhisperMaxSeconds, _ = strconv.Atoi(os.Getenv("WHISPER_MAX_SECONDS"))
 	cfg.WhisperMinFreeMB, _ = strconv.Atoi(os.Getenv("WHISPER_MIN_FREE_MB"))
+	cfg.TranscriptTTLHours = 24
+	if v, err := strconv.Atoi(os.Getenv("TRANSCRIPT_TTL_HOURS")); err == nil && v != 0 {
+		cfg.TranscriptTTLHours = v
+	}
 	cfg.MaxAttachment = 25 << 20
 	if v := os.Getenv("MAX_ATTACHMENT_MB"); v != "" {
 		n, err := strconv.Atoi(v)

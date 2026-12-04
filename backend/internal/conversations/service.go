@@ -113,16 +113,17 @@ type Service struct {
 	media      *media.Service
 	mediaSlots chan struct{}
 	// PDFs do histórico têm fila própria (poucos de cada vez) para nunca atrasar a mídia das conversas ao vivo.
-	histSlots   chan struct{}
-	transcriber Transcriber
-	box         *secretbox.Box // cifra as referências de mídia
-	retryMu     sync.Mutex
-	retrySent   []time.Time // pedidos de reenvio de mídia na última hora
-	histBudget  int64       // bytes máximos de anexos antes de parar de baixar PDFs do histórico (<= 0 desliga)
-	db          *pgxpool.Pool
-	pub         Publisher
-	sender      Sender
-	inbound     InboundNotifier
+	histSlots     chan struct{}
+	transcriber   Transcriber
+	transcriptTTL time.Duration  // 0 ou negativo = o texto transcrito não expira
+	box           *secretbox.Box // cifra as referências de mídia
+	retryMu       sync.Mutex
+	retrySent     []time.Time // pedidos de reenvio de mídia na última hora
+	histBudget    int64       // bytes máximos de anexos antes de parar de baixar PDFs do histórico (<= 0 desliga)
+	db            *pgxpool.Pool
+	pub           Publisher
+	sender        Sender
+	inbound       InboundNotifier
 }
 
 func NewService(db *pgxpool.Pool, pub Publisher) *Service {
@@ -146,6 +147,9 @@ type Transcriber interface {
 
 // SetTranscriber liga a transcrição das mensagens de voz recebidas (opcional).
 func (s *Service) SetTranscriber(t Transcriber) { s.transcriber = t }
+
+// SetTranscriptTTL define por quanto tempo o texto transcrito fica guardado (efêmero); 0 ou negativo = para sempre.
+func (s *Service) SetTranscriptTTL(d time.Duration) { s.transcriptTTL = d }
 
 // Eventos em tempo real. Só chegam a quem pode ver a conversa.
 const (

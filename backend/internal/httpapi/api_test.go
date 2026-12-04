@@ -277,40 +277,61 @@ func TestLoginLogout(t *testing.T) {
 }
 
 // Trocar de perfil no mesmo computador: o login novo encerra a sessão que estava aberta naquele navegador.
-func TestLoginOverOpenSessionRevokesIt(t *testing.T) {
+func TestProfileSwitchWithoutCode(t *testing.T) {
 	e := setup(t)
 	e.createUser("ana@x.com", auth.RoleAgent)
 	e.createUser("bia@x.com", auth.RoleAgent)
+	revoked := func(email string) bool {
+		var r bool
+		_ = e.pool.QueryRow(context.Background(), `
+			SELECT revoked_at IS NOT NULL FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = $1 ORDER BY s.created_at DESC LIMIT 1`, email).Scan(&r)
+		return r
+	}
+	whoami := func(c *client) any {
+		return c.do("GET", "/api/v1/auth/me", nil).body["user"].(map[string]any)["email"]
+	}
 
-	// Cópia do navegador da Ana: guarda o cookie dela antes de a Bia entrar por cima.
-	ana := e.client()
-	r := ana.login("ana@x.com", password)
+	c := e.client()
+	r := c.login("ana@x.com", password)
 	expect(t, r, 200)
 	if r.header.Get("Clear-Site-Data") != "" {
 		t.Fatal("primeiro login não deve limpar o cache")
 	}
-	anaCookie := r.header.Get("Set-Cookie")
-	anaToken := strings.TrimPrefix(strings.SplitN(anaCookie, ";", 2)[0], "chathm_session=")
-	if anaToken == "" || anaToken == anaCookie {
-		t.Fatalf("não achei o cookie da sessão em %q", anaCookie)
-	}
 
-	r = ana.login("bia@x.com", password) // mesma jarra de cookies: a Bia entra por cima
+	// A Bia entra por cima: a sessão da Ana fica guardada (não encerrada) e o cache é limpo.
+	r = c.login("bia@x.com", password)
 	expect(t, r, 200)
 	if r.header.Get("Clear-Site-Data") != `"cache"` {
 		t.Fatalf("Clear-Site-Data = %q", r.header.Get("Clear-Site-Data"))
 	}
-	if ana.do("GET", "/api/v1/auth/me", nil).body["user"].(map[string]any)["email"] != "bia@x.com" {
-		t.Fatal("o navegador deveria estar como Bia")
+	if whoami(c) != "bia@x.com" || revoked("ana@x.com") {
+		t.Fatal("deveria estar como Bia, com a sessão da Ana guardada")
+	}
+	if emails := c.do("GET", "/api/v1/auth/profiles", nil).body["emails"].([]any); len(emails) != 1 || emails[0] != "ana@x.com" {
+		t.Fatalf("perfis guardados = %v", emails)
 	}
 
-	// A sessão antiga da Ana não vale mais, mesmo que alguém ainda tenha o cookie dela.
-	var revoked bool
-	_ = e.pool.QueryRow(context.Background(), `
-		SELECT revoked_at IS NOT NULL FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = 'ana@x.com'`).Scan(&revoked)
-	if !revoked {
-		t.Fatal("sessão da Ana continua ativa")
+	// Volta para a Ana sem código; a Bia fica guardada.
+	r = c.do("POST", "/api/v1/auth/switch", map[string]string{"email": "ana@x.com"})
+	expect(t, r, 200)
+	if r.header.Get("Clear-Site-Data") != `"cache"` || whoami(c) != "ana@x.com" || revoked("bia@x.com") {
+		t.Fatal("troca para a Ana falhou")
 	}
+	// E de novo para a Bia.
+	expect(t, c.do("POST", "/api/v1/auth/switch", map[string]string{"email": "bia@x.com"}), 200)
+	if whoami(c) != "bia@x.com" {
+		t.Fatal("deveria estar como Bia")
+	}
+
+	// Quem não tem sessão guardada precisa do código.
+	expect(t, c.do("POST", "/api/v1/auth/switch", map[string]string{"email": "zed@x.com"}), 401, "no_profile")
+
+	// Remover o perfil encerra a sessão guardada.
+	expect(t, c.do("POST", "/api/v1/auth/profiles/forget", map[string]string{"email": "ana@x.com"}), 204)
+	if !revoked("ana@x.com") {
+		t.Fatal("sessão da Ana deveria ter sido encerrada")
+	}
+	expect(t, c.do("POST", "/api/v1/auth/switch", map[string]string{"email": "ana@x.com"}), 401, "no_profile")
 }
 
 func TestBruteForceThrottle(t *testing.T) {

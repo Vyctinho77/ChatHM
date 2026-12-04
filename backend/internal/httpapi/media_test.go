@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -548,6 +549,25 @@ func TestInboundVoiceMessageTranscriptIsOnlyForAgents(t *testing.T) {
 		md := agentMedia("Cliente Voz Um")
 		return md != nil && md["transcript"] == "Oi, já paguei o boleto de novembro."
 	})
+	// Efêmera: dentro do prazo o texto fica; vencido, a limpeza apaga o texto e o agente vê "expired" (o áudio segue tocável).
+	w.e.svcs.Conversations.SetTranscriptTTL(24 * time.Hour)
+	if n, err := w.e.svcs.Conversations.PurgeExpiredTranscripts(context.Background()); err != nil || n != 0 {
+		t.Fatalf("nada venceu ainda: n=%d err=%v", n, err)
+	}
+	if md := agentMedia("Cliente Voz Um"); md["transcript"] == nil {
+		t.Fatal("o texto deveria continuar dentro do prazo")
+	}
+	_, err := w.e.pool.Exec(context.Background(), `UPDATE messages SET payload = payload || jsonb_build_object('transcriptAt', now() - interval '25 hours') WHERE payload ? 'transcript'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := w.e.svcs.Conversations.PurgeExpiredTranscripts(context.Background()); err != nil || n != 1 {
+		t.Fatalf("deveria apagar 1 texto vencido: n=%d err=%v", n, err)
+	}
+	if md := agentMedia("Cliente Voz Um"); md["transcript"] != nil || md["transcriptUnavailable"] != "expired" {
+		t.Fatalf("após vencer: %v", md)
+	}
+	w.e.svcs.Conversations.SetTranscriptTTL(0)
 	// A equipe vê o áudio normal, sem a transcrição nem o estado.
 	m := staffMsg("Cliente Voz Um")
 	if m["kind"] != "audio" || m["url"] == nil || m["transcript"] != nil || m["transcriptState"] != nil {
