@@ -47,9 +47,10 @@ func (m *MCP) registerAgent(s *mcp.Server, p Principal, v conversations.Viewer) 
 				"agent":            map[string]any{"name": p.Agent, "tokenKind": kind, "provider": p.Provider, "app": p.App, "client": p.ClientName, "scopes": p.Scopes},
 				"capabilities":     access,
 				"privacy": map[string]any{
-					"alwaysHidden":  "senhas, códigos, tokens, chaves, cartão, conta bancária, PIX e boleto",
-					"maskDocuments": st.MaskDocuments || p.OAuth, "maskPhones": st.MaskPhones || p.OAuth, "maskEmails": st.MaskEmails || p.OAuth,
-					"strictNames": st.StrictPrivacy, "contactPhoneVisible": st.ShowContactPhone && !st.StrictPrivacy && !p.OAuth,
+					"alwaysHidden":           "segredos (senhas, códigos, tokens, chaves, cartão, conta bancária, PIX, boleto) e dado pessoal sensível de pessoa física (CPF, RG, CNH, PIS, título, passaporte, data de nascimento)",
+					"companyAndContact":      "CNPJ, dados da empresa, nome, telefone e e-mail aparecem normalmente",
+					"personalDataInMessages": "texto seu com CPF, RG, CNH ou data de nascimento é recusado no envio (dado_pessoal)",
+					"strictNames":            st.StrictPrivacy, "oauthClient": p.OAuth,
 				},
 				"limits": map[string]any{"readsPerMinute": m.svc.rateLimit(), "writesPerMinute": 20},
 				"notifications": map[string]any{

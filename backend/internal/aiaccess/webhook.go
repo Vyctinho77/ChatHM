@@ -421,7 +421,7 @@ func (s *Service) buildEvent(ctx context.Context, d webhookDelivery, includePrev
 		if text == "" {
 			text = strings.TrimSpace(caption)
 		}
-		text = Masker{Documents: true, Phones: true, Emails: true, Addresses: true}.Text(text) // quem recebe é um sistema externo: tudo oculto
+		text = Masker{CNPJ: true, Phones: true, Emails: true, Addresses: true}.Text(text) // quem recebe é um sistema externo: tudo oculto
 		if r := []rune(text); len(r) > webhookPreviewRunes {
 			text = string(r[:webhookPreviewRunes]) + "…"
 		}

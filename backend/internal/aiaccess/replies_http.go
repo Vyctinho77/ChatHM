@@ -59,17 +59,13 @@ func (m *MCP) ServeReplies(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// writeMasked: a mesma proteção de privacidade das ferramentas MCP (o agente recebe o que receberia por elas).
+// writeMasked: a mesma saída única das ferramentas MCP (o agente recebe o que receberia por elas).
 func (m *MCP) writeMasked(w http.ResponseWriter, ctx context.Context, p Principal, out map[string]any) {
-	st, err := m.svc.Settings(ctx)
+	safe, err := m.egress(ctx, p, out, true)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal", "Erro interno.")
 		return
 	}
-	b, _ := json.Marshal(out)
-	var g map[string]any
-	_ = json.Unmarshal(b, &g)
-	g["aviso"] = untrustedNote
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(MaskerFor(st, p).Walk(g, p.OAuth))
+	_ = json.NewEncoder(w).Encode(safe)
 }

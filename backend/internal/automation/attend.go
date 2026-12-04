@@ -79,6 +79,9 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 	if n := utf8.RuneCountInString(text); n == 0 || n > attendMaxRunes {
 		return AttendResult{}, refuse("text", "A mensagem deve ter de 1 a %d caracteres.", attendMaxRunes)
 	}
+	if PersonalData(text) {
+		return AttendResult{}, personalRefusal()
+	}
 	srcs, serr := normalizeSources(in.Sources)
 	if serr != nil {
 		return AttendResult{}, serr

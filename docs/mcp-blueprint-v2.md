@@ -153,7 +153,7 @@ Claude, ChatGPT e Gemini entram depois, um por vez, com sua matriz "conecta, lis
 
 ## 7. Nova tela: o hub "Agentes de IA"
 
-Uma página só, chamada **Agentes de IA** (decisão), em `/integracoes/mcp`. A rota atual de Atendimento por IA (`/automacao`, só administrador) passa a redirecionar para a aba equivalente.
+Uma página só, chamada **Agentes de IA** (decisão; **sem Biblioteca de PDFs**, ver decisão 8), em `/integracoes/mcp`. A rota atual de Atendimento por IA (`/automacao`, só administrador) passa a redirecionar para a aba equivalente.
 Quem não é administrador vê **Meus agentes** (os próprios tokens), como hoje.
 
 | Aba | Conteúdo | Substitui |
@@ -161,7 +161,6 @@ Quem não é administrador vê **Meus agentes** (os próprios tokens), como hoje
 | **Agentes** | lista (nome, provedor, perfil, política de presença, última atividade, saúde); criar; **Conectar** (passo a passo por provedor); revogar | MCP → Tokens de acesso, "Raia da IA" por token |
 | **Regras** | perfis, limites por agente, política de presença, privacidade (classes S0/P1/E2/C3), pausa geral, assunto/tarefa e links, fontes | Atendimento por IA → Controles, Raias, Assuntos; MCP → Permissões e Privacidade |
 | **Atividade** | linha do tempo de chamadas e decisões, recusas por código, passagens para humano e envios agendados; métricas por agente | Atendimento por IA → Fila e histórico; lista de passagens (a aba "Para aprovar" deixa de existir) |
-| **Biblioteca** | PDFs de guias e diretrizes por assunto | Atendimento por IA → Documentos |
 | **Conexão** | guia **Conectar** por provedor (Grok primeiro) e o caminho para acordar a IA. Sem OAuth nem webhook (ver seção 6) | MCP → Como conectar; Aplicativos conectados e Aviso automático saem |
 
 **Regras de desenho:** poucas abas; nenhuma aba some por falta de dados (hoje "Para aprovar" e "Fila" aparecem e somem); explicações em ícone de informação
@@ -180,12 +179,22 @@ Registrar, **sem conteúdo de mensagem**:
 | Fase | O quê | Risco | Estado |
 |---|---|---|---|
 | **0. Telemetria** | agente, provedor e raia em toda chamada; motivo de erro em uma palavra; polling agregado (uma linha a cada 10 min por token). *Ainda falta:* 👍/👎 da equipe na mensagem da IA | baixo (só log) | **feita** (exceto 👍/👎) |
-| **1. Classes de dado e filtro de saída único** | S0/P1/E2/C3; filtro por campo (CPF vs CNPJ); CPF de sócio sempre P1; `dado_pessoal` na saída; teste com corpus de textos mascarados | **médio** (privacidade) | próxima |
+| **1. Classes de dado e filtro de saída único** | S0/P1/E2/C3; filtro por campo (CPF vs CNPJ); CPF de sócio sempre P1; `dado_pessoal` na saída; teste com corpus de textos mascarados | **médio** (privacidade) | **feita** (ver 9.1) |
 | **2. Agente e perfis** | tabela/visão de agente, perfil derivado de escopos e raia; sem mudar o token | baixo | |
 | **3. Humano pesa mais** | política Respeitar/Coexistir por agente; botão "Silenciar IA nesta conversa" (`ai_muted`) | médio (comportamento) | |
-| **4. Hub "Agentes de IA"** | as cinco abas, redirecionamentos, remoção das páginas antigas, do OAuth e do webhook (ver seção 6) | médio (UX) | |
+| **4. Hub "Agentes de IA"** | as quatro abas, redirecionamentos, remoção das páginas antigas, do OAuth, do webhook e da **Biblioteca de PDFs** (ver seção 6 e decisão 8) | médio (UX) | |
 | **5. Fim da aprovação e uma esteira de envio** | remover `send_message`/`draft_reply`/sugestões, níveis, "Para aprovar" e modo sombra; `send_automatic_message` no motor de política; agendamento como recurso | **alto** (mexe em cobrança) | |
 | **6. Grok primeiro** | guia **Conectar** com a configuração pronta da xAI; teste de ponta a ponta; depois os outros provedores | médio | |
+
+### 9.1 Fase 1: o que foi feito
+
+- `aiaccess/egress.go`: **uma única saída** (`MCP.egress`) usada por `addTool` (leitura), `addWrite` (escrita, antes sem filtro) e `GET /mcp/replies`. O teste `TestEveryOutputGoesThroughEgress` barra `mcp.AddTool` fora desses dois invólucros.
+- `mask.go`: **S0 e P1 sempre ocultos**, sem opção. P1 = CPF (formatado, "cpf: …", ou 11 dígitos com dígitos verificadores válidos; celular de 11 dígitos continua à vista), RG, CNH, PIS/NIS, título, passaporte, nascimento. CNPJ, telefone, e-mail e CEP ficam **livres para token pessoal**; **OAuth segue com tudo oculto** até esse acesso sair (Fase 4).
+- Por campo: `document` do contato é `[CPF oculto]` quando o `tax_id` tem 11 dígitos (pelo cadastro, não por adivinhar o texto) e o CNPJ quando tem 14.
+- As opções antigas (`maskDocuments`, `maskPhones`, `maskEmails`, `showContactPhone`) continuam gravadas mas **não valem mais** para token pessoal; os interruptores saíram da tela, que agora explica as classes.
+- **Parede de envio `dado_pessoal`** (`automation/personal.go`, em `SendAsAttendant` e `check_send`): a IA não envia CPF, RG, CNH, PIS, título, passaporte nem nascimento; vale para todo token, com ou sem raia. CNPJ, telefone, e-mail e valores passam.
+- **Limite honesto:** texto livre é conferido por padrões (sem garantia de 100%); por isso a defesa é em duas pontas: o dado não chega à IA, e a IA não consegue enviá-lo.
+- **Adiado:** parede S0 de envio para token sem raia (pedir "senha"/"código"): a raia já tem `credencial`; para token livre, "chave PIX" em cobrança seria barrada, então fica para a Fase 5 junto do motor de política único.
 
 **Ordem recomendada:** 0 → 1 → 2 → 3 → 4, depois 5 e 6. As fases 0 e 3 dão resultado percebido rápido (menos recusa e medição). A fase 1 sustenta a promessa de privacidade e vem **antes** de abrir mais autonomia.
 
@@ -214,6 +223,7 @@ Registrar, **sem conteúdo de mensagem**:
 5. **Nome da aba:** **Agentes de IA**.
 6. **OAuth e webhook:** saem, salvo se reformulados em algo interno que funcione sem configuração manual (ideias na seção 6).
 7. **Provedor inicial:** **Grok**.
+8. **Biblioteca de PDFs:** **sai** (não é usada): aba Documentos, `list_documents`, `automation_documents` e o anexo de documento nos envios. Remoção na Fase 4 (tela) e 5 (anexo no envio).
 
 **Ainda em aberto**
 - Confirmar que o **modo sombra** também sai (hoje 0 uso) ou se vira "simulação" sem revisão.

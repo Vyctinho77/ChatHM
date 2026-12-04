@@ -6,7 +6,7 @@ import (
 )
 
 func TestMaskerDocumentsAndPhones(t *testing.T) {
-	docs := Masker{Documents: true}
+	docs := Masker{CNPJ: true}
 	for in, want := range map[string]string{
 		"CPF 123.456.789-01 ok":            "CPF [CPF oculto] ok",
 		"CNPJ 12.345.678/0001-95":          "CNPJ [CNPJ oculto]",
@@ -28,12 +28,12 @@ func TestMaskerDocumentsAndPhones(t *testing.T) {
 	if got := docs.Text("nascido em 12/03/1985"); got != "nascido em [data oculta]" {
 		t.Errorf("nascimento = %q", got)
 	}
-	phones := Masker{Phones: true}
+	phones := Masker{Phones: true} // só OAuth
 	if got := phones.Text("ligue (92) 98800-1111 ou +55 92 98800-2222"); got != "ligue …1111 ou …2222" {
 		t.Errorf("phones = %q", got)
 	}
-	if got := phones.Text("CPF 123.456.789-01"); got != "CPF 123.456.789-01" {
-		t.Errorf("telefone não deve mexer em CPF: %q", got)
+	if got := phones.Text("CPF 123.456.789-01"); got != "CPF [CPF oculto]" {
+		t.Errorf("CPF é sempre oculto, sem virar telefone: %q", got)
 	}
 }
 
@@ -76,7 +76,7 @@ func TestMaskerEmailsAndCEP(t *testing.T) {
 }
 
 func TestWalkKeepsStructureAndDropsFieldsForOAuth(t *testing.T) {
-	m := Masker{Documents: true, Phones: true, Emails: true, Addresses: true}
+	m := Masker{CNPJ: true, Phones: true, Emails: true, Addresses: true}
 	in := func() map[string]any {
 		return map[string]any{
 			"id": "123e4567-e89b-12d3-a456-426614174000", "conversationId": "00000000-0000-0000-0000-000000000000",
@@ -107,7 +107,7 @@ func TestWalkKeepsStructureAndDropsFieldsForOAuth(t *testing.T) {
 		t.Fatal("OAuth não recebe observação interna")
 	}
 	// Modo estrito: nome reduzido e observação removida também para token pessoal.
-	strict := Masker{Documents: true, Phones: true, Emails: true, Strict: true}
+	strict := Masker{CNPJ: true, Phones: true, Emails: true, Strict: true}
 	g = strict.Walk(in(), false).(map[string]any)
 	c = g["contact"].(map[string]any)
 	if c["name"] != "Marlon S." {
@@ -121,39 +121,64 @@ func TestWalkKeepsStructureAndDropsFieldsForOAuth(t *testing.T) {
 	}
 }
 
-func TestOwnPhoneShowsOnlyTheContactFieldNotNumbersInsideText(t *testing.T) {
+func TestClassesAreFixedByClientNotBySettings(t *testing.T) {
 	doc := func() any {
 		return map[string]any{
-			"contact": map[string]any{"id": "c1", "name": "Cliente Fone", "phone": "+5592991916633"},
-			"text":    "liga para 92 98800-1111 por favor",
+			"contact": map[string]any{"id": "c1", "name": "Cliente Fone", "phone": "+5592991916633", "document": "12.345.678/0001-95"},
+			"text":    "liga para 92 98800-1111, e-mail a@b.com, CPF 123.456.789-01, empresa 12.345.678/0001-95",
 		}
 	}
-	// Com "Ocultar telefones" ligado e a opção desligada: tudo mascarado.
-	hidden := Masker{Phones: true}.Walk(doc(), false).(map[string]any)
-	if hidden["contact"].(map[string]any)["phone"] != "…6633" {
-		t.Fatalf("campo do cadastro deveria ficar cortado: %v", hidden)
+	// Token pessoal, mesmo com as opções antigas de ocultar ligadas: empresa e contato livres; P1 sempre oculto.
+	legacy := Settings{MaskDocuments: true, MaskPhones: true, MaskEmails: true}
+	g := MaskerFor(legacy, Principal{}).Walk(doc(), false).(map[string]any)
+	c := g["contact"].(map[string]any)
+	if c["phone"] != "+5592991916633" || c["document"] != "12.345.678/0001-95" {
+		t.Fatalf("token pessoal vê telefone e CNPJ: %v", c)
 	}
-	// Com a opção ligada: o campo do cadastro sai inteiro; o número dentro da mensagem continua oculto.
-	shown := Masker{Phones: true, OwnPhone: true}.Walk(doc(), false).(map[string]any)
-	if shown["contact"].(map[string]any)["phone"] != "+5592991916633" {
-		t.Fatalf("campo do cadastro deveria sair inteiro: %v", shown)
+	txt := g["text"].(string)
+	if !strings.Contains(txt, "98800-1111") || !strings.Contains(txt, "a@b.com") || !strings.Contains(txt, "12.345.678/0001-95") {
+		t.Fatalf("telefone, e-mail e CNPJ livres no texto: %q", txt)
 	}
-	if s := shown["text"].(string); strings.Contains(s, "98800-1111") || !strings.Contains(s, "…1111") {
-		t.Fatalf("número dentro da mensagem deve continuar oculto: %q", s)
+	if strings.Contains(txt, "123.456.789-01") || !strings.Contains(txt, "[CPF oculto]") {
+		t.Fatalf("CPF nunca sai: %q", txt)
 	}
-	// Cliente OAuth nunca recebe o telefone, mesmo com a opção ligada; o modo estrito também não libera.
-	if _, ok := (Masker{Phones: true, OwnPhone: true}).Walk(doc(), true).(map[string]any)["contact"].(map[string]any)["phone"]; ok {
-		t.Fatal("OAuth não pode receber o telefone")
+	// OAuth: tudo oculto e telefone/observação nem saem.
+	o := MaskerFor(Settings{}, Principal{OAuth: true}).Walk(doc(), true).(map[string]any)
+	if _, ok := o["contact"].(map[string]any)["phone"]; ok {
+		t.Fatal("OAuth não recebe telefone")
 	}
-	st := Settings{ShowContactPhone: true, StrictPrivacy: true, MaskPhones: true}
-	if MaskerFor(st, Principal{}).OwnPhone {
-		t.Fatal("modo estrito não libera o telefone")
+	if strings.Contains(o["text"].(string), "a@b.com") || strings.Contains(o["text"].(string), "12.345.678/0001-95") {
+		t.Fatalf("OAuth recebe tudo oculto: %v", o["text"])
 	}
-	if !MaskerFor(Settings{ShowContactPhone: true, MaskPhones: true}, Principal{}).OwnPhone {
-		t.Fatal("opção ligada deveria liberar para token pessoal")
+}
+
+func TestPersonalPhysicalDataCorpusNeverLeaks(t *testing.T) {
+	m := MaskerFor(Settings{}, Principal{})
+	hidden := []string{
+		"CPF 123.456.789-01", "cpf: 12345678901", "CPF nº 123 456 789 01", "cpf é 529 982 247 25", "documento 529.982.247-25", "meu cpf é 52998224725",
+		"RG 1234567-8", "CNH: 12345678900", "PIS 123.45678.90-1", "título de eleitor 1234 5678 9012", "passaporte AB123456",
+		"Nascimento: 12/03/1985", "nascida em 01-02-1990",
+		"senha: abc12345", "código de verificação é 481516", "cartão 4111 1111 1111 1111",
 	}
-	if MaskerFor(Settings{ShowContactPhone: true, MaskPhones: true}, Principal{OAuth: true}).OwnPhone {
-		t.Fatal("OAuth nunca libera")
+	for _, in := range hidden {
+		out := m.Text(in)
+		for _, leak := range []string{"123.456.789-01", "12345678901", "123 456 789 01", "529 982 247 25", "529.982.247-25", "52998224725", "1234567-8", "12345678900", "1234 5678 9012", "AB123456", "12/03/1985", "01-02-1990", "abc12345", "481516", "4111 1111 1111 1111"} {
+			if strings.Contains(out, leak) {
+				t.Errorf("%q vazou %q: %q", in, leak, out)
+			}
+		}
+	}
+	free := map[string]string{
+		"celular 92988001111":        "celular 92988001111",
+		"CNPJ 12.345.678/0001-95":    "CNPJ 12.345.678/0001-95",
+		"email ana@empresa.com.br":   "email ana@empresa.com.br",
+		"ligue (92) 98800-1111":      "ligue (92) 98800-1111",
+		"CEP 69000-123, vence 05/11": "CEP 69000-123, vence 05/11",
+	}
+	for in, want := range free {
+		if got := m.Text(in); got != want {
+			t.Errorf("empresa/contato deveria ficar livre: %q -> %q", in, got)
+		}
 	}
 }
 

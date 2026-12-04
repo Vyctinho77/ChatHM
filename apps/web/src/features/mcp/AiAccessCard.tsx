@@ -382,21 +382,16 @@ export function AiAccessCard() {
         <details id="mcp-privacy" className="group/options scroll-mt-6">
           <summary className="flex cursor-pointer list-none items-center gap-3 py-5 [&::-webkit-details-marker]:hidden">
             <ShieldCheck className="size-4 shrink-0 text-muted" />
-            <span className="flex-1"><span className="flex items-center gap-1.5 text-sm font-medium">Privacidade<InfoTip title="O que sempre fica oculto">Senhas, chaves de acesso e dados financeiros ficam sempre ocultos. Aplicativos conectados por login também recebem telefones e observações protegidos.</InfoTip></span><span className="mt-0.5 block text-xs text-muted">{s.strictPrivacy ? "Proteção adicional ativa" : "Dados ocultos dos assistentes"}</span></span>
+            <span className="flex-1"><span className="flex items-center gap-1.5 text-sm font-medium">Privacidade<InfoTip title="O que sempre fica oculto">Senhas, chaves, dados financeiros e dados pessoais sensíveis de pessoa física (CPF, RG, CNH, nascimento) ficam sempre ocultos. Aplicativos conectados por login também recebem telefones, e-mails e observações protegidos.</InfoTip></span><span className="mt-0.5 block text-xs text-muted">{s.strictPrivacy ? "Proteção adicional ativa" : "Dados sensíveis sempre ocultos"}</span></span>
             <ChevronDown className="size-4 text-muted transition-transform group-open/options:rotate-180 motion-reduce:transition-none" />
           </summary>
           <div className="divide-y divide-line/60 border-t border-line/60">
-            <Toggle checked={s.maskDocuments} disabled={save.isPending} onChange={v => change({ maskDocuments: v })} label="Ocultar CPF e CNPJ" info={{ body: "Documentos são substituídos por uma indicação de dado oculto." }} />
-            <Toggle checked={s.maskPhones} disabled={save.isPending} onChange={v => change({ maskPhones: v })} label="Ocultar telefones" info={{ body: "Exibe apenas os quatro últimos dígitos." }} />
-            <Toggle
-              checked={!!s.showContactPhone}
-              disabled={save.isPending || s.strictPrivacy}
-              onChange={v => change({ showContactPhone: v })}
-              label="Mostrar o telefone do cliente no cadastro"
-              hint={s.strictPrivacy ? "Desligado pela proteção adicional." : undefined}
-              info={{ body: "A IA vê o número completo do campo telefone do cadastro do contato (por exemplo, para achar o cliente no Asaas). Números escritos dentro das mensagens continuam ocultos, e aplicativos conectados por login nunca recebem o telefone." }}
-            />
-            <Toggle checked={s.maskEmails} disabled={save.isPending} onChange={v => change({ maskEmails: v })} label="Ocultar e-mails" />
+            <ul className="space-y-2 py-4 text-xs leading-relaxed text-muted">
+              <li><span className="font-medium text-ink">Sempre oculto:</span> senhas, códigos, chaves, cartão, conta bancária, PIX e boleto.</li>
+              <li><span className="font-medium text-ink">Sempre oculto (pessoa física):</span> CPF, RG, CNH, PIS, título de eleitor, passaporte e data de nascimento. A IA também não consegue enviar esses dados numa mensagem.</li>
+              <li><span className="font-medium text-ink">Livre:</span> CNPJ e dados da empresa; nome, telefone e e-mail do contato.</li>
+              <li>Aplicativos conectados por login (ChatGPT, claude.ai) continuam recebendo também telefones, e-mails e CNPJ protegidos.</li>
+            </ul>
             <Toggle checked={s.strictPrivacy} disabled={save.isPending} onChange={v => change({ strictPrivacy: v })} label="Proteção adicional" info={{ body: "Abrevia sobrenomes e oculta as observações internas dos contatos." }} />
           </div>
           <div className="pb-2" />

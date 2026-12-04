@@ -258,7 +258,11 @@ func addWrite[In any](m *MCP, s *mcp.Server, p Principal, name, desc string, ide
 			if err != nil {
 				return nil, nil, err
 			}
-			return nil, out, nil
+			safe, err := m.egress(ctx, p, out, false)
+			if err != nil {
+				return nil, nil, err
+			}
+			return nil, safe, nil
 		})
 }
 

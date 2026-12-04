@@ -581,9 +581,10 @@ func TestContactReferencesFindAndLinkCharges(t *testing.T) {
 // A IA que cobra no Asaas precisa do telefone do cadastro para casar o cliente; números escritos em mensagens seguem ocultos.
 func TestContactPhoneVisibleToAgentOnlyAsCadastroField(t *testing.T) {
 	w, toks := agentTokens(t)
-	set := func(show, strict bool) {
+	set := func(strict bool) {
+		// As opções antigas de ocultar telefone/e-mail seguem sendo aceitas pela API, mas não valem mais para token pessoal.
 		expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": true, "maskPhones": true, "maskEmails": true,
-			"allowWrite": true, "allowSend": true, "showContactPhone": show, "strictPrivacy": strict}), 200)
+			"allowWrite": true, "allowSend": true, "strictPrivacy": strict}), 200)
 	}
 	p := w.receive("Cliente Telefone", "me ligue no 92 98800-1111 por favor")
 	cid := mustConv(t, w.admin, "Cliente Telefone")["contact"].(map[string]any)["id"].(string)
@@ -595,32 +596,28 @@ func TestContactPhoneVisibleToAgentOnlyAsCadastroField(t *testing.T) {
 		s, _ := o["phone"].(string)
 		return s
 	}
+	digitsOf := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if r >= '0' && r <= '9' {
+				return r
+			}
+			return -1
+		}, s)
+	}
 
-	set(false, false)
-	if got := phoneOf(); got != "…"+p[len(p)-4:] {
-		t.Fatalf("com a opção desligada o telefone sai cortado: %q", got)
-	}
-	set(true, false)
-	if got := phoneOf(); strings.Map(func(r rune) rune {
-		if r >= '0' && r <= '9' {
-			return r
+	for _, strict := range []bool{false, true} {
+		set(strict)
+		if got := phoneOf(); digitsOf(got) != p || strings.Contains(got, "…") {
+			t.Fatalf("telefone do cadastro sai inteiro (estrito=%v): %q (esperava os dígitos %s)", strict, got, p)
 		}
-		return -1
-	}, got) != p || strings.Contains(got, "…") {
-		t.Fatalf("com a opção ligada o telefone do cadastro sai inteiro: %q (esperava os dígitos %s)", got, p)
 	}
-	// O número escrito DENTRO da mensagem continua oculto.
+	set(false)
+	// O número escrito DENTRO da mensagem também é livre (contato, C3).
 	o, _ := w.tool(toks["read"], "read_messages", map[string]any{"conversation_id": mustConv(t, w.admin, "Cliente Telefone")["id"].(string)})
 	text := o["messages"].([]any)[0].(map[string]any)["text"].(string)
-	if strings.Contains(text, "98800-1111") || !strings.Contains(text, "…1111") {
-		t.Fatalf("número dentro da mensagem deveria continuar oculto: %q", text)
+	if !strings.Contains(text, "98800-1111") {
+		t.Fatalf("número dentro da mensagem é livre para token pessoal: %q", text)
 	}
-	// O modo estrito não libera.
-	set(true, true)
-	if got := phoneOf(); got != "…"+p[len(p)-4:] {
-		t.Fatalf("no modo estrito o telefone sai cortado: %q", got)
-	}
-	set(true, false)
 
 	// find_contact por celular: com e sem +55, com e sem o nono dígito.
 	digits := p[2:] // DDD + número (o p tem o 55 na frente)

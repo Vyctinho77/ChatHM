@@ -205,19 +205,19 @@ func TestAIAccessVisibilityMaskingAndAudit(t *testing.T) {
 		t.Fatal("falta o aviso de conteúdo de terceiros")
 	}
 	text := out["messages"].([]any)[0].(map[string]any)["text"].(string)
-	if strings.Contains(text, "123.456.789-01") || strings.Contains(text, "12.345.678/0001-95") || !strings.Contains(text, "[CPF oculto]") || !strings.Contains(text, "[CNPJ oculto]") {
-		t.Fatalf("documentos deveriam estar mascarados: %q", text)
+	if strings.Contains(text, "123.456.789-01") || !strings.Contains(text, "[CPF oculto]") {
+		t.Fatalf("CPF de pessoa física nunca sai: %q", text)
 	}
-	if !strings.Contains(text, "92988001111") {
-		t.Fatalf("celular não deveria ser ocultado com maskPhones desligado: %q", text)
+	if !strings.Contains(text, "12.345.678/0001-95") || !strings.Contains(text, "92988001111") {
+		t.Fatalf("CNPJ (empresa) e celular (contato) ficam livres para token pessoal: %q", text)
 	}
 
-	// Administrador pode liberar os documentos.
+	// Não existe opção para liberar o CPF, e as opções antigas de ocultar telefone/e-mail não valem mais para token pessoal.
 	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": false, "maskPhones": true}), 200)
 	out, _ = w.tool(adminTok, "read_messages", map[string]any{"conversation_id": cid})
 	text = out["messages"].([]any)[0].(map[string]any)["text"].(string)
-	if !strings.Contains(text, "123.456.789-01") || strings.Contains(text, "92988001111") {
-		t.Fatalf("documentos liberados e telefone mascarado: %q", text)
+	if strings.Contains(text, "123.456.789-01") || !strings.Contains(text, "92988001111") {
+		t.Fatalf("CPF segue oculto e o telefone segue livre: %q", text)
 	}
 
 	// Outras ferramentas respondem.
@@ -837,24 +837,21 @@ func TestAIAccessPrivacyAlwaysOnAndStrict(t *testing.T) {
 	msgs, _ := w.tool(tok, "read_messages", map[string]any{"conversation_id": cid})
 	b := check("read_messages", msgs)
 	if !strings.Contains(b, "marlon@empresa.com") {
-		t.Fatal("com maskEmails desligado o e-mail aparece (opção do administrador para tokens pessoais)")
+		t.Fatal("e-mail de contato é livre para token pessoal")
 	}
 	list, _ := w.tool(tok, "list_conversations", map[string]any{})
 	check("list_conversations (última mensagem)", list)
 	srch, _ := w.tool(tok, "search", map[string]any{"q": "gov.br"})
 	check("search", srch)
 
-	// Ligar e-mail e modo estrito: e-mail oculto, nome reduzido, observação interna removida.
+	// Modo estrito: nome reduzido, observação interna removida.
 	contactID := mustConv(t, w.ana, "Marlon Contador Silva")["contact"].(map[string]any)["id"].(string)
 	expect(t, w.ana.do("PATCH", "/api/v1/contacts/"+contactID, map[string]any{"note": "cliente antigo"}), 204)
 	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": true, "maskPhones": true, "maskEmails": true, "strictPrivacy": true}), 200)
 	conv, _ := w.tool(tok, "get_conversation", map[string]any{"id": cid})
 	b = string(mustJSON(conv))
-	if strings.Contains(b, "marlon@empresa.com") || strings.Contains(b, "cliente antigo") || strings.Contains(b, "Contador Silva") || !strings.Contains(b, "Marlon S.") {
+	if strings.Contains(b, "cliente antigo") || strings.Contains(b, "Contador Silva") || !strings.Contains(b, "Marlon S.") {
 		t.Fatalf("modo estrito: %s", b)
-	}
-	if strings.Contains(string(mustJSON(conv["contact"])), "+55") {
-		t.Fatalf("telefone deveria estar mascarado: %v", conv["contact"])
 	}
 	// Ids e horários continuam utilizáveis.
 	if conv["id"] != cid || conv["updatedAt"] == nil {

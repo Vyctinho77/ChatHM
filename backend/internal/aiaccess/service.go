@@ -485,13 +485,13 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// MaskerFor monta o filtro de privacidade de uma chamada. Clientes OAuth recebem tudo ocultado, sempre.
+// MaskerFor monta o filtro de privacidade de uma chamada. S0 e P1 são sempre ocultados. Clientes OAuth recebem também empresa e
+// contato ocultados; tokens pessoais veem CNPJ, telefone e e-mail (as opções antigas de ocultar deixaram de valer).
 func MaskerFor(st Settings, p Principal) Masker {
 	if p.OAuth {
-		return Masker{Documents: true, Phones: true, Emails: true, Addresses: true, Strict: st.StrictPrivacy}
+		return Masker{CNPJ: true, Phones: true, Emails: true, Addresses: true, Strict: st.StrictPrivacy}
 	}
-	return Masker{Documents: st.MaskDocuments, Phones: st.MaskPhones, Emails: st.MaskEmails, Addresses: st.MaskDocuments, Strict: st.StrictPrivacy,
-		OwnPhone: st.ShowContactPhone && !st.StrictPrivacy}
+	return Masker{Strict: st.StrictPrivacy}
 }
 
 // validProvider: provedores de IA reconhecidos (cada um tem a sua logo na tela).

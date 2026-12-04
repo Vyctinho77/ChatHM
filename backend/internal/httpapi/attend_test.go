@@ -57,6 +57,20 @@ func TestAttendSendsFreelyAsAttendant(t *testing.T) {
 	if out["ok"] != true {
 		t.Fatalf("por contato: %v", out)
 	}
+	// Parede dado_pessoal: a IA não envia CPF, RG, CNH nem nascimento (nada sai), mas CNPJ, telefone e valores passam.
+	code := func(out map[string]any) string { c, _ := out["codigo"].(string); return c }
+	sentBefore := len(w.e.wa.Sent())
+	for _, txt := range []string{"Seu CPF 123.456.789-01 está correto?", "cpf: 52998224725", "Confirme o RG 1234567-8", "Nascimento: 12/03/1985"} {
+		if out, _ := w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": convID, "text": txt}); code(out) != "dado_pessoal" {
+			t.Fatalf("%q deveria ser recusado por dado_pessoal: %v", txt, out)
+		}
+	}
+	if len(w.e.wa.Sent()) != sentBefore {
+		t.Fatal("texto com dado pessoal não pode ser enviado")
+	}
+	if out, _ := w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": convID, "text": "A empresa 12.345.678/0001-95 pode ligar para (92) 98800-1111: R$ 150,00."}); out["ok"] != true {
+		t.Fatalf("CNPJ, telefone e valor são livres: %v", out)
+	}
 	// Sem destino.
 	if _, isErr := w.tool(tok, "send_as_attendant", map[string]any{"text": "oi"}); !isErr {
 		t.Fatal("sem destino deveria dar erro")

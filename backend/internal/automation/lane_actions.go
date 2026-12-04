@@ -424,6 +424,10 @@ func (s *Service) LaneCheck(ctx context.Context, a Actor, in AttendInput) (LaneC
 		text = "ok" // sem texto, confere só as regras da conversa
 		res.Notes = append(res.Notes, "Sem text: só as regras da conversa foram conferidas, não as do conteúdo.")
 	}
+	if PersonalData(text) {
+		res.Blockers = append(res.Blockers, *personalRefusal())
+		return res, nil
+	}
 	f.Sources = len(in.Sources)
 	d := decideLane(lane, f, text)
 	switch {

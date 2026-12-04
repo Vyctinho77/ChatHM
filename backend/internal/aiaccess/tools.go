@@ -2,7 +2,6 @@ package aiaccess
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -356,20 +355,10 @@ func addTool[In any](m *MCP, s *mcp.Server, p Principal, name, desc string, h fu
 			if err != nil {
 				return nil, nil, err
 			}
-			st, err := m.svc.Settings(ctx)
+			masked, err := m.egress(ctx, p, out, true)
 			if err != nil {
 				return nil, nil, err
 			}
-			b, err := json.Marshal(out)
-			if err != nil {
-				return nil, nil, err
-			}
-			var g map[string]any
-			if err := json.Unmarshal(b, &g); err != nil {
-				return nil, nil, err
-			}
-			g["aviso"] = untrustedNote
-			masked := MaskerFor(st, p).Walk(g, p.OAuth)
 			return nil, masked, nil
 		})
 }
@@ -405,7 +394,13 @@ func convView(c conversations.Conversation, p Principal) any {
 func contactView(c conversations.Contact, openConversationID *string) any {
 	v := map[string]any{"id": c.ID, "name": c.Name, "phone": c.Phone, "kind": c.Kind}
 	if c.TaxID != "" {
-		v["document"] = conversations.FormatTaxID(c.TaxID) // CPF/CNPJ com pontuação (sem pontuação, 11 dígitos podem parecer um celular para o filtro de privacidade). Não se chama "...Id" de propósito: assim o filtro de privacidade o oculta quando o administrador manda mascarar documentos
+		// Pelo CAMPO, não pelo texto: 11 dígitos = CPF de pessoa física (P1, nunca sai); 14 = CNPJ (empresa, livre para tokens
+		// pessoais; o filtro o oculta para OAuth). Não se chama "...Id" de propósito, para o filtro ver o valor.
+		if len(c.TaxID) == 11 {
+			v["document"] = "[CPF oculto]"
+		} else {
+			v["document"] = conversations.FormatTaxID(c.TaxID)
+		}
 	}
 	if c.AsaasID != "" {
 		v["asaasId"] = c.AsaasID

@@ -4,18 +4,20 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/vyctinho77/chathm/backend/internal/automation"
 )
 
-// Privacidade das respostas do MCP. Três camadas:
+// Privacidade das respostas do MCP: classes de dado (blueprint v2).
 //
-//  1. Sempre ligadas, para qualquer cliente de IA e sem opção de desligar: credenciais (senhas, códigos, tokens, chaves),
-//     dados financeiros (cartão, agência/conta, chave PIX, boleto). Um assistente nunca precisa disso para ajudar no atendimento.
-//  2. Pelo perfil do cliente: documentos (CPF, CNPJ, RG, CNH...), e-mail, telefone, CEP. Clientes OAuth (ChatGPT, claude.ai)
-//     recebem SEMPRE tudo ocultado; tokens pessoais seguem as opções do administrador.
-//  3. Modo estrito (administrador): nomes reduzidos a "Nome S." e observações internas removidas.
+//	S0 segredos (senha, código, token, chave, cartão, conta, PIX, boleto): SEMPRE ocultos, para qualquer cliente.
+//	P1 pessoa física sensível (CPF, RG, CNH, PIS, título, passaporte, nascimento): SEMPRE ocultos, para qualquer cliente.
+//	E2 empresa (CNPJ, razão social, cobranças, filas, etiquetas...) e C3 contato (nome, telefone, e-mail): livres para tokens
+//	   pessoais. Clientes OAuth (ChatGPT, claude.ai) recebem tudo ocultado enquanto esse acesso existir.
+//	Modo estrito (administrador): nomes reduzidos a "Nome S." e observações internas removidas.
 //
-// O que um assistente precisa para funcionar continua aparecendo: ids, nomes, o texto das mensagens (já filtrado),
-// horários, filas, etiquetas e o andamento do atendimento.
+// Não há opção para mostrar S0 ou P1. Fora o campo do cadastro (tax_id de 11 dígitos), o texto livre é conferido por padrões:
+// sem garantia de 100% (um CPF escrito de forma inusitada pode passar), por isso o envio também tem a parede `dado_pessoal`.
 
 var (
 	reCNPJ     = regexp.MustCompile(`\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b`)
@@ -38,20 +40,18 @@ var (
 	rePix    = regexp.MustCompile(`(?i)\b(chave\s+pix|pix)(\s*[:=\-]?\s*)(\+?\d[\d.\-/\s]{7,}\d|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[^\s@]+@\S+)`)
 
 	// Documentos com palavra-chave (não têm formato único).
-	reKeyDoc = regexp.MustCompile(`(?i)\b(rg|cnh|pis|pasep|nis|nit|t[ií]tulo(?: de eleitor)?|renavam|passaporte|identidade)\b(\s*(?:n[ºo°.]|:|-)?\s*)([A-Z0-9][A-Z0-9.\-/]{3,20}(?:\s\d{3,5}){0,2})`)
-	reBirth  = regexp.MustCompile(`(?i)\b(nascimento|nasc\.?|data de nascimento|nascido em|nascida em)(\s*[:\-]?\s*)\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}`)
+	reKeyDoc  = regexp.MustCompile(`(?i)\b(rg|cnh|pis|pasep|nis|nit|t[ií]tulo(?: de eleitor)?|renavam|passaporte|identidade)\b(\s*(?:n[ºo°.]|:|-)?\s*)([A-Z0-9][A-Z0-9.\-/]{3,20}(?:\s\d{3,5}){0,2})`)
+	reBirth   = regexp.MustCompile(`(?i)\b(nascimento|nasc\.?|data de nascimento|nascido em|nascida em)(\s*[:\-]?\s*)\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}`)
+	reCPFWord = regexp.MustCompile(`(?i)\b(cpf)\b((?:\s+(?:é|e))?\s*(?:n[ºo°.]|:|-)?\s*)(\d[\d.\-\s]{8,16}\d)`)
 )
 
-// Masker oculta dados pessoais. As camadas 1 (credenciais e financeiro) valem sempre.
+// Masker oculta dados pessoais. S0 e P1 valem sempre; os demais campos só são ligados para clientes OAuth.
 type Masker struct {
-	Documents bool // CPF, CNPJ, RG, CNH, PIS, título, Renavam, passaporte, data de nascimento
-	Phones    bool
-	Emails    bool
-	Addresses bool // CEP
+	CNPJ      bool // oculta também o CNPJ (E2): só OAuth
+	Phones    bool // C3: só OAuth
+	Emails    bool // C3: só OAuth
+	Addresses bool // CEP: só OAuth
 	Strict    bool // nomes reduzidos; observações internas removidas
-	// OwnPhone deixa à vista o campo "phone" do cadastro do contato (telefone inteiro), mesmo com Phones ligado. Só o campo: números
-	// escritos dentro de mensagens e observações continuam ocultos.
-	OwnPhone bool
 }
 
 // Text aplica as regras a um texto livre.
@@ -79,22 +79,31 @@ func (m Masker) Text(s string) string {
 	s = reBank.ReplaceAllString(s, "$1$2[oculto]")
 	s = rePix.ReplaceAllString(s, "$1$2[chave oculta]")
 
-	// 2) Por perfil.
-	if m.Documents {
-		s = reKeyDoc.ReplaceAllString(s, "$1$2[oculto]")
-		s = reBirth.ReplaceAllString(s, "$1$2[data oculta]")
+	// 2) Sempre: pessoa física sensível (P1). O CPF é conferido pela forma e, sem pontuação, pelos dígitos verificadores
+	// (um celular de 11 dígitos continua à vista).
+	s = reKeyDoc.ReplaceAllString(s, "$1$2[oculto]")
+	s = reBirth.ReplaceAllString(s, "$1$2[data oculta]")
+	s = reCPFWord.ReplaceAllStringFunc(s, func(x string) string {
+		sm := reCPFWord.FindStringSubmatch(x)
+		if len(onlyDigits(sm[3])) != 11 {
+			return x
+		}
+		return sm[1] + sm[2] + "[CPF oculto]"
+	})
+	s = reCPFFmt.ReplaceAllString(s, "[CPF oculto]")
+	s = reDigits11.ReplaceAllStringFunc(s, func(x string) string {
+		if reMobile.MatchString(x) && !automation.ValidCPF(x) {
+			return x // parece celular: tratado em Phones
+		}
+		return "[CPF oculto]"
+	})
+	// 3) Só OAuth: empresa e contato.
+	if m.CNPJ {
 		s = reCNPJ.ReplaceAllStringFunc(s, func(x string) string {
 			if len(onlyDigits(x)) != 14 {
 				return x
 			}
 			return "[CNPJ oculto]"
-		})
-		s = reCPFFmt.ReplaceAllString(s, "[CPF oculto]")
-		s = reDigits11.ReplaceAllStringFunc(s, func(x string) string {
-			if reMobile.MatchString(x) {
-				return x // parece celular: tratado em Phones
-			}
-			return "[CPF oculto]"
 		})
 	}
 	if m.Emails {
@@ -191,7 +200,7 @@ func (m Masker) Walk(v any, oauth bool) any { return m.walk(v, "", oauth) }
 func (m Masker) walk(v any, key string, oauth bool) any {
 	switch x := v.(type) {
 	case string:
-		if structural(key) || (key == "phone" && m.OwnPhone) {
+		if structural(key) || (key == "phone" && !m.Phones) {
 			return x
 		}
 		out := m.Text(x)

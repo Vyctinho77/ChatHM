@@ -97,9 +97,9 @@ só o agente a lê, em `read_messages` e `list_pending_replies`, em `media.trans
 
 ### Telefone do cliente para a IA que cobra (11/2026)
 O Asaas fica só no computador do agente (a chave nunca passa pelo ChatHM). Para casar o cliente do Asaas com o contato certo, a IA precisa do
-celular dele. Antes, "Ocultar telefones" cortava o número (`…1234`) em tudo; agora há **MCP → Privacidade → Mostrar o telefone do cliente no
-cadastro** (`ai_settings.show_contact_phone`, desligada por padrão): só o campo `phone` do cadastro sai inteiro; números escritos dentro de
-mensagens e observações seguem ocultos. Não vale para clientes OAuth e fica desligada no modo estrito.
+celular dele. **Desde a Fase 1 do blueprint v2 (12/2026)** telefone e e-mail de contato são livres para token pessoal (as opções "Ocultar telefones/e-mails/CPF e
+CNPJ" e "Mostrar o telefone do cadastro" deixaram de valer e saíram da tela); clientes OAuth continuam recebendo tudo protegido. CPF, RG, CNH,
+nascimento e demais dados de pessoa física ficam **sempre** ocultos, e a IA não consegue enviá-los (`dado_pessoal`). Ver `docs/mcp-blueprint-v2.md` (9.1).
 `find_contact` também aceita `phone` (com ou sem +55, com ou sem o nono dígito), além de `tax_id` e `asaas_id`.
 
 ### Privacidade das respostas (todas as etapas)
@@ -161,7 +161,7 @@ Ids, nomes, texto das mensagens (já filtrado), horários, filas e etiquetas con
 
 ### Etapa 1: como ficou
 
-- **Tela:** aba **MCP**, logo abaixo de **Equipe** no menu (`/integracoes/mcp`). O administrador liga/desliga o acesso e escolhe ocultar CPF/CNPJ (padrão ligado) e telefones.
+- **Tela:** aba **MCP**, logo abaixo de **Equipe** no menu (`/integracoes/mcp`). O administrador liga/desliga o acesso; a privacidade é fixa por classe de dado (CPF e dados de pessoa física sempre ocultos).
   Qualquer pessoa cria seus tokens (nome + validade de 30/90/365 dias); o token aparece **uma vez**, com os comandos de conexão.
 - **API do app:** `GET/PUT /ai/settings`, `GET/POST /ai/tokens`, `DELETE /ai/tokens/{id}` (sessão com autenticador).
 - **Endpoint MCP:** `POST /mcp` (Streamable HTTP sem sessão), `Authorization: Bearer chm_…`. 401 token inválido/expirado/revogado ou pessoa
