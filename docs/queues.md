@@ -154,6 +154,8 @@ que veja a conversa aplica e remove. Etiquetas nunca alteram o segmento.
 - **Encerrar para todos**: o atendimento sai da lista de todos. (**Encerrar minha parte** só tira a conversa de quem pede.) Se o cliente voltar, abre-se um novo atendimento, classificado de novo:
   assuntos da minha equipe caem na fila da equipe (qualquer integrante assume ao responder); outros assuntos aparecem só
   para as outras equipes. O histórico anterior só é visível a quem podia ver aquele atendimento.
+- **Abrir uma fila** (Filas → Notas) mostra a fila inteira (aguardando e em atendimento); as abas Minhas / Não atribuídos / Todas continuam valendo, e trocar de fila mantém a aba escolhida.
+- **Áudio também classifica:** o texto transcrito de um áudio recente (até 30 min) passa pelas mesmas palavras-chave de uma mensagem escrita (só enquanto a conversa está nova, sem fila e sem responsável; em conversa em andamento chama a equipe do assunto como participante).
 - Filtros da lista: **Minhas** (atribuídas a mim), **Não atribuídos** (ninguém atende ainda, na fila geral ou na de uma equipe: some da aba quando alguém assume) e **Todas**.
 
 ## Começando do zero

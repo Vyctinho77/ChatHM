@@ -412,39 +412,7 @@ func (s *Service) Ingest(ctx context.Context, m whatsapp.InboundMessage) (bool, 
 		if m.FromMe || m.Historical || text == "" {
 			return nil
 		}
-		var curSeg, assignee *string
-		var curStatus string
-		if err := tx.QueryRow(ctx, `SELECT segment_id, status, assignee_id FROM conversations WHERE id = $1`, convID).
-			Scan(&curSeg, &curStatus, &assignee); err != nil {
-			return err
-		}
-		if curSeg != nil || curStatus != "new" || assignee != nil {
-			// Conversa em andamento: não muda de dono nem de fila, mas a equipe do assunto entra como participante.
-			if !m.IsGroup && curStatus != "closed" {
-				return s.callTopicTeam(ctx, tx, convID, text, curSeg, assignee, &before)
-			}
-			return nil
-		}
-		kws, err := segments.LoadKeywords(ctx, tx)
-		if err != nil {
-			return err
-		}
-		res := segments.Classify(text, kws)
-		switch res.Reason {
-		case segments.ReasonKeyword:
-			if !created { // a conversa já era visível a todos; avisar quem sai da visão
-				if before, err = s.visibleUsers(ctx, tx, convID); err != nil {
-					return err
-				}
-			}
-			_, err = tx.Exec(ctx, `UPDATE conversations SET segment_id = $2, classification = 'keyword', classified_at = now() WHERE id = $1`,
-				convID, res.SegmentID)
-			return err
-		case segments.ReasonConflict:
-			_, err = tx.Exec(ctx, `UPDATE conversations SET classification = 'conflict', classified_at = now() WHERE id = $1`, convID)
-			return err
-		}
-		return nil
+		return s.routeByText(ctx, tx, convID, text, created, m.IsGroup, &before)
 	})
 	if err == nil && retryID != "" {
 		s.queueHistoricalPDF(retryID, retryConv, m)
@@ -1911,6 +1879,45 @@ func (s *Service) RemoveParticipant(ctx context.Context, v Viewer, convID, userI
 	}
 	if changed {
 		s.publishState(ctx, convID, before)
+	}
+	return nil
+}
+
+// routeByText encaminha a conversa pelo assunto de um texto do cliente: sem fila, sem responsável e ainda "nova", as palavras-chave
+// escolhem a fila (a equipe do assunto passa a vê-la em Não atribuídos); conversa em andamento não muda de dono nem de fila,
+// mas a equipe do assunto entra como participante. Serve ao texto da mensagem e à transcrição dos áudios.
+func (s *Service) routeByText(ctx context.Context, tx pgx.Tx, convID, text string, created, group bool, before *userSet) error {
+	var curSeg, assignee *string
+	var curStatus string
+	if err := tx.QueryRow(ctx, `SELECT segment_id, status, assignee_id FROM conversations WHERE id = $1`, convID).
+		Scan(&curSeg, &curStatus, &assignee); err != nil {
+		return err
+	}
+	if curSeg != nil || curStatus != "new" || assignee != nil {
+		// Conversa em andamento: não muda de dono nem de fila, mas a equipe do assunto entra como participante.
+		if !group && curStatus != "closed" {
+			return s.callTopicTeam(ctx, tx, convID, text, curSeg, assignee, before)
+		}
+		return nil
+	}
+	kws, err := segments.LoadKeywords(ctx, tx)
+	if err != nil {
+		return err
+	}
+	res := segments.Classify(text, kws)
+	switch res.Reason {
+	case segments.ReasonKeyword:
+		if !created { // a conversa já era visível a todos; avisar quem sai da visão
+			if *before, err = s.visibleUsers(ctx, tx, convID); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `UPDATE conversations SET segment_id = $2, classification = 'keyword', classified_at = now() WHERE id = $1`,
+			convID, res.SegmentID)
+		return err
+	case segments.ReasonConflict:
+		_, err = tx.Exec(ctx, `UPDATE conversations SET classification = 'conflict', classified_at = now() WHERE id = $1`, convID)
+		return err
 	}
 	return nil
 }

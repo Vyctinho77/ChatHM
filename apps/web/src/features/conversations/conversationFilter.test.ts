@@ -164,3 +164,19 @@ describe("filtro padrão da tela principal", () => {
     for (const f of ["mine", "groups", "all", "snoozed"] as const) expect(filterParam(f)).toBe(f); // Todas precisa ir na URL
   });
 });
+
+describe("abrir uma fila de equipe", () => {
+  it("mostra a fila inteira (aguardando e em atendimento); trocar de fila mantém a aba escolhida", async () => {
+    const { defaultFilterFor, filterParam, parseFilter } = await import("./conversationFilter");
+    expect(parseFilter(null, "nota")).toBe("all");
+    expect(parseFilter(null, "geral")).toBe("general");
+    expect(parseFilter("general", "nota")).toBe("general");
+    expect(defaultFilterFor(null)).toBe("general");
+    expect(filterParam("all", "nota")).toBeNull();
+    expect(filterParam("general", "nota")).toBe("general");
+    expect(filterParam("all", null)).toBe("all");
+    const waiting = conversation("w", { assignee: undefined, status: "new", segment: "nota" });
+    const active = conversation("a", { segment: "nota" });
+    expect(filterConversations([waiting, active], "all", "me", "nota").map((c) => c.id)).toEqual(["w", "a"]);
+  });
+});

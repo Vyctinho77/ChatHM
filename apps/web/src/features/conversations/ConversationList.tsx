@@ -38,24 +38,28 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
   const [ctx, setCtx] = useState<{ id: string; x: number; y: number } | null>(null);
   // O filtro de fila fica na URL (?fila=folha): a tela Filas / Segmentos abre a lista já filtrada.
   const [params, setParams] = useSearchParams();
-  const filter: Filter = parseFilter(params.get("vista"));
+  const segment: SegmentKey | null = params.get("fila");
+  const filter: Filter = parseFilter(params.get("vista"), segment);
   const reminders = useReminders(filter === "mine");
   const [editingReminder, setEditingReminder] = useState<Conversation | null>(null);
   const transferFlow = useTransferFlow(actions);
   const setFilter = (nextFilter: Filter) => setParams((p) => {
     const next = new URLSearchParams(p);
-    const value = filterParam(nextFilter);
+    const value = filterParam(nextFilter, p.get("fila"));
     if (value === null) next.delete("vista");
     else next.set("vista", value);
     return next;
   }, { replace: true });
-  const segment: SegmentKey | null = params.get("fila");
   const setSegment = (k: SegmentKey | null) =>
     setParams(
       (p) => {
         const next = new URLSearchParams(p);
         if (k) next.set("fila", k);
         else next.delete("fila");
+        // Trocar de fila não troca a aba em que a pessoa está: fixa a aba atual quando o padrão mudaria.
+        const value = filterParam(filter, k);
+        if (value === null) next.delete("vista");
+        else next.set("vista", value);
         return next;
       },
       { replace: true },

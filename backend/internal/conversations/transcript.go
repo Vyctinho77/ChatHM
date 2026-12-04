@@ -6,6 +6,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/vyctinho77/chathm/backend/internal/platform/database"
 	"github.com/vyctinho77/chathm/backend/internal/transcribe"
 )
 
@@ -45,6 +48,7 @@ func (s *Service) transcribeNow(msgID, convID string, audio []byte, durationSec 
 func (s *Service) setTranscript(ctx context.Context, msgID, _, state, text string) {
 	if state == "done" {
 		_, _ = s.db.Exec(ctx, `UPDATE messages SET payload = payload || jsonb_build_object('transcriptState', $2::text, 'transcript', $3::text, 'transcriptAt', now()) WHERE id = $1`, msgID, state, text)
+		s.routeTranscript(ctx, msgID, text)
 	} else {
 		_, _ = s.db.Exec(ctx, `UPDATE messages SET payload = payload || jsonb_build_object('transcriptState', $2::text) WHERE id = $1`, msgID, state)
 	}
@@ -164,4 +168,48 @@ func (s *Service) PurgeExpiredTranscripts(ctx context.Context) (int64, error) {
 		 WHERE payload ? 'transcript'
 		   AND coalesce((payload->>'transcriptAt')::timestamptz, sent_at) < now() - make_interval(secs => $1)`, s.transcriptTTL.Seconds())
 	return tag.RowsAffected(), err
+}
+
+// routeTranscript: o cliente que manda ÁUDIO ("preciso emitir uma nota") também escolhe a fila: o texto transcrito passa pelas mesmas
+// palavras-chave de uma mensagem escrita. Só vale para áudio recente (até 30 min), nunca para o histórico reprocessado.
+func (s *Service) routeTranscript(ctx context.Context, msgID, text string) {
+	var convID string
+	var group bool
+	err := s.db.QueryRow(ctx, `
+		SELECT m.conversation_id::text, ct.kind = 'group'
+		  FROM messages m JOIN conversations c ON c.id = m.conversation_id JOIN contacts ct ON ct.id = c.contact_id
+		 WHERE m.id = $1 AND m.direction = 'in' AND m.deleted_at IS NULL AND m.sent_at > now() - interval '30 minutes'`, msgID).Scan(&convID, &group)
+	if err != nil {
+		return
+	}
+	var before userSet
+	changed := false
+	err = database.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM conversations WHERE id = $1 FOR UPDATE`, convID); err != nil {
+			return err
+		}
+		state := func() (string, error) {
+			var st string
+			err := tx.QueryRow(ctx, `SELECT coalesce(c.segment_id::text, '') || '/' || (SELECT count(*) FROM conversation_participants cp WHERE cp.conversation_id = c.id)
+				FROM conversations c WHERE c.id = $1`, convID).Scan(&st)
+			return st, err
+		}
+		prev, err := state()
+		if err != nil {
+			return err
+		}
+		if err := s.routeByText(ctx, tx, convID, text, false, group, &before); err != nil {
+			return err
+		}
+		next, err := state()
+		changed = next != prev
+		return err
+	})
+	if err != nil {
+		slog.Warn("classificação pela transcrição falhou", "message", msgID, "err", err)
+		return
+	}
+	if changed {
+		s.publishState(ctx, convID, before)
+	}
 }

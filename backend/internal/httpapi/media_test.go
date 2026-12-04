@@ -597,3 +597,22 @@ func TestInboundVoiceMessageTranscriptIsOnlyForAgents(t *testing.T) {
 		t.Fatalf("o áudio deve continuar tocável: %v", m)
 	}
 }
+
+// O cliente que pede uma nota por ÁUDIO também cai na fila da equipe: o texto transcrito passa pelas palavras-chave.
+func TestVoiceMessageRoutesConversationByTranscript(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg não instalado")
+	}
+	w := setupWorld(t)
+	w.e.svcs.Conversations.SetTranscriber(fakeTranscriber{text: "Oi, preciso emitir uma nota fiscal para hoje.", max: 600})
+	p := itoa(int(phoneSeq.Add(1)))
+	m := inbound("VR-"+p, p, "Cliente Audio Nota", "")
+	m.Kind = whatsapp.KindAudio
+	m.Payload = map[string]any{"durationSec": 12}
+	m.Download = func(context.Context) ([]byte, error) { return testWAV(), nil }
+	w.e.wa.Receive(m)
+	eventually(t, "áudio classificado pela transcrição", func() bool {
+		c := conv(t, w.admin, "Cliente Audio Nota")
+		return c != nil && c["segment"] == "notas"
+	})
+}

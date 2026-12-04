@@ -6,13 +6,16 @@ export type ConversationFilter = "mine" | "general" | "groups" | "all" | "snooze
 export const DEFAULT_FILTER: ConversationFilter = "general";
 const FILTERS: readonly ConversationFilter[] = ["mine", "general", "groups", "all", "snoozed"];
 
-/** O filtro pedido na URL (?vista=); sem pedido ou com valor desconhecido, o padrão. */
-export function parseFilter(v: string | null): ConversationFilter {
-  return FILTERS.find((f) => f === v) ?? DEFAULT_FILTER;
+/** Ao abrir uma fila de equipe (Filas → Notas), a lista mostra a fila inteira (aguardando e em atendimento); nas demais telas vale o padrão. */
+export const defaultFilterFor = (queue: string | null): ConversationFilter => (queue && queue !== "geral" ? "all" : DEFAULT_FILTER);
+
+/** O filtro pedido na URL (?vista=); sem pedido ou com valor desconhecido, o padrão (que depende da fila aberta, ?fila=). */
+export function parseFilter(v: string | null, queue: string | null = null): ConversationFilter {
+  return FILTERS.find((f) => f === v) ?? defaultFilterFor(queue);
 }
 
-/** O que vai na URL para o filtro: nada para o padrão. */
-export const filterParam = (f: ConversationFilter): string | null => (f === DEFAULT_FILTER ? null : f);
+/** O que vai na URL para o filtro: nada quando é o padrão. */
+export const filterParam = (f: ConversationFilter, queue: string | null = null): string | null => (f === defaultFilterFor(queue) ? null : f);
 
 export function filterConversations(conversations: Conversation[], filter: ConversationFilter, myId: string, segment: string | null) {
   return conversations.filter((c) => {

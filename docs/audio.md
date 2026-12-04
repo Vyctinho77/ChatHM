@@ -58,6 +58,7 @@ ou na busca) e só chega ao agente pelo MCP, em `read_messages` e `list_pending_
   nada mais muda. Ajustes: `WHISPER_THREADS`, `WHISPER_MAX_SECONDS` (padrão 600).
 - **Qualidade:** o modelo "small" entende bem o português falado, mas erra nomes próprios, números e ruído forte; trate o texto como apoio, não como registro exato. Para mais
   precisão, troque para o modelo `medium` (mais lento e mais pesado) em `WHISPER_MODEL`/`WHISPER_MODEL_SHA256` no build.
+- **Também escolhe a fila:** o texto transcrito de um áudio recente (até 30 min) passa pelas palavras-chave dos segmentos (`routeTranscript`), então "preciso emitir uma nota" por voz cai na fila da equipe de Notas como se fosse escrito.
 - **Efêmera:** o texto só serve para o agente ler logo depois do áudio chegar, então não fica acumulado. Passadas `TRANSCRIPT_TTL_HOURS` horas (padrão **24**; `-1` guarda para sempre) a limpeza (a cada 15 min) apaga `transcript` e `transcriptAt` da mensagem e deixa `transcriptState = expired` (o agente vê `transcriptUnavailable: expired`; o áudio continua tocável). Ao iniciar, só áudios dentro desse prazo são transcritos (no máximo 7 dias).
 - **Não faz:** áudios enviados pela equipe não são transcritos; a busca de mensagens não procura dentro da transcrição.
 
