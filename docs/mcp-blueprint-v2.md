@@ -180,7 +180,7 @@ Registrar, **sem conteúdo de mensagem**:
 |---|---|---|---|
 | **0. Telemetria** | agente, provedor e raia em toda chamada; motivo de erro em uma palavra; polling agregado (uma linha a cada 10 min por token). *Ainda falta:* 👍/👎 da equipe na mensagem da IA | baixo (só log) | **feita** (exceto 👍/👎) |
 | **1. Classes de dado e filtro de saída único** | S0/P1/E2/C3; filtro por campo (CPF vs CNPJ); CPF de sócio sempre P1; `dado_pessoal` na saída; teste com corpus de textos mascarados | **médio** (privacidade) | **feita** (ver 9.1) |
-| **2. Agente e perfis** | tabela/visão de agente, perfil derivado de escopos e raia; sem mudar o token | baixo | |
+| **2. Agente e perfis** | tabela/visão de agente, perfil derivado de escopos e raia; sem mudar o token | baixo | **feita** (`aiaccess/profile.go`: `profile` na lista de tokens, na criação e em `my_access`; a tela mostra o perfil com a frase do que o agente pode) |
 | **3. Humano pesa mais** | política Respeitar/Coexistir por agente; botão "Silenciar IA nesta conversa" (`ai_muted`) | médio (comportamento) | |
 | **4. Hub "Agentes de IA"** | as quatro abas, redirecionamentos, remoção das páginas antigas, do OAuth, do webhook e da **Biblioteca de PDFs** (ver seção 6 e decisão 8) | médio (UX) | |
 | **5. Fim da aprovação e uma esteira de envio** | remover `send_message`/`draft_reply`/sugestões, níveis, "Para aprovar" e modo sombra; `send_automatic_message` no motor de política; agendamento como recurso | **alto** (mexe em cobrança) | |

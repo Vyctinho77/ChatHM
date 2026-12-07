@@ -44,7 +44,7 @@ func (m *MCP) registerAgent(s *mcp.Server, p Principal, v conversations.Viewer) 
 				"serverVersion":    serverVersion,
 				"toolListIsStable": true,
 				"user":             map[string]any{"id": p.UserID, "name": p.Name, "role": role, "note": "Você age como esta pessoa: só vê o que ela vê."},
-				"agent":            map[string]any{"name": p.Agent, "tokenKind": kind, "provider": p.Provider, "app": p.App, "client": p.ClientName, "scopes": p.Scopes},
+				"agent":            map[string]any{"profile": ProfileOf(p.Scopes, p.Lane, p.OAuth), "name": p.Agent, "tokenKind": kind, "provider": p.Provider, "app": p.App, "client": p.ClientName, "scopes": p.Scopes},
 				"capabilities":     access,
 				"privacy": map[string]any{
 					"alwaysHidden":           "segredos (senhas, códigos, tokens, chaves, cartão, conta bancária, PIX, boleto) e dado pessoal sensível de pessoa física (CPF, RG, CNH, PIS, título, passaporte, data de nascimento)",

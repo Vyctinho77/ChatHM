@@ -18,6 +18,7 @@ type AiToken = {
   name: string;
   prefix: string;
   scopes: string[];
+  profile?: { key: string; label: string; summary: string };
   provider?: string;
   expiresAt: string;
   createdAt: string;
@@ -437,7 +438,7 @@ export function AiAccessCard() {
                   <div className={cn("min-w-0 flex-1", inactive && "opacity-60")}>
                     <p className="truncate text-sm font-medium">{t.name}{t.owner && <span className="font-normal text-muted"> · {t.owner}</span>}</p>
                     <p className="text-xs text-muted">
-                      <code>{t.prefix}…</code> · {t.scopes.includes("attend") ? "atendente autônomo (envia e responde sozinho)" : t.scopes.includes("automate") ? "leitura, escrita, pedidos de envio e envios automáticos" : t.scopes.includes("send") ? "leitura, escrita e pedidos de envio" : t.scopes.includes("write") ? "leitura e escrita" : "só leitura"} · {t.revoked ? "revogado" : t.expired ? "expirado" : `vale até ${date(t.expiresAt)}`} · {t.lastUsedAt ? `usado em ${date(t.lastUsedAt)}` : "nunca usado"}
+                      <code>{t.prefix}…</code> · <span title={t.profile?.summary}>{t.profile?.label ?? "Leitor"}</span> · {t.revoked ? "revogado" : t.expired ? "expirado" : `vale até ${date(t.expiresAt)}`} · {t.lastUsedAt ? `usado em ${date(t.lastUsedAt)}` : "nunca usado"}
                     </p>
                   </div>
                   {!inactive && admin && t.scopes.includes("attend") && <TokenLane token={t} onError={setError} />}

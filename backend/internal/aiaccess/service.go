@@ -86,6 +86,7 @@ type Token struct {
 	Lane       string     `json:"lane"`            // raia a que o token está preso ("" = nenhuma)
 	Owner      string     `json:"owner,omitempty"` // só na visão do administrador
 	OwnerID    string     `json:"ownerId,omitempty"`
+	Profile    Profile    `json:"profile"` // perfil derivado dos escopos e da raia (profile.go)
 }
 
 // Principal é quem está chamando o MCP.
@@ -289,6 +290,7 @@ func (s *Service) Create(ctx context.Context, userID, ip, name string, ttlDays i
 	if err != nil {
 		return "", Token{}, err
 	}
+	t.Profile = ProfileOf(t.Scopes, "", false)
 	return raw, t, nil
 }
 
@@ -313,6 +315,7 @@ func (s *Service) List(ctx context.Context, userID string, all bool) ([]Token, e
 		if !all {
 			t.Owner, t.OwnerID = "", ""
 		}
+		t.Profile = ProfileOf(t.Scopes, t.Lane, false)
 		out = append(out, t)
 	}
 	return out, rows.Err()
