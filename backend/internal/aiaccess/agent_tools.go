@@ -46,6 +46,7 @@ func (m *MCP) registerAgent(s *mcp.Server, p Principal, v conversations.Viewer) 
 				"user":             map[string]any{"id": p.UserID, "name": p.Name, "role": role, "note": "Você age como esta pessoa: só vê o que ela vê."},
 				"agent":            map[string]any{"profile": ProfileOf(p.Scopes, p.Lane, p.OAuth), "name": p.Agent, "tokenKind": kind, "provider": p.Provider, "app": p.App, "client": p.ClientName, "scopes": p.Scopes},
 				"capabilities":     access,
+				"presence":         map[string]any{"policy": p.Presence, "rule": presenceRule(p.Presence, p.Lane), "mute": "Se a equipe silenciar a IA numa conversa (ia_silenciada), nenhum agente escreve nela."},
 				"privacy": map[string]any{
 					"alwaysHidden":           "segredos (senhas, códigos, tokens, chaves, cartão, conta bancária, PIX, boleto) e dado pessoal sensível de pessoa física (CPF, RG, CNH, PIS, título, passaporte, data de nascimento)",
 					"companyAndContact":      "CNPJ, dados da empresa, nome, telefone e e-mail aparecem normalmente",
@@ -104,4 +105,14 @@ func humanRule(ignoreHuman bool) string {
 		return "O administrador liberou esta raia para escrever mesmo com atendente na conversa: pode enviar quando a tarefa pedir. Só não escreva se a conversa foi passada para uma pessoa por você (passada_para_humano), está adiada ou encerrada."
 	}
 	return "Se um atendente está na conversa ou ela foi passada para uma pessoa, não escreva (humano_ativo, passada_para_humano)."
+}
+
+func presenceRule(policy, lane string) string {
+	if lane != "" {
+		return "Com raia, a presença humana segue a opção da raia (ignoreHuman)."
+	}
+	if policy == "respect" {
+		return "Respeitar: com atendente na conversa (responsável ou resposta de uma pessoa na última hora) você não escreve (humano_ativo)."
+	}
+	return "Coexistir: você pode escrever mesmo com atendente na conversa."
 }

@@ -18,6 +18,7 @@ type AiToken = {
   name: string;
   prefix: string;
   scopes: string[];
+  presence?: "respect" | "coexist";
   profile?: { key: string; label: string; summary: string };
   provider?: string;
   expiresAt: string;
@@ -442,6 +443,7 @@ export function AiAccessCard() {
                     </p>
                   </div>
                   {!inactive && admin && t.scopes.includes("attend") && <TokenLane token={t} onError={setError} />}
+                  {!inactive && admin && t.scopes.includes("attend") && !t.lane && <TokenPresence token={t} onError={setError} />}
                   {!inactive && (
                     <Button type="button" variant="ghost" disabled={revoke.isPending} aria-label={`Revogar ${t.name}`} onClick={() => revoke.mutate(t.id)}>
                       <Trash2 className="size-4" /> Revogar
@@ -519,6 +521,25 @@ function TokenLane({ token, onError }: { token: AiToken; onError: (m: string) =>
       <select aria-label={`Raia de ${token.name}`} value={token.lane ?? ""} disabled={bind.isPending || lanes.isPending} onChange={(e) => bind.mutate(e.target.value)} className="h-8 max-w-44 rounded-lg border border-line/60 bg-app/50 px-2 text-xs text-fg outline-none focus:border-brand">
         <option value="">Sem raia (livre)</option>
         {(lanes.data ?? []).map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** Política de presença humana do atendente autônomo sem raia (com raia, vale a opção da raia). Só administrador. */
+function TokenPresence({ token, onError }: { token: AiToken; onError: (m: string) => void }) {
+  const qc = useQueryClient();
+  const set = useMutation({
+    mutationFn: (presence: string) => api<void>("PUT", `/ai/tokens/${token.id}/presence`, { presence }),
+    onSuccess: () => { onError(""); void qc.invalidateQueries({ queryKey: ["ai", "tokens"] }); },
+    onError: (e) => onError(errorMessage(e)),
+  });
+  return (
+    <label className="flex shrink-0 flex-col gap-1 text-[11px] text-muted">
+      <span className="flex items-center gap-1">Com atendente na conversa<InfoTip title="Presença humana">Respeitar: a IA não escreve quando uma pessoa é a responsável ou respondeu na última hora. Coexistir: a IA escreve mesmo assim. O botão “Silenciar a IA nesta conversa” da equipe vence as duas opções.</InfoTip></span>
+      <select aria-label={`Presença de ${token.name}`} value={token.presence ?? "coexist"} disabled={set.isPending} onChange={(e) => set.mutate(e.target.value)} className="h-8 max-w-44 rounded-lg border border-line/60 bg-app/50 px-2 text-xs text-fg outline-none focus:border-brand">
+        <option value="respect">Respeitar o atendente</option>
+        <option value="coexist">Coexistir</option>
       </select>
     </label>
   );

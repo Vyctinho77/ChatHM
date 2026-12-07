@@ -530,6 +530,7 @@ type Conversation struct {
 	SegmentName    string     `json:"segmentName"` // nome para exibição
 	Classification string     `json:"classification"`
 	Status         string     `json:"status"`
+	AIMuted        bool       `json:"aiMuted"` // a equipe silenciou a IA nesta conversa (nenhum agente escreve)
 	SnoozedUntil   *time.Time `json:"snoozedUntil,omitempty"`
 	SnoozedFor     string     `json:"snoozedFor,omitempty"` // "all" (adiada para todos) ou "me" (só para quem está vendo)
 	Assignee       *Ref       `json:"assignee,omitempty"`
@@ -636,7 +637,7 @@ func displayName(name, phone, waID string) string {
 }
 
 const listQuery = `
-	SELECT c.id, c.status, c.unread_count, c.last_message_at, c.classification, c.snoozed_until,
+	SELECT c.id, c.status, c.unread_count, c.last_message_at, c.classification, c.snoozed_until, c.ai_muted_at IS NOT NULL,
 	       ct.id, ct.name, ct.phone, ct.wa_id, ct.company, ct.tax_id, ct.asaas_id, ct.note, ct.kind, (CASE WHEN ct.avatar IS NULL THEN 0 ELSE ct.avatar_version END), (ct.name_edited OR ct.whatsapp_saved),
 	       u.id, u.name,
 	       s.key, s.name::text,
@@ -672,7 +673,7 @@ func scanConversation(row pgx.Row) (Conversation, error) {
 			senderID                            *string
 		}
 	)
-	err := row.Scan(&c.ID, &c.Status, &c.UnreadCount, &c.UpdatedAt, &c.Classification, &c.SnoozedUntil,
+	err := row.Scan(&c.ID, &c.Status, &c.UnreadCount, &c.UpdatedAt, &c.Classification, &c.SnoozedUntil, &c.AIMuted,
 		&c.Contact.ID, &name, &phone, &waID, &c.Contact.Company, &c.Contact.TaxID, &c.Contact.AsaasID, &c.Contact.Note, &kind, &avatarVer, &c.Contact.Saved,
 		&uID, &uName, &segKey, &segName, &c.Tags,
 		&lm.id, &lm.convID, &lm.dir, &lm.kind, &lm.body, &lm.payload, &lm.status, &lm.sentAt, &lm.sender, &lm.deliveredAt, &lm.readAt, &lm.editedAt, &lm.deletedAt, &lm.senderID, &parts)

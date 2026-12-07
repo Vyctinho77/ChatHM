@@ -54,6 +54,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Post("/messages/{id}/forward", h.forwardMessage)
 	r.Post("/conversations/{id}/close", h.close)
 	r.Post("/conversations/{id}/snooze", h.snooze)
+	r.Put("/conversations/{id}/ai-mute", h.aiMute)
 	r.Post("/conversations/{id}/resume", h.resume)
 	r.Post("/conversations/{id}/transfer", h.transfer)
 	r.Post("/conversations/{id}/participants", h.addParticipant)
@@ -645,4 +646,19 @@ func downloadName(name, mimeType, id string) string {
 		base = prefix + "-" + id
 	}
 	return base + ext
+}
+
+// aiMute: o botão "Silenciar IA nesta conversa". Corpo {muted: bool}. Qualquer pessoa que vê a conversa pode silenciar ou liberar.
+func (h *Handler) aiMute(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Muted bool `json:"muted"`
+	}
+	if !httpx.Decode(w, r, &in) {
+		return
+	}
+	if err := h.svc.SetAIMuted(r.Context(), viewer(r), chi.URLParam(r, "id"), in.Muted); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	httpx.NoContent(w)
 }

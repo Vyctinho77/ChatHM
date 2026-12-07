@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -120,6 +121,9 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 		}
 		text = final // já com as fontes
 	} else {
+		if gerr := s.presenceGate(ctx, a, in); gerr != nil {
+			return AttendResult{}, gerr
+		}
 		text = withSources(text, in.Sources)
 	}
 	if n := utf8.RuneCountInString(text); n > attendMaxRunes {
@@ -166,4 +170,31 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 	}
 	s.record(ctx, "automation.attend.send", msgID, map[string]any{"lane": a.Lane, "contactId": in.ContactID, "provider": a.Provider, "tokenId": a.TokenID, "length": utf8.RuneCountInString(text), "hasDocument": in.DocumentID != ""})
 	return AttendResult{MessageID: msgID, Status: "enviado"}, nil
+}
+
+// quietAfterHuman: sem raia, quanto tempo a IA espera depois que uma pessoa respondeu (política "respect").
+const quietAfterHuman = 60 * time.Minute
+
+// presenceGate vale para o agente SEM raia (a raia tem as próprias regras): o silêncio da equipe sempre vence; com a política
+// "respect", a IA também não escreve com atendente na conversa. Conversa inexistente (a IA vai escrever primeiro) passa.
+func (s *Service) presenceGate(ctx context.Context, a Actor, in AttendInput) error {
+	f, err := s.laneFactsFor(ctx, in)
+	if errors.Is(err, errNoOpenConversation) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if f.Muted {
+		return refuse("ia_silenciada", "A equipe silenciou a IA nesta conversa. Não escreva.")
+	}
+	if a.Presence == "respect" {
+		if f.Assignee != "" {
+			return refuse("humano_ativo", "Um atendente está com esta conversa. Este agente respeita a presença humana: não escreva aqui.")
+		}
+		if f.LastHumanOut != nil && f.Now.Sub(*f.LastHumanOut) < quietAfterHuman {
+			return refuse("humano_ativo", "Um atendente respondeu há pouco nesta conversa. Aguarde antes de escrever.")
+		}
+	}
+	return nil
 }

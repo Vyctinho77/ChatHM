@@ -108,6 +108,15 @@ export function useConversationActions() {
         await post(`/conversations/${id}/resume`, { scope });
         await resync();
       },
+      async setAIMuted(id: string, muted: boolean) {
+        patchConv(id, (x) => ({ ...x, aiMuted: muted }));
+        try {
+          await put(`/conversations/${id}/ai-mute`, { muted });
+        } catch (e) {
+          await resync();
+          throw e;
+        }
+      },
       markAllRead() {
         list()
           .filter((c) => c.unreadCount > 0)

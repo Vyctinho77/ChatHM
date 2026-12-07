@@ -32,6 +32,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Post("/ai/tokens", h.createToken)
 	r.Delete("/ai/tokens/{id}", h.revokeToken)
 	r.With(auth.RequireAdmin).Put("/ai/tokens/{id}/lane", h.bindLane)
+	r.With(auth.RequireAdmin).Put("/ai/tokens/{id}/presence", h.setPresence)
 	r.Get("/ai/oauth/preview", h.oauthPreview)
 	r.Post("/ai/oauth/authorize", h.oauthAuthorize)
 	r.Get("/ai/grants", h.listGrants)
@@ -147,6 +148,21 @@ func (h *Handler) bindLane(w http.ResponseWriter, r *http.Request) {
 	}
 	sess := auth.MustFromContext(r.Context())
 	if err := h.svc.BindLane(r.Context(), sess.UserID, clientIP(r), chi.URLParam(r, "id"), strings.TrimSpace(in.LaneKey)); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.NoContent(w)
+}
+
+func (h *Handler) setPresence(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Presence string `json:"presence"`
+	}
+	if !httpx.Decode(w, r, &in) {
+		return
+	}
+	sess := auth.MustFromContext(r.Context())
+	if err := h.svc.SetPresence(r.Context(), sess.UserID, clientIP(r), chi.URLParam(r, "id"), in.Presence); err != nil {
 		h.fail(w, r, err)
 		return
 	}

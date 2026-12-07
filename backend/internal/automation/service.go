@@ -72,6 +72,7 @@ type Actor struct {
 	Provider string // claude | chatgpt | grok | gemini | other
 	App      string
 	Agent    string // nome do agente (nome do token)
+	Presence string // política de presença do agente sem raia: "respect" (não escreve com atendente na conversa) ou "coexist"
 	Lane     string // raia a que o token está preso (vazio = sem raia, regras do atendente autônomo livre)
 }
 

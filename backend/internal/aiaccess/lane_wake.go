@@ -29,7 +29,7 @@ func (m *MCP) laneWake(ctx context.Context, p Principal, key string, byID map[st
 		}
 	}
 	inLane := func(c conversations.Conversation) bool {
-		return (c.Assignee == nil || lane.IgnoreHuman) && (segKey == "" || c.Segment == segKey)
+		return !c.AIMuted && (c.Assignee == nil || lane.IgnoreHuman) && (segKey == "" || c.Segment == segKey)
 	}
 	candidates := make([]string, 0, len(rows))
 	for _, r := range rows {

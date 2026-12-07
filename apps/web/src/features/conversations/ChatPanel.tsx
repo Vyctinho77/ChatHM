@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, CircleCheck, Clock3, EllipsisVertical, Search, UserRoundPlus, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, Search, UserRoundPlus, UsersRound, X } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { fold, matches } from "@/lib/search";
 import { ViewableAvatar } from "@/components/AvatarViewer";
@@ -443,6 +443,15 @@ export function ChatPanel({
               onClick={() => setSnoozeOpen(true)}
             >
               <Clock3 className="size-5" />
+            </IconButton>
+          )}
+          {!closed && (
+            <IconButton
+              label={c.aiMuted ? "Liberar a IA nesta conversa" : "Silenciar a IA nesta conversa"}
+              active={!!c.aiMuted}
+              onClick={() => void actions.setAIMuted(c.id, !c.aiMuted)}
+            >
+              {c.aiMuted ? <BotOff className="size-5" /> : <Bot className="size-5" />}
             </IconButton>
           )}
           <IconButton

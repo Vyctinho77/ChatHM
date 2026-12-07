@@ -26,6 +26,12 @@ func agentTokens(t *testing.T) (*world, map[string]string) {
 		expect(t, r, 201)
 		return r.body["token"].(string)
 	}
+	// Estes testes simulam os tokens que já existiam antes da política de presença (coexistem com atendente).
+	defer func() {
+		if _, err := w.e.pool.Exec(t.Context(), `UPDATE api_tokens SET presence = 'coexist'`); err != nil {
+			t.Fatal(err)
+		}
+	}()
 	return w, map[string]string{
 		"read":     mk("leitura", "", "read"),
 		"write":    mk("escrita", "", "read", "write"),
@@ -453,6 +459,9 @@ func TestTwoAgentsOfTheSamePersonStaySeparate(t *testing.T) {
 	w, _ := agentTokens(t)
 	fin := agentToken(t, w, "HM Financeiro", "claude", "attend")
 	chefao := agentToken(t, w, "Chefão", "claude", "attend")
+	if _, err := w.e.pool.Exec(t.Context(), `UPDATE api_tokens SET presence = 'coexist'`); err != nil {
+		t.Fatal(err)
+	}
 	phone := w.receive("Cliente Dois", "Oi")
 	id := mustConv(t, w.dani, "Cliente Dois")["id"].(string)
 	expect(t, w.send(w.dani, id, "Olá!"), 201)

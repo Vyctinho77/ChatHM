@@ -205,6 +205,7 @@ type laneFacts struct {
 	ConvID, ContactID, Status string
 	Assignee, SegmentID       string // vazio = nenhum
 	Snoozed                   bool
+	Muted                     bool       // a equipe silenciou a IA nesta conversa
 	LastHumanOut              *time.Time // última mensagem enviada por uma pessoa (não pela IA) nesta conversa
 	Turns                     int        // mensagens da IA desde a última de uma pessoa
 	Consecutive               int        // mensagens da IA desde a última do cliente
@@ -222,8 +223,8 @@ func (s *Service) laneFacts(ctx context.Context, convID string) (laneFacts, erro
 	f := laneFacts{ConvID: convID, Now: s.now()}
 	err := s.db.QueryRow(ctx, `
 		SELECT c.contact_id::text, c.status, coalesce(c.assignee_id::text, ''), coalesce(c.segment_id::text, ''),
-		       c.snoozed_until IS NOT NULL AND c.snoozed_until > now()
-		  FROM conversations c WHERE c.id = $1`, convID).Scan(&f.ContactID, &f.Status, &f.Assignee, &f.SegmentID, &f.Snoozed)
+		       c.snoozed_until IS NOT NULL AND c.snoozed_until > now(), c.ai_muted_at IS NOT NULL
+		  FROM conversations c WHERE c.id = $1`, convID).Scan(&f.ContactID, &f.Status, &f.Assignee, &f.SegmentID, &f.Snoozed, &f.Muted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return f, ErrNoConversation
 	}
@@ -327,6 +328,9 @@ func domainList(d []string) string {
 func decideLane(l Lane, f laneFacts, text string) laneDecision {
 	deny := func(code, format string, args ...any) laneDecision {
 		return laneDecision{Refusal: refuse(code, format, args...)}
+	}
+	if f.Muted {
+		return deny("ia_silenciada", "A equipe silenciou a IA nesta conversa. Não escreva.")
 	}
 	if !l.Enabled {
 		return deny("raia_desligada", "A raia %q está desligada pelo administrador.", l.Label)

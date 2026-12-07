@@ -123,7 +123,7 @@ func (m *MCP) registerDelivery(s *mcp.Server, p Principal, v conversations.Viewe
 				return nil, errors.New("informe conversation_id ou contact_id")
 			}
 			if p.Lane != "" {
-				return m.auto.LaneCheck(ctx, automation.Actor{UserID: p.UserID, TokenID: p.TokenID, Provider: p.Provider, App: p.App, Agent: p.Agent, Lane: p.Lane},
+				return m.auto.LaneCheck(ctx, automation.Actor{UserID: p.UserID, TokenID: p.TokenID, Provider: p.Provider, App: p.App, Agent: p.Agent, Lane: p.Lane, Presence: p.Presence},
 					automation.AttendInput{ContactID: contactID, ConversationID: in.ConversationID, Text: in.Text, Sources: toSources(in.Sources)})
 			}
 			mode := in.Mode

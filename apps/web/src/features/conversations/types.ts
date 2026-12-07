@@ -97,6 +97,8 @@ export type Conversation = {
   classification?: "none" | "keyword" | "conflict";
   status: ConversationStatus;
   snoozedUntil?: string;
+  /** A equipe silenciou a IA nesta conversa: nenhum agente escreve. */
+  aiMuted?: boolean;
   /** Quem vê a conversa adiada: "all" = para toda a equipe, "me" = só para quem está vendo. */
   snoozedFor?: SnoozeScope;
   participants?: { id: string; name: string }[]; // pessoas incluídas no atendimento (veem e respondem sem assumir)

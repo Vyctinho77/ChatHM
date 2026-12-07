@@ -142,6 +142,9 @@ export function useConversationActions() {
   const refresh = () => qc.invalidateQueries({ queryKey: keys.list });
 
   return useMemo(() => ({
+    async setAIMuted(id: string, muted: boolean) {
+      patchConversation(id, (c) => ({ ...c, aiMuted: muted }));
+    },
     async snooze(id: string, until: string, scope: SnoozeScope = "all") {
       patchConversation(id, (c) => ({ ...c, snoozedUntil: until, snoozedFor: scope }));
       await refresh();
