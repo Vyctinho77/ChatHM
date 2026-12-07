@@ -1,3 +1,5 @@
+> **AVISO v2 (12/2026):** a conexão por login (OAuth) e o aviso por webhook foram removidos; a tela agora é **Agentes de IA** (`/integracoes/mcp`). Trechos abaixo sobre OAuth, webhook, "Atendimento por IA" e Documentos estão obsoletos. Ver `docs/mcp-blueprint-v2.md`.
+
 # Plano: MCP do ChatHM
 
 Servidor MCP que deixa assistentes de IA (Claude, ChatGPT, Grok e qualquer cliente MCP) trabalharem dentro do ChatHM:

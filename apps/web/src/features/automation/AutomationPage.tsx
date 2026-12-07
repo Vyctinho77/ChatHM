@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, ChevronDown, Clock3, FileText, Pause, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, Clock3, FileText, Pause, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
 import { Alert, Button, IconButton } from "@/components/ui";
 import { ProviderLogo } from "@/components/ProviderLogo";
 import { FormattedText } from "@/components/FormattedText";
@@ -10,10 +10,7 @@ import { providerLabel } from "@/lib/providers";
 import { Skeleton } from "@/components/Skeleton";
 import { api, del, errorMessage, get, post } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { formatBytes } from "@/lib/format";
-import { useContacts } from "@/features/contacts/api";
 import { DEMO } from "@/lib/env";
-import { currentTab, visibleTabs, type Tab } from "./tabs";
 import { LanesTab } from "./LanesTab";
 
 type Send = {
@@ -24,7 +21,6 @@ type Send = {
 type Overview = { pending: number; queued: number; sentToday: number; sentLastHour: number; failed: number; hourlyCap: number; dailyCap: number; paused: boolean; pausedReason: string; whatsappReady: boolean; masterOn: boolean };
 type Category = { key: string; label: string; enabled: boolean; level: number; windowStart: string; windowEnd: string; weekdays: number[]; minIntervalDays: number; guidelines: string };
 type Settings = { paused: boolean; pausedReason: string; signature: string; hourlyCap: number; dailyCap: number; gapMinSeconds: number; gapMaxSeconds: number; dialogHours: number; clientDaily: number; timezone: string; allowedDomains: string[]; officeFields: Record<string, string> };
-type Doc = { id: string; name: string; sizeBytes: number; ownerContactId?: string; ownerName?: string; shareable: boolean };
 
 const STATUS: Record<string, string> = {
   pending_approval: "Aguardando aprovação", approved: "Na fila", sending: "Enviando", sent: "Enviado", failed: "Falhou",
@@ -55,67 +51,48 @@ function ShortDate({ value }: { value?: string }) {
   return <time dateTime={value}>{new Date(value).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</time>;
 }
 
-export function AutomationPage() {
-  const [chosen, setChosen] = useState<Tab | null>(null);
+/** Atividade: resumo, pausa geral, pedidos aguardando (se houver) e a fila com o histórico. */
+export function ActivityPanel() {
   const inv = useInvalidate();
   const ov = useQuery({ queryKey: ["automation", "overview"], enabled: !DEMO, queryFn: () => get<Overview>("/automation/overview"), refetchInterval: 5000 });
   const pause = useMutation({ mutationFn: (paused: boolean) => post<void>("/automation/pause", { paused, reason: paused ? "Pausado pelo administrador" : "" }), onSuccess: inv });
   const o = ov.data;
-  const tabs = visibleTabs(o);
-  const tab = currentTab(chosen, o);
-  const setTab = setChosen;
   const hasActivity = !!o && o.pending + o.queued + o.sentToday + o.failed > 0;
   return (
-    <div className="h-full overflow-y-auto bg-app">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line px-4 py-4 sm:px-6">
-        <div>
-          <div className="flex items-center gap-1.5">
-            <h1 className="text-xl font-semibold">Atendimento por IA</h1>
-            <InfoTip title="Atendimento por IA">Controles da IA que conversa e avisa os clientes: pausar tudo, a assinatura, os limites e os assuntos de aviso. As regras são sempre aplicadas pelo servidor.</InfoTip>
-          </div>
-        </div>
-        {o && (
+    <div>
+      {o && (
+        <div className="mb-4 flex justify-end">
           <Button variant={o.paused ? "primary" : "ghost"} loading={pause.isPending} onClick={() => pause.mutate(!o.paused)}>
             {o.paused ? <><Play className="size-4" />Retomar envios</> : <><Pause className="size-4" />Pausar tudo</>}
           </Button>
-        )}
-      </header>
-      <div className="mx-auto max-w-4xl px-4 py-5 sm:px-8">
-        {pause.error && <div className="mb-3"><Alert>{errorMessage(pause.error)}</Alert></div>}
-        {ov.isError && <div className="mb-3"><Alert>Não foi possível carregar o resumo. <button className="underline" onClick={() => void ov.refetch()}>Tentar novamente</button></Alert></div>}
-        {DEMO && <p className="text-sm text-muted">Os envios automáticos não estão disponíveis nesta demonstração.</p>}
-        {o && !o.masterOn && <Alert tone="info">Desligado: ative “Permitir envios automáticos” em MCP → Permissões para a IA poder enfileirar envios.</Alert>}
-        {o?.paused && <div className="mt-3"><Alert>Envios pausados. {o.pausedReason}</Alert></div>}
-        {o && !o.whatsappReady && <div className="mt-3"><Alert tone="info">O WhatsApp está desconectado: a fila espera a conexão.</Alert></div>}
-        {ov.isPending && !DEMO && <div aria-label="Carregando resumo" className="grid grid-cols-2 gap-5 pb-5 sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>}
-        {o && hasActivity && (
-          <dl className="grid grid-cols-2 gap-x-8 gap-y-5 border-b border-line/60 pb-5 pt-2 text-sm sm:grid-cols-4">
-            {([["Para aprovar", o.pending], ["Na fila", o.queued], ["Enviados hoje", o.sentToday], ["Falhas", o.failed]] as const).map(([k, v]) => (
-              <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className={cn("mt-1 text-2xl font-semibold tabular-nums", k === "Falhas" && v > 0 && "text-danger")}>{v}{k === "Enviados hoje" && <span className="ml-1.5 text-xs font-normal text-muted">/ {o.dailyCap}</span>}</dd></div>
-            ))}
-          </dl>
-        )}
-        <div role="tablist" aria-label="Atendimento por IA" className="sticky top-0 z-10 mt-2 flex gap-2 overflow-x-auto border-b border-line bg-app [scrollbar-width:none] sm:gap-4">
-          {tabs.map(([k, label]) => (
-            <button key={k} id={`automation-tab-${k}`} role="tab" tabIndex={tab === k ? 0 : -1} aria-controls="automation-panel" aria-selected={tab === k} onClick={() => setTab(k)} onKeyDown={(e) => {
-              const i = tabs.findIndex(([key]) => key === k);
-              const next = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i + tabs.length - 1) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
-              if (next < 0) return;
-              e.preventDefault(); const key = tabs[next]![0]; setTab(key); document.getElementById(`automation-tab-${key}`)?.focus();
-            }} className={cn("flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-3 text-[13px] transition-colors", tab === k ? "border-brand font-medium text-fg" : "border-transparent text-muted hover:text-fg")}>
-              {label}{k === "aprovar" && !!o?.pending && <span className="rounded-full bg-brand/10 px-1.5 text-[10px] text-brand-ink">{o.pending}</span>}
-            </button>
+        </div>
+      )}
+      {pause.error && <div className="mb-3"><Alert>{errorMessage(pause.error)}</Alert></div>}
+      {ov.isError && <div className="mb-3"><Alert>Não foi possível carregar o resumo. <button className="underline" onClick={() => void ov.refetch()}>Tentar novamente</button></Alert></div>}
+      {DEMO && <p className="text-sm text-muted">Os envios automáticos não estão disponíveis nesta demonstração.</p>}
+      {o?.paused && <div className="mt-3"><Alert>Envios pausados. {o.pausedReason}</Alert></div>}
+      {o && !o.whatsappReady && <div className="mt-3"><Alert tone="info">O WhatsApp está desconectado: a fila espera a conexão.</Alert></div>}
+      {ov.isPending && !DEMO && <div aria-label="Carregando resumo" className="grid grid-cols-2 gap-5 pb-5 sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>}
+      {o && hasActivity && (
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-5 border-b border-line/60 pb-5 pt-2 text-sm sm:grid-cols-4">
+          {([["Para aprovar", o.pending], ["Na fila", o.queued], ["Enviados hoje", o.sentToday], ["Falhas", o.failed]] as const).map(([k, v]) => (
+            <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className={cn("mt-1 text-2xl font-semibold tabular-nums", k === "Falhas" && v > 0 && "text-danger")}>{v}{k === "Enviados hoje" && <span className="ml-1.5 text-xs font-normal text-muted">/ {o.dailyCap}</span>}</dd></div>
           ))}
-        </div>
-        <div id="automation-panel" role="tabpanel" aria-labelledby={`automation-tab-${tab}`} className="py-5">
-          {tab === "aprovar" && <SendList status="pending_approval" approval />}
-          {tab === "fila" && <SendList status="" />}
-          {tab === "assuntos" && <Categories />}
-          {tab === "raias" && <LanesTab />}
-          {tab === "controles" && <Controls />}
-          {tab === "docs" && <Documents />}
-        </div>
-      </div>
+        </dl>
+      )}
+      {!!o?.pending && <section className="pt-5"><h2 className="mb-2 text-sm font-semibold">Para aprovar</h2><SendList status="pending_approval" approval /></section>}
+      <section className="pt-5"><h2 className="mb-2 text-sm font-semibold">Fila e histórico</h2><SendList status="" /></section>
+    </div>
+  );
+}
+
+/** Regras: raias da IA, assuntos de aviso e controles gerais, um abaixo do outro. */
+export function RulesPanel() {
+  return (
+    <div className="space-y-10">
+      <section><h2 className="mb-3 text-sm font-semibold">Raias</h2><LanesTab /></section>
+      <section><h2 className="mb-3 text-sm font-semibold">Assuntos dos avisos</h2><Categories /></section>
+      <section><h2 className="mb-3 text-sm font-semibold">Controles gerais</h2><Controls /></section>
     </div>
   );
 }
@@ -361,67 +338,5 @@ function ControlsForm({ s, onSaved }: { s: Settings; onSaved: () => void }) {
       </details>
       <div className="flex items-center justify-end gap-3 pt-4">{ok && <span role="status" className="text-xs text-muted">Salvo.</span>}<Button type="submit" loading={save.isPending}>Salvar alterações</Button></div>
     </form>
-  );
-}
-
-function Documents() {
-  const inv = useInvalidate();
-  const q = useQuery({ queryKey: ["automation", "documents"], enabled: !DEMO, queryFn: async () => (await get<{ documents: Doc[] }>("/automation/documents")).documents });
-  const { contacts } = useContacts();
-  const [file, setFile] = useState<File | null>(null);
-  const [name, setName] = useState("");
-  const [owner, setOwner] = useState("");
-  const [error, setError] = useState("");
-  const [adding, setAdding] = useState(false);
-  const up = useMutation({
-    mutationFn: () => {
-      const f = new FormData();
-      f.set("name", name.trim() || file!.name);
-      if (owner) f.set("ownerContactId", owner); else f.set("shareable", "true");
-      f.set("file", file!);
-      return post<Doc>("/automation/documents", f);
-    },
-    onSuccess: () => { setFile(null); setName(""); setOwner(""); setAdding(false); setError(""); inv(); },
-    onError: (e) => setError(errorMessage(e)),
-  });
-  const rm = useMutation({ mutationFn: (id: string) => del<void>(`/automation/documents/${id}`), onSuccess: () => { setError(""); inv(); }, onError: (e) => setError(errorMessage(e)) });
-  return (
-    <div>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 text-xs text-muted">Biblioteca de PDFs<InfoTip title="Biblioteca de PDFs">PDFs disponíveis para os avisos. Documentos de um cliente são enviados apenas para ele.</InfoTip></div>
-        {!adding && <Button onClick={() => setAdding(true)}><Plus className="size-3.5" />Adicionar PDF</Button>}
-      </div>
-      {error && <Alert>{error}</Alert>}
-      {adding && <form onSubmit={(e) => { e.preventDefault(); if (file) up.mutate(); }} className="mb-5 flex flex-col gap-4 border-b border-line/60 pb-5">
-        <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-line bg-app/50 p-4 transition-colors hover:border-brand/50 focus-within:ring-2 focus-within:ring-brand/30">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-elevated text-brand-ink">{file ? <FileText className="size-5" /> : <Upload className="size-5" />}</span>
-          <span className="min-w-0"><span className="block truncate text-[13px] font-medium">{file?.name ?? "Selecionar PDF"}</span><span className="mt-1 block text-xs text-muted">{file ? `${formatBytes(file.size)} · Clique para trocar` : "Escolha um arquivo do seu computador"}</span></span>
-          <input type="file" accept="application/pdf" aria-label="Arquivo PDF" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="sr-only" />
-        </label>
-        <div className="grid gap-4 sm:grid-cols-2">
-        <label className={labelClass}><span>Nome <span className="font-normal opacity-70">opcional</span></span><input value={name} maxLength={150} placeholder={file?.name ?? "Nome do documento"} onChange={(e) => setName(e.target.value)} className={inputClass} /></label>
-        <label className={labelClass}><span>Disponível para</span>
-          <span className="relative">
-          <select value={owner} onChange={(e) => setOwner(e.target.value)} className={cn(inputClass, "w-full appearance-none pr-9")}>
-            <option value="">Para todos (compartilhável)</option>
-            {contacts.filter((c) => c.kind !== "group").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2" />
-          </span>
-        </label>
-        </div>
-        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={up.isPending} onClick={() => { setAdding(false); setFile(null); setName(""); setOwner(""); }}>Cancelar</Button><Button type="submit" loading={up.isPending} disabled={!file}><Upload className="size-3.5" />Enviar PDF</Button></div>
-      </form>}
-      {q.isPending && <Skeleton className="h-20 w-full" />}
-      {q.isError && <Alert>Não foi possível carregar os documentos. <button className="underline" onClick={() => void q.refetch()}>Tentar novamente</button></Alert>}
-      {q.isSuccess && !q.data.length && !adding && <EmptyState icon={<FileText />} title="Sua biblioteca começa aqui" description="Adicione os PDFs que a IA poderá anexar aos avisos dos clientes." />}
-      {(q.data ?? []).map((d) => (
-        <div key={d.id} className="flex items-center gap-3 border-b border-line/60 py-4 last:border-b-0">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-elevated text-muted"><FileText className="size-5" /></span>
-          <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium">{d.name}</span><span className="mt-1 block text-[11px] text-muted">{d.shareable ? "Para todos" : d.ownerName} · {formatBytes(d.sizeBytes)}</span></span>
-          <IconButton label={`Excluir ${d.name}`} disabled={rm.isPending} className="hover:text-danger" onClick={() => rm.mutate(d.id)}><Trash2 className="size-4" /></IconButton>
-        </div>
-      ))}
-    </div>
   );
 }

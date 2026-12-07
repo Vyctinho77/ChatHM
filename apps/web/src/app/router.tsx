@@ -7,10 +7,8 @@ import { QueuesConfigPage } from "@/features/queues/QueuesConfigPage";
 import { QueuesPage } from "@/features/queues/QueuesPage";
 import { SegmentDetailPage } from "@/features/queues/SegmentDetailPage";
 import { SegmentKeywordsPage } from "@/features/queues/SegmentKeywordsPage";
-import { OAuthConsentPage } from "@/features/settings/OAuthConsentPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
-import { AutomationPage } from "@/features/automation/AutomationPage";
-import { McpPage } from "@/features/mcp/McpPage";
+import { AgentsPage, AutomationRedirect } from "@/features/agents/AgentsPage";
 import { TagsPage } from "@/features/tags/TagsPage";
 import { TeamPage } from "@/features/team/TeamPage";
 import { WhatsAppPage } from "@/features/whatsapp/WhatsAppPage";
@@ -30,18 +28,17 @@ const routes: RouteObject[] = [
       { path: "clientes", element: <ContactsPage /> },
       { path: "etiquetas", element: <TagsPage /> },
       { path: "equipe", element: <TeamPage /> },
-      { path: "integracoes/mcp", element: <McpPage /> },
+      { path: "integracoes/mcp", element: <AgentsPage /> },
+      { path: "automacao", element: <AutomationRedirect /> },
       {
         element: <AdminOnly />,
         children: [
           { path: "whatsapp", element: <WhatsAppPage /> },
-          { path: "automacao", element: <AutomationPage /> },
           { path: "filas/configurar", element: <QueuesConfigPage /> },
           { path: "filas/configurar/:key", element: <SegmentDetailPage /> },
         ],
       },
       { path: "configuracoes", element: <SettingsPage /> },
-      { path: "oauth/consent", element: <OAuthConsentPage /> },
       { path: "*", element: <Navigate to="/conversas" replace /> },
     ],
   },

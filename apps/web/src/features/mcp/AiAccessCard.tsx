@@ -1,18 +1,16 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Copy, KeyRound, LogIn, Plus, Settings2, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Copy, KeyRound, Plus, Settings2, ShieldCheck, Trash2 } from "lucide-react";
 import { Alert, Button, Field, Modal } from "@/components/ui";
 import { HeadingWithInfo, InfoTip } from "@/components/InfoTip";
 import { api, del, errorMessage, fieldErrors, get, post } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { Skeleton } from "@/components/Skeleton";
 import { useMe } from "@/features/auth/api";
-import { DomainInput } from "./DomainInput";
 import type { Lane } from "@/features/automation/lanes";
 
-type AiSettings = { enabled: boolean; maskDocuments: boolean; maskPhones: boolean; allowWrite: boolean; allowSend: boolean; allowAutomation?: boolean; allowAttend?: boolean; showContactPhone?: boolean; maskEmails: boolean; strictPrivacy: boolean; allowOauth: boolean; oauthRedirectHosts: string[] };
-type Grant = { id: string; client: string; level: "read" | "write" | "send"; createdAt: string; lastUsedAt?: string; owner?: string };
+type AiSettings = { enabled: boolean; maskDocuments: boolean; maskPhones: boolean; allowWrite: boolean; allowSend: boolean; allowAutomation?: boolean; allowAttend?: boolean; showContactPhone?: boolean; maskEmails: boolean; strictPrivacy: boolean };
 type AiToken = {
   id: string;
   name: string;
@@ -81,11 +79,9 @@ export function CopyButton({ text, label = "Copiar" }: { text: string; label?: s
 }
 
 const TABS = [
+  ["grok", "Grok"],
   ["claude-code", "Claude Code"],
   ["claude-desktop", "Claude Desktop"],
-  ["grok", "Grok"],
-  ["chatgpt", "ChatGPT"],
-  ["claude-ai", "claude.ai"],
   ["outros", "Outros / teste"],
 ] as const;
 
@@ -99,8 +95,8 @@ function Snippet({ text, copyLabel }: { text: string; copyLabel: string }) {
 }
 
 /** Instruções de conexão por cliente de IA. Com `token`, já vêm preenchidas; sem ele, mostram SEU_TOKEN. */
-function ConnectGuide({ token }: { token?: string }) {
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("claude-code");
+export function ConnectGuide({ token }: { token?: string }) {
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("grok");
   const url = `${window.location.origin}/mcp`;
   const t = token ?? "SEU_TOKEN";
   const claude = `claude mcp add --transport http chathm ${url} --header "Authorization: Bearer ${t}"`;
@@ -145,27 +141,6 @@ function ConnectGuide({ token }: { token?: string }) {
             <p className="text-xs text-muted">Coloque em <code>tools</code> da requisição à API da xAI (Responses API). Use <code>allowed_tools</code> para limitar o que o modelo enxerga.</p>
             <Snippet text={grok} copyLabel="Copiar configuração" />
           </>
-        )}
-        {tab === "chatgpt" && (
-          <div className="text-xs text-muted">
-            <p>O ChatGPT conecta por login (OAuth), sem token. Um administrador precisa ligar <strong>“Permitir conectar aplicativos por login”</strong> acima.</p>
-            <ol className="mt-2 list-decimal pl-5">
-              <li>No ChatGPT, abra Configurações → Conectores (modo desenvolvedor) e crie um conector personalizado.</li>
-              <li>Em URL do servidor MCP, use <code>{url}</code> e escolha autenticação <strong>OAuth</strong>.</li>
-              <li>Conecte: o ChatGPT abre o ChatHM, você entra (com o autenticador) e escolhe o que ele pode fazer.</li>
-            </ol>
-            <p className="mt-2">Os nomes e a disponibilidade desses menus variam conforme o plano e o administrador do seu espaço no ChatGPT; confira a ajuda da OpenAI.</p>
-          </div>
-        )}
-        {tab === "claude-ai" && (
-          <div className="text-xs text-muted">
-            <p>O claude.ai também conecta por login (OAuth). Mesmo requisito: o administrador liga a conexão por login acima.</p>
-            <ol className="mt-2 list-decimal pl-5">
-              <li>No claude.ai, abra Configurações → Conectores e adicione um conector personalizado.</li>
-              <li>Use o endereço <code>{url}</code> e conclua o login no ChatHM.</li>
-            </ol>
-            <p className="mt-2">A disponibilidade depende do seu plano; confira a ajuda da Anthropic.</p>
-          </div>
         )}
         {tab === "outros" && (
           <>
@@ -318,16 +293,6 @@ export function AiAccessCard() {
   const save = useMutation({
     mutationFn: (next: AiSettings) => api<AiSettings>("PUT", "/ai/settings", next),
     onSuccess: (s) => qc.setQueryData(settingsKey, s),
-    onError: (e) => { if (!fieldErrors(e).oauthRedirectHosts) setError(errorMessage(e)); },
-  });
-  const grants = useQuery({
-    queryKey: ["ai", "grants", showAll],
-    enabled: enabled && !!settings.data?.allowOauth,
-    queryFn: async () => (await get<{ grants: Grant[] }>(`/ai/grants${showAll ? "?all=1" : ""}`)).grants,
-  });
-  const disconnect = useMutation({
-    mutationFn: (id: string) => del<void>(`/ai/grants/${id}`),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["ai", "grants"] }),
     onError: (e) => setError(errorMessage(e)),
   });
   const revoke = useMutation({
@@ -376,9 +341,9 @@ export function AiAccessCard() {
           <div className="divide-y divide-line/60 border-t border-line/60 pb-4">
             <Toggle checked={s.allowWrite} disabled={save.isPending} onChange={v => change({ allowWrite: v })} label="Permitir alterações" info={{ body: "Etiquetas, observações, lembretes, agenda e rascunhos, conforme os acessos da pessoa que conectou o assistente." }} />
             <Toggle checked={s.allowSend} disabled={save.isPending || !s.allowWrite} onChange={v => change({ allowSend: v })} label="Permitir pedidos de envio" hint={s.allowWrite ? undefined : "Requer alterações"} info={{ body: "O assistente sugere a mensagem e você decide se envia." }} />
-            <Toggle checked={!!s.allowAutomation} disabled={save.isPending || !s.allowSend} onChange={v => change({ allowAutomation: v })} label="Permitir envios automáticos" hint={s.allowSend ? undefined : "Requer pedidos de envio"} info={{ body: "A IA inicia avisos aos clientes. Em Atendimento por IA → Assuntos, escolha quais podem enviar sem aprovação." }} />
+            <Toggle checked={!!s.allowAutomation} disabled={save.isPending || !s.allowSend} onChange={v => change({ allowAutomation: v })} label="Permitir envios automáticos" hint={s.allowSend ? undefined : "Requer pedidos de envio"} info={{ body: "A IA inicia avisos aos clientes. Na aba Regras, escolha quais podem enviar sem aprovação." }} />
             <Toggle checked={!!s.allowAttend} disabled={save.isPending || !s.allowSend} onChange={v => { if (v) { setError(""); setConfirmAttend(true); } else change({ allowAttend: false }); }} label="Permitir atendente autônomo" hint={s.allowSend ? undefined : "Requer pedidos de envio"} info={{ body: "Permite que a IA envie e responda sem aprovação, como um atendente. As proteções do servidor continuam valendo." }} />
-            {s.allowAutomation && <Link to="/automacao" className="block py-2 text-xs font-medium text-brand-ink hover:underline">Definir assuntos e autonomia de envio</Link>}
+            {s.allowAutomation && <Link to="/integracoes/mcp?aba=regras" className="block py-2 text-xs font-medium text-brand-ink hover:underline">Definir assuntos e autonomia de envio</Link>}
           </div>
         </details>
         <details id="mcp-privacy" className="group/options scroll-mt-6">
@@ -397,23 +362,6 @@ export function AiAccessCard() {
             <Toggle checked={s.strictPrivacy} disabled={save.isPending} onChange={v => change({ strictPrivacy: v })} label="Proteção adicional" info={{ body: "Abrevia sobrenomes e oculta as observações internas dos contatos." }} />
           </div>
           <div className="pb-2" />
-        </details>
-        <details id="mcp-login" className="group/options scroll-mt-6">
-          <summary className="flex cursor-pointer list-none items-center gap-3 py-5 [&::-webkit-details-marker]:hidden">
-            <LogIn className="size-4 shrink-0 text-muted" />
-            <span className="flex-1"><span className="block text-sm font-medium">Conexão por login</span><span className="mt-0.5 block text-xs text-muted">{s.allowOauth ? "Ativa" : "Desligada"}</span></span>
-            <ChevronDown className="size-4 text-muted transition-transform group-open/options:rotate-180 motion-reduce:transition-none" />
-          </summary>
-          <div className="border-t border-line/60 pb-5">
-            <Toggle checked={s.allowOauth} disabled={save.isPending} onChange={v => change({ allowOauth: v })} label="Permitir conexão por login" info={{ body: "Para ChatGPT, claude.ai e outros assistentes que conectam por autorização, sem token. Você autoriza o aplicativo pelo ChatHM e pode desconectá-lo quando quiser." }} />
-            {s.allowOauth && <details className="mt-1 text-xs">
-              <summary className="cursor-pointer py-2 text-muted hover:text-fg">Sites autorizados</summary>
-              <DomainInput domains={s.oauthRedirectHosts} disabled={save.isPending} onSave={hosts => {
-                setError("");
-                return save.mutateAsync({ ...s, oauthRedirectHosts: hosts });
-              }} />
-            </details>}
-          </div>
         </details>
       </div>}
 
@@ -452,29 +400,6 @@ export function AiAccessCard() {
                 </li>
               );
             })}
-          </ul>
-        </div>
-      )}
-      {enabled && s.allowOauth && (
-        <div className="py-6">
-          <HeadingWithInfo infoTitle="Aplicativos conectados" info="Conexões autorizadas pelo login do ChatHM. Desconecte quando não precisar mais.">Aplicativos conectados</HeadingWithInfo>
-          <ul className="mt-2 divide-y divide-line">
-            {grants.isPending && <li className="py-4"><Skeleton className="h-10 w-full" /></li>}
-            {grants.isError && <li className="py-4"><Alert>{errorMessage(grants.error)}</Alert></li>}
-            {grants.data?.length === 0 && <li className="py-5 text-center text-sm text-muted">Nenhum aplicativo conectado.</li>}
-            {grants.data?.map((g) => (
-              <li key={g.id} className="flex items-center gap-3 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{g.client}{g.owner && <span className="font-normal text-muted"> · {g.owner}</span>}</p>
-                  <p className="text-xs text-muted">
-                    {g.level === "send" ? "leitura, escrita e pedidos de envio" : g.level === "write" ? "leitura e escrita" : "só leitura"} · conectado em {date(g.createdAt)} · {g.lastUsedAt ? `usado em ${date(g.lastUsedAt)}` : "nunca usado"}
-                  </p>
-                </div>
-                <Button type="button" variant="ghost" disabled={disconnect.isPending} aria-label={`Desconectar ${g.client}`} onClick={() => disconnect.mutate(g.id)}>
-                  <Trash2 className="size-4" /> Desconectar
-                </Button>
-              </li>
-            ))}
           </ul>
         </div>
       )}
@@ -517,7 +442,7 @@ function TokenLane({ token, onError }: { token: AiToken; onError: (m: string) =>
   });
   return (
     <label className="flex shrink-0 flex-col gap-1 text-[11px] text-muted">
-      <span className="flex items-center gap-1">Raia da IA<InfoTip title="Raia da IA">Presa a uma raia, este token só age pelas regras dela (modo sombra ou valendo, fila, limites). Sem raia, é o atendente livre de antes. Configure as raias em Atendimento por IA → Raias.</InfoTip></span>
+      <span className="flex items-center gap-1">Raia da IA<InfoTip title="Raia da IA">Presa a uma raia, este token só age pelas regras dela (modo sombra ou valendo, fila, limites). Sem raia, é o atendente livre de antes. Configure as raias na aba Regras.</InfoTip></span>
       <select aria-label={`Raia de ${token.name}`} value={token.lane ?? ""} disabled={bind.isPending || lanes.isPending} onChange={(e) => bind.mutate(e.target.value)} className="h-8 max-w-44 rounded-lg border border-line/60 bg-app/50 px-2 text-xs text-fg outline-none focus:border-brand">
         <option value="">Sem raia (livre)</option>
         {(lanes.data ?? []).map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}

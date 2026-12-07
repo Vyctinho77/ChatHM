@@ -182,7 +182,7 @@ Registrar, **sem conteúdo de mensagem**:
 | **1. Classes de dado e filtro de saída único** | S0/P1/E2/C3; filtro por campo (CPF vs CNPJ); CPF de sócio sempre P1; `dado_pessoal` na saída; teste com corpus de textos mascarados | **médio** (privacidade) | **feita** (ver 9.1) |
 | **2. Agente e perfis** | tabela/visão de agente, perfil derivado de escopos e raia; sem mudar o token | baixo | **feita** (`aiaccess/profile.go`: `profile` na lista de tokens, na criação e em `my_access`; a tela mostra o perfil com a frase do que o agente pode) |
 | **3. Humano pesa mais** | política Respeitar/Coexistir por agente; botão "Silenciar IA nesta conversa" (`ai_muted`) | médio (comportamento) | **feita** (ver 9.2) |
-| **4. Hub "Agentes de IA"** | as quatro abas, redirecionamentos, remoção das páginas antigas, do OAuth, do webhook e da **Biblioteca de PDFs** (ver seção 6 e decisão 8) | médio (UX) | |
+| **4. Hub "Agentes de IA"** | as quatro abas, redirecionamentos, remoção das páginas antigas, do OAuth, do webhook e da **Biblioteca de PDFs** (ver seção 6 e decisão 8) | médio (UX) | **feita** (ver 9.3) |
 | **5. Fim da aprovação e uma esteira de envio** | remover `send_message`/`draft_reply`/sugestões, níveis, "Para aprovar" e modo sombra; `send_automatic_message` no motor de política; agendamento como recurso | **alto** (mexe em cobrança) | |
 | **6. Grok primeiro** | guia **Conectar** com a configuração pronta da xAI; teste de ponta a ponta; depois os outros provedores | médio | |
 
@@ -201,6 +201,13 @@ Registrar, **sem conteúdo de mensagem**:
 - **Silêncio da equipe** (`conversations.ai_muted_at`, migração 48): botão na barra da conversa ("Silenciar a IA nesta conversa", qualquer pessoa que vê a conversa); API `PUT /conversations/{id}/ai-mute {muted}`; campo `aiMuted` na conversa. **Vence tudo**: recusa `ia_silenciada` em `send_as_attendant` (com ou sem raia) e no `check_send` de raia, e a conversa sai da lista que acorda a IA.
 - **Política de presença por agente** (`api_tokens.presence`): `respect` (a IA não escreve com responsável na conversa nem com resposta de pessoa na última hora: `humano_ativo`) ou `coexist`. Vale para o atendente **sem raia**; com raia vale a opção `ignoreHuman` da raia. Tokens que já existem ficam em `coexist` (nada muda em produção); tokens novos nascem em `respect`. O administrador muda por token (`PUT /ai/tokens/{id}/presence`, seletor na linha do token); `my_access` diz a política em vigor.
 - **Pendente:** o silêncio ainda não barra envios automáticos de cobrança (`send_automatic_message` e o worker): entra com o motor de política único da Fase 5.
+
+### 9.3 Fase 4: o que foi feito
+
+- **Hub "Agentes de IA"** em `/integracoes/mcp` (item único do menu, para todos): abas **Agentes** (tokens, perfil, raia, presença, permissões e privacidade), **Regras** (raias, assuntos, controles; só administrador), **Atividade** (resumo, pausa geral, "Para aprovar" quando houver e fila com histórico; só administrador) e **Conexão** (guia por provedor, Grok primeiro, e como o agente fica sabendo de uma resposta). Aba pedida por `?aba=`. `/automacao` redireciona para `?aba=regras`.
+- **Saíram:** a página Atendimento por IA e a aba **Documentos** (Biblioteca de PDFs; falta tirar `list_documents`, `automation_documents` e o anexo nos envios, na Fase 5); a página MCP antiga.
+- **OAuth e webhook removidos** (decisão 6): código, rotas (`/oauth/*`, `/.well-known/*`, `/api/v1/ai/oauth|grants|webhook`), tela de consentimento, "Conexão por login", "Aplicativos conectados" e "Aviso automático". A migração 49 revoga tokens e concessões OAuth que ainda existiam; as tabelas ficam por ora. Só token pessoal Bearer; ChatGPT e claude.ai não conectam mais. O filtro de privacidade perdeu o modo "OAuth".
+- **Como a IA é acordada sem configuração:** continua `wait_for_replies`/`list_pending_replies`/`GET /mcp/replies` (aberto: agente interno, ver seção 11).
 
 **Ordem recomendada:** 0 → 1 → 2 → 3 → 4, depois 5 e 6. As fases 0 e 3 dão resultado percebido rápido (menos recusa e medição). A fase 1 sustenta a promessa de privacidade e vem **antes** de abrir mais autonomia.
 
