@@ -1,3 +1,4 @@
+import { grokCurl, grokRequest } from "./connect";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +18,7 @@ type AiToken = {
   prefix: string;
   scopes: string[];
   presence?: "respect" | "coexist";
-  profile?: { key: string; label: string; summary: string };
+  profile?: { key: string; label: string; summary: string; tools?: string[] };
   provider?: string;
   expiresAt: string;
   createdAt: string;
@@ -95,7 +96,7 @@ function Snippet({ text, copyLabel }: { text: string; copyLabel: string }) {
 }
 
 /** Instruções de conexão por cliente de IA. Com `token`, já vêm preenchidas; sem ele, mostram SEU_TOKEN. */
-export function ConnectGuide({ token }: { token?: string }) {
+export function ConnectGuide({ token, tools }: { token?: string; tools?: string[] }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("grok");
   const url = `${window.location.origin}/mcp`;
   const t = token ?? "SEU_TOKEN";
@@ -105,7 +106,8 @@ export function ConnectGuide({ token }: { token?: string }) {
     null,
     2,
   );
-  const grok = JSON.stringify({ type: "mcp", server_label: "chathm", server_url: url, authorization: t }, null, 2);
+  const grok = grokRequest(url, t, tools);
+  const grokShell = grokCurl(url, t, "SUA_CHAVE_XAI", tools);
   const curl = `curl -s ${url} \\\n  -H "Authorization: Bearer ${t}" \\\n  -H "Content-Type: application/json" \\\n  -H "Accept: application/json, text/event-stream" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
   return (
     <div className="text-sm">
@@ -138,8 +140,16 @@ export function ConnectGuide({ token }: { token?: string }) {
         )}
         {tab === "grok" && (
           <>
-            <p className="text-xs text-muted">Coloque em <code>tools</code> da requisição à API da xAI (Responses API). Use <code>allowed_tools</code> para limitar o que o modelo enxerga.</p>
-            <Snippet text={grok} copyLabel="Copiar configuração" />
+            <p className="text-xs text-muted">Corpo da requisição à API da xAI (<code>POST https://api.x.ai/v1/responses</code>). O <code>allowed_tools</code> já vem só com o que {tools ? "este token usa" : "o perfil escolhido usa (crie o token para ver a lista dele)"}: o agente não gasta contexto com o resto.</p>
+            <Snippet text={grok} copyLabel="Copiar requisição" />
+            <p className="mt-3 text-xs text-muted">Ou pronto para colar no terminal (troque <code>SUA_CHAVE_XAI</code> pela chave da xAI):</p>
+            <Snippet text={grokShell} copyLabel="Copiar comando" />
+            <p className="mt-3 text-xs text-muted">Não inclua <code>web_search</code> nem <code>x_search</code> em <code>tools</code> se o agente cuida de cobrança: assim ele só enxerga o que o ChatHM oferece. Confira a documentação da xAI se o formato mudar.</p>
+            <ol className="mt-2 list-decimal pl-4 text-xs text-muted">
+              <li>Rode o comando: a resposta deve citar ferramentas do ChatHM (<code>my_access</code>, <code>list_conversations</code>…).</li>
+              <li>Peça “chame my_access”: ele mostra o perfil do agente e o que falta liberar.</li>
+              <li>Depois peça a triagem da fila. Nada é enviado ao cliente sem o perfil de atendente ou financeiro.</li>
+            </ol>
           </>
         )}
         {tab === "outros" && (
@@ -198,7 +208,7 @@ function NewToken({ onClose, allowWrite, allowSend, allowAutomation, allowAttend
             <code className="block break-all rounded-lg bg-elevated p-3 text-xs">{created.token}</code>
             <div className="mt-1.5"><CopyButton text={created.token} label="Copiar token" /></div>
           </div>
-          <ConnectGuide token={created.token} />
+          <ConnectGuide token={created.token} tools={created.info.profile?.tools} />
           <div className="flex justify-end"><Button onClick={onClose}>Concluir</Button></div>
         </div>
       ) : (

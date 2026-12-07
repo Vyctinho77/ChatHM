@@ -21,3 +21,19 @@ func TestProfileOfDerivesFromScopesAndLane(t *testing.T) {
 		}
 	}
 }
+
+func TestToolsForFollowsScopes(t *testing.T) {
+	read := ToolsFor([]string{ScopeRead})
+	full := ToolsFor([]string{ScopeRead, ScopeWrite, ScopeSend, ScopeAutomate, ScopeAttend})
+	if len(read) == 0 || len(full) != len(toolCapabilities) || len(read) >= len(full) {
+		t.Fatalf("read=%d full=%d total=%d", len(read), len(full), len(toolCapabilities))
+	}
+	for _, n := range read {
+		if toolCapabilities[n] != capRead {
+			t.Fatalf("%s não é de leitura", n)
+		}
+	}
+	if p := ProfileOf([]string{ScopeRead}, ""); len(p.Tools) != len(read) {
+		t.Fatal("o perfil deve carregar a lista de ferramentas")
+	}
+}

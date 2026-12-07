@@ -218,6 +218,12 @@ Registrar, **sem conteúdo de mensagem**:
 - **Migração 50:** cancela envios `pending_approval` e os com documento; **desativa** assuntos com nível < 3 e raias em sombra antes de normalizá-los (o administrador liga de novo se quiser); `mode` passa a `live`.
 - **Adiado:** parede S0 de envio para token sem raia (chave PIX em cobrança); 👍/👎.
 
+### 9.5 Fase 6: o que foi feito
+- Cada perfil carrega `tools` (`aiaccess.ToolsFor(scopes)`), a lista exata para `allowed_tools`; vem na resposta de criação do token e na lista de tokens.
+- Aba **Conexão → Grok**: requisição completa da API da xAI (`POST https://api.x.ai/v1/responses`) e o `curl` pronto, já com o token e o `allowed_tools` do perfil, sem `web_search`/`x_search`, e um roteiro de três passos (rodar, `my_access`, triagem).
+- Teste de ponta a ponta `TestGrokConnectionEndToEnd`: cria o token, confere o `allowed_tools`, `initialize` + `tools/list`, leitura sem CPF e recusa de escrita com o motivo.
+- Claude, ChatGPT e Gemini seguem para depois (OAuth saiu); conferir a documentação da xAI a cada entrega, porque o formato muda.
+
 ## 10. Riscos e como tratar
 
 | Risco | Tratamento |
