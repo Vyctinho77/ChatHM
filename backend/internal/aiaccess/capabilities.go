@@ -106,12 +106,6 @@ func (m *MCP) accessFor(ctx context.Context, p Principal) ([]Access, error) {
 	mk := func(c capability, ok bool, why, how string) Access {
 		return Access{Capability: string(c), Label: capLabels[c], Available: ok, Why: why, HowToEnable: how, Tools: toolsOf(c)}
 	}
-	personalOnly := func(c capability) (string, string) {
-		if p.OAuth {
-			return "conexões por login (ChatGPT, claude.ai) nunca recebem este escopo", "use um token pessoal criado em MCP → Tokens, com o escopo " + string(c)
-		}
-		return "", ""
-	}
 	out := []Access{mk(capRead, true, "", "")}
 	switch {
 	case p.Write:
@@ -132,9 +126,6 @@ func (m *MCP) accessFor(ctx context.Context, p Principal) ([]Access, error) {
 	switch {
 	case p.Attend:
 		out = append(out, mk(capAttend, true, "", ""))
-	case p.OAuth:
-		why, how := personalOnly(capAttend)
-		out = append(out, mk(capAttend, false, why, how))
 	case !has(ScopeAttend):
 		out = append(out, mk(capAttend, false, "este token não tem o escopo attend", "crie um token pessoal com o escopo attend em MCP → Tokens"))
 	case !st.AllowAttend || !st.AllowWrite || !st.AllowSend:
@@ -145,9 +136,6 @@ func (m *MCP) accessFor(ctx context.Context, p Principal) ([]Access, error) {
 	switch {
 	case p.Automate:
 		out = append(out, mk(capAutomate, true, "", ""))
-	case p.OAuth:
-		why, how := personalOnly(capAutomate)
-		out = append(out, mk(capAutomate, false, why, how))
 	case !has(ScopeAutomate):
 		out = append(out, mk(capAutomate, false, "este token não tem o escopo automate", "crie um token pessoal com o escopo automate em MCP → Tokens"))
 	default:

@@ -45,13 +45,9 @@ var (
 	reCPFWord = regexp.MustCompile(`(?i)\b(cpf)\b((?:\s+(?:é|e))?\s*(?:n[ºo°.]|:|-)?\s*)(\d[\d.\-\s]{8,16}\d)`)
 )
 
-// Masker oculta dados pessoais. S0 e P1 valem sempre; os demais campos só são ligados para clientes OAuth.
+// Masker oculta dados pessoais: S0 e P1 sempre; o modo estrito reduz nomes e remove observações internas.
 type Masker struct {
-	CNPJ      bool // oculta também o CNPJ (E2): só OAuth
-	Phones    bool // C3: só OAuth
-	Emails    bool // C3: só OAuth
-	Addresses bool // CEP: só OAuth
-	Strict    bool // nomes reduzidos; observações internas removidas
+	Strict bool
 }
 
 // Text aplica as regras a um texto livre.
@@ -97,24 +93,6 @@ func (m Masker) Text(s string) string {
 		}
 		return "[CPF oculto]"
 	})
-	// 3) Só OAuth: empresa e contato.
-	if m.CNPJ {
-		s = reCNPJ.ReplaceAllStringFunc(s, func(x string) string {
-			if len(onlyDigits(x)) != 14 {
-				return x
-			}
-			return "[CNPJ oculto]"
-		})
-	}
-	if m.Emails {
-		s = reEmail.ReplaceAllString(s, "[e-mail oculto]")
-	}
-	if m.Addresses {
-		s = reCEP.ReplaceAllString(s, "[CEP oculto]")
-	}
-	if m.Phones {
-		s = rePhone.ReplaceAllStringFunc(s, maskPhone)
-	}
 	return s
 }
 
@@ -175,15 +153,7 @@ func structural(key string) bool {
 }
 
 // Campos removidos por completo: observações internas no modo estrito; telefone e observação para clientes OAuth.
-func (m Masker) drop(key string, oauth bool) bool {
-	switch key {
-	case "note":
-		return m.Strict || oauth
-	case "phone":
-		return oauth
-	}
-	return false
-}
+func (m Masker) drop(key string) bool { return m.Strict && key == "note" }
 
 // Campos que guardam nome de pessoa (reduzidos no modo estrito).
 func isPersonName(key string) bool {
@@ -194,13 +164,13 @@ func isPersonName(key string) bool {
 	return false
 }
 
-// Walk aplica o filtro a todas as strings de uma estrutura JSON genérica. oauth=true remove também telefone e observação.
-func (m Masker) Walk(v any, oauth bool) any { return m.walk(v, "", oauth) }
+// Walk aplica o filtro a todas as strings de uma estrutura JSON genérica.
+func (m Masker) Walk(v any) any { return m.walk(v, "") }
 
-func (m Masker) walk(v any, key string, oauth bool) any {
+func (m Masker) walk(v any, key string) any {
 	switch x := v.(type) {
 	case string:
-		if structural(key) || (key == "phone" && !m.Phones) {
+		if structural(key) || key == "phone" {
 			return x
 		}
 		out := m.Text(x)
@@ -210,12 +180,12 @@ func (m Masker) walk(v any, key string, oauth bool) any {
 		return out
 	case []any:
 		for i := range x {
-			x[i] = m.walk(x[i], key, oauth)
+			x[i] = m.walk(x[i], key)
 		}
 		return x
 	case map[string]any:
 		for k, val := range x {
-			if m.drop(k, oauth) {
+			if m.drop(k) {
 				delete(x, k)
 				continue
 			}
@@ -225,7 +195,7 @@ func (m Masker) walk(v any, key string, oauth bool) any {
 					continue
 				}
 			}
-			x[k] = m.walk(val, k, oauth)
+			x[k] = m.walk(val, k)
 		}
 		return x
 	}

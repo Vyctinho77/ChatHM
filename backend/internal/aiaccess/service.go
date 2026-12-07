@@ -9,7 +9,6 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +21,6 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/conversations"
 	"github.com/vyctinho77/chathm/backend/internal/platform/database"
 	"github.com/vyctinho77/chathm/backend/internal/platform/httpx"
-	"github.com/vyctinho77/chathm/backend/internal/platform/secretbox"
 )
 
 const (
@@ -58,9 +56,6 @@ type Settings struct {
 	// MaskEmails oculta e-mails (padrão ligado). StrictPrivacy reduz nomes a "Nome S." e remove observações internas.
 	MaskEmails    bool `json:"maskEmails"`
 	StrictPrivacy bool `json:"strictPrivacy"`
-	// AllowOAuth libera conectar ChatGPT/claude.ai por login. OAuthRedirectHosts: hosts permitidos nos endereços de retorno.
-	AllowOAuth         bool     `json:"allowOauth"`
-	OAuthRedirectHosts []string `json:"oauthRedirectHosts"`
 	// AllowAutomation libera pedidos com escopo "automate", sob as regras e autonomia de cada assunto.
 	AllowAutomation bool `json:"allowAutomation"`
 	// AllowAttend libera tokens "attend": a IA conversa e envia como um atendente.
@@ -87,7 +82,7 @@ type Token struct {
 	Owner      string     `json:"owner,omitempty"` // só na visão do administrador
 	OwnerID    string     `json:"ownerId,omitempty"`
 	Presence   string     `json:"presence"` // respect | coexist: política de presença humana (vale para token sem raia)
-	Profile    Profile    `json:"profile"` // perfil derivado dos escopos e da raia (profile.go)
+	Profile    Profile    `json:"profile"`  // perfil derivado dos escopos e da raia (profile.go)
 }
 
 // Principal é quem está chamando o MCP.
@@ -103,9 +98,6 @@ type Principal struct {
 	Write bool
 	// Send: o token tem escopo "send" E o administrador liberou pedidos de envio (continuam dependendo de aprovação humana).
 	Send bool
-	// OAuth: token emitido a um aplicativo de IA hospedado por terceiros (ChatGPT, claude.ai): privacidade máxima, sem opção.
-	OAuth      bool
-	ClientName string
 	// Automate: a conexão recebeu "automate" explicitamente e o administrador liberou envios automáticos.
 	Automate bool
 	// Attend: a conexão tem o escopo "attend" E o administrador liberou o atendente autônomo (só token pessoal).
@@ -131,9 +123,6 @@ type Service struct {
 	limit   int
 	idle    map[string]*idleAgg // esperas sem resposta do polling, por token (telemetry.go)
 
-	box            *secretbox.Box // segredo do webhook
-	webhookClient  *http.Client
-	webhookPrivate bool // só testes: libera http e endereços internos
 }
 
 type bucket struct {
@@ -142,18 +131,18 @@ type bucket struct {
 }
 
 func NewService(db *pgxpool.Pool) *Service {
-	return &Service{db: db, buckets: map[string]*bucket{}, limit: 60, webhookClient: newWebhookClient(false)}
+	return &Service{db: db, buckets: map[string]*bucket{}, limit: 60}
 }
 
 // --- configuração ----------------------------------------------------------
 
-const selectSettings = `SELECT enabled, mask_documents, mask_phones, allow_write, allow_send, mask_emails, strict_privacy, allow_oauth, oauth_redirect_hosts, allow_automation, allow_attend, show_contact_phone FROM ai_settings WHERE id`
+const selectSettings = `SELECT enabled, mask_documents, mask_phones, allow_write, allow_send, mask_emails, strict_privacy, allow_automation, allow_attend, show_contact_phone FROM ai_settings WHERE id`
 
 func (s *Service) Settings(ctx context.Context) (Settings, error) {
 	var st Settings
 	scan := func() error {
 		return s.db.QueryRow(ctx, selectSettings).
-			Scan(&st.Enabled, &st.MaskDocuments, &st.MaskPhones, &st.AllowWrite, &st.AllowSend, &st.MaskEmails, &st.StrictPrivacy, &st.AllowOAuth, &st.OAuthRedirectHosts, &st.AllowAutomation, &st.AllowAttend, &st.ShowContactPhone)
+			Scan(&st.Enabled, &st.MaskDocuments, &st.MaskPhones, &st.AllowWrite, &st.AllowSend, &st.MaskEmails, &st.StrictPrivacy, &st.AllowAutomation, &st.AllowAttend, &st.ShowContactPhone)
 	}
 	err := scan()
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -168,22 +157,17 @@ func (s *Service) Settings(ctx context.Context) (Settings, error) {
 
 // SetSettings (administrador). Desligar o acesso revoga nada: os tokens só deixam de funcionar enquanto estiver desligado.
 func (s *Service) SetSettings(ctx context.Context, actorID, ip string, in Settings) (Settings, error) {
-	hosts, err := cleanHosts(in.OAuthRedirectHosts)
-	if err != nil {
-		return Settings{}, err
-	}
-	in.OAuthRedirectHosts = hosts
 	if _, err := s.Settings(ctx); err != nil { // garante a linha única antes de atualizar
 		return Settings{}, err
 	}
-	err = database.InTx(ctx, s.db, func(tx pgx.Tx) error {
+	err := database.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE ai_settings SET enabled = $1, mask_documents = $2, mask_phones = $3,
-			allow_write = $5, allow_send = $6, mask_emails = $7, strict_privacy = $8, allow_oauth = $9, oauth_redirect_hosts = $10, allow_automation = $11, allow_attend = $12, show_contact_phone = $13,
-			updated_at = now(), updated_by = $4 WHERE id`, in.Enabled, in.MaskDocuments, in.MaskPhones, actorID, in.AllowWrite, in.AllowSend, in.MaskEmails, in.StrictPrivacy, in.AllowOAuth, hosts, in.AllowAutomation, in.AllowAttend, in.ShowContactPhone); err != nil {
+			allow_write = $5, allow_send = $6, mask_emails = $7, strict_privacy = $8, allow_automation = $9, allow_attend = $10, show_contact_phone = $11,
+			updated_at = now(), updated_by = $4 WHERE id`, in.Enabled, in.MaskDocuments, in.MaskPhones, actorID, in.AllowWrite, in.AllowSend, in.MaskEmails, in.StrictPrivacy, in.AllowAutomation, in.AllowAttend, in.ShowContactPhone); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Entry{ActorID: actorID, Action: "ai.settings.update", TargetType: "ai_settings", IP: ip,
-			Metadata: map[string]any{"enabled": in.Enabled, "maskDocuments": in.MaskDocuments, "maskPhones": in.MaskPhones, "allowWrite": in.AllowWrite, "allowSend": in.AllowSend, "maskEmails": in.MaskEmails, "strictPrivacy": in.StrictPrivacy, "allowOauth": in.AllowOAuth, "oauthRedirectHosts": hosts, "showContactPhone": in.ShowContactPhone}})
+			Metadata: map[string]any{"enabled": in.Enabled, "maskDocuments": in.MaskDocuments, "maskPhones": in.MaskPhones, "allowWrite": in.AllowWrite, "allowSend": in.AllowSend, "maskEmails": in.MaskEmails, "strictPrivacy": in.StrictPrivacy, "showContactPhone": in.ShowContactPhone}})
 	})
 	if err != nil {
 		return Settings{}, err
@@ -293,7 +277,7 @@ func (s *Service) Create(ctx context.Context, userID, ip, name string, ttlDays i
 	if err != nil {
 		return "", Token{}, err
 	}
-	t.Profile = ProfileOf(t.Scopes, "", false)
+	t.Profile = ProfileOf(t.Scopes, "")
 	return raw, t, nil
 }
 
@@ -318,7 +302,7 @@ func (s *Service) List(ctx context.Context, userID string, all bool) ([]Token, e
 		if !all {
 			t.Owner, t.OwnerID = "", ""
 		}
-		t.Profile = ProfileOf(t.Scopes, t.Lane, false)
+		t.Profile = ProfileOf(t.Scopes, t.Lane)
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -350,22 +334,16 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (Principal, erro
 		return Principal{}, ErrBadToken
 	}
 	var (
-		p       Principal
-		hash    []byte
-		last    *time.Time
-		kind    string
-		grantID *string
-		client  *string
+		p    Principal
+		hash []byte
+		last *time.Time
 	)
 	err := s.db.QueryRow(ctx, `
 		SELECT t.id::text, t.prefix, t.scopes, t.token_hash, t.last_used_at, u.id::text, u.name, u.role = 'admin', u.role = 'manager',
-		       t.kind, t.grant_id::text, c.name, t.provider, t.name, coalesce(t.lane_key, ''), t.presence
+		       t.provider, t.name, coalesce(t.lane_key, ''), t.presence
 		  FROM api_tokens t JOIN users u ON u.id = t.user_id
-		  LEFT JOIN oauth_grants g ON g.id = t.grant_id AND g.revoked_at IS NULL
-		  LEFT JOIN oauth_clients c ON c.client_id = g.client_id
-		 WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now() AND u.is_active
-		   AND (t.kind = 'personal' OR g.id IS NOT NULL)`, hashToken(raw)).
-		Scan(&p.TokenID, &p.Prefix, &p.Scopes, &hash, &last, &p.UserID, &p.Name, &p.Admin, &p.Manager, &kind, &grantID, &client, &p.Provider, &p.Agent, &p.Lane, &p.Presence)
+		 WHERE t.token_hash = $1 AND t.kind = 'personal' AND t.revoked_at IS NULL AND t.expires_at > now() AND u.is_active`, hashToken(raw)).
+		Scan(&p.TokenID, &p.Prefix, &p.Scopes, &hash, &last, &p.UserID, &p.Name, &p.Admin, &p.Manager, &p.Provider, &p.Agent, &p.Lane, &p.Presence)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, ErrBadToken
 	}
@@ -382,18 +360,6 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (Principal, erro
 	if !st.Enabled {
 		return Principal{}, ErrDisabled
 	}
-	if kind == "oauth" {
-		if !st.AllowOAuth {
-			return Principal{}, ErrDisabled
-		}
-		p.OAuth = true
-		if client != nil {
-			p.ClientName = *client
-		}
-		if grantID != nil && (last == nil || time.Since(*last) > time.Minute) {
-			_, _ = s.db.Exec(ctx, `UPDATE oauth_grants SET last_used_at = now() WHERE id = $1`, *grantID)
-		}
-	}
 	for _, sc := range p.Scopes {
 		if sc == ScopeWrite && st.AllowWrite {
 			p.Write = true
@@ -401,7 +367,7 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (Principal, erro
 		if sc == ScopeSend && st.AllowSend && st.AllowWrite {
 			p.Send = true
 		}
-		if sc == ScopeAttend && st.AllowAttend && st.AllowWrite && st.AllowSend && kind == "personal" {
+		if sc == ScopeAttend && st.AllowAttend && st.AllowWrite && st.AllowSend {
 			p.Attend = true
 		}
 		if sc == ScopeAutomate && st.AllowAutomation && st.AllowWrite && st.AllowSend {
@@ -411,13 +377,7 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (Principal, erro
 	if !p.Attend {
 		p.Lane = "" // a raia só vale para o atendente autônomo
 	}
-	if p.Provider == "" && p.OAuth {
-		p.Provider = providerOf(p.ClientName)
-	}
-	p.App = appName(p.Provider, p.ClientName)
-	if p.OAuth {
-		p.Agent = p.App // conexão por login: o nome do token é técnico; vale o aplicativo
-	}
+	p.App = appName(p.Provider, "")
 	if last == nil || time.Since(*last) > time.Minute {
 		_, _ = s.db.Exec(ctx, `UPDATE api_tokens SET last_used_at = now() WHERE id = $1`, p.TokenID)
 	}
@@ -491,14 +451,9 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// MaskerFor monta o filtro de privacidade de uma chamada. S0 e P1 são sempre ocultados. Clientes OAuth recebem também empresa e
-// contato ocultados; tokens pessoais veem CNPJ, telefone e e-mail (as opções antigas de ocultar deixaram de valer).
-func MaskerFor(st Settings, p Principal) Masker {
-	if p.OAuth {
-		return Masker{CNPJ: true, Phones: true, Emails: true, Addresses: true, Strict: st.StrictPrivacy}
-	}
-	return Masker{Strict: st.StrictPrivacy}
-}
+// MaskerFor monta o filtro de privacidade de uma chamada. S0 e P1 são sempre ocultados; empresa e contato (CNPJ, telefone, e-mail)
+// são livres. As opções antigas de ocultar deixaram de valer.
+func MaskerFor(st Settings, _ Principal) Masker { return Masker{Strict: st.StrictPrivacy} }
 
 // validProvider: provedores de IA reconhecidos (cada um tem a sua logo na tela).
 func validProvider(p string) bool {

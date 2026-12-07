@@ -95,8 +95,7 @@ func NewRouter(d Deps) http.Handler {
 	if aiSvc == nil {
 		aiSvc = aiaccess.NewService(d.DB)
 	}
-	baseURL := aiaccess.PublicBase(d.Config.AllowedOrigins)
-	aiH := aiaccess.NewHandler(aiSvc, baseURL)
+	aiH := aiaccess.NewHandler(aiSvc)
 	autoSvc := d.Automation
 	if autoSvc == nil {
 		autoSvc = automation.NewService(d.DB, d.Conversations, nil, nil, d.Logger)
@@ -109,7 +108,6 @@ func NewRouter(d Deps) http.Handler {
 	}
 	chatH := internalchat.NewHandler(chatSvc)
 	writingH := writing.NewHandler(writing.NewService(d.DB))
-	oauthH := aiaccess.NewOAuthHandler(aiSvc, baseURL)
 	mcpH := aiaccess.NewMCP(aiSvc, d.Conversations, d.Segments, d.Tags, agendaSvc, d.Teams, d.Users, autoSvc, d.Config.AllowedOrigins, d.Logger)
 
 	// O WebSocket revalida a sessão periodicamente (logout/desativação encerram a conexão).
@@ -123,10 +121,8 @@ func NewRouter(d Deps) http.Handler {
 	}
 
 	// MCP (acesso por IA): só token Bearer, sem cookie; independe da sessão do app.
-	mcpH.SetBaseURL(baseURL)
 	r.Handle("/mcp", mcpH)
 	r.Get("/mcp/replies", mcpH.ServeReplies) // espera de respostas por HTTP simples, para quem não tem endereço público
-	oauthH.Routes(r)                         // /.well-known/oauth-*, /oauth/register|authorize|token|revoke
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(d.Auth.LoadSession)

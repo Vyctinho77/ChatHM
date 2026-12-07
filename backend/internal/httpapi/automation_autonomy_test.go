@@ -4,7 +4,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net/url"
 	"testing"
 	"time"
 
@@ -156,59 +155,5 @@ func TestAutonomyRechecksServerRules(t *testing.T) {
 				t.Fatalf("rule ignored: %s", rule)
 			}
 		})
-	}
-}
-
-func TestAutonomyOAuthConsentRefreshAndDisconnect(t *testing.T) {
-	w, _ := autoWorld(t)
-	setAutonomy(w, 3)
-	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "allowWrite": true, "allowSend": true, "allowAutomation": true, "allowOauth": true, "oauthRedirectHosts": []string{"chatgpt.com"}}), 200)
-	const redirect = "https://chatgpt.com/connector_platform_oauth_redirect"
-	st, client, _ := w.jsonPost("/oauth/register", map[string]any{"client_name": "ChatGPT", "redirect_uris": []string{redirect}})
-	if st != 201 {
-		t.Fatalf("registration: %d", st)
-	}
-	clientID := client["client_id"].(string)
-	connect := func(level string) map[string]any {
-		t.Helper()
-		verifier, challenge := pkce()
-		r := w.admin.do("POST", "/api/v1/ai/oauth/authorize", map[string]any{"clientId": clientID, "redirectUri": redirect, "codeChallenge": challenge, "codeChallengeMethod": "S256", "level": level, "approve": true})
-		expect(t, r, 200)
-		back, _ := url.Parse(r.body["redirectTo"].(string))
-		st, pair := w.formPost("/oauth/token", url.Values{"grant_type": {"authorization_code"}, "client_id": {clientID}, "code": {back.Query().Get("code")}, "redirect_uri": {redirect}, "code_verifier": {verifier}})
-		if st != 200 {
-			t.Fatalf("token exchange: %d %v", st, pair)
-		}
-		return pair
-	}
-	read := connect("read")
-	w.expectDenied(read["access_token"].(string), "send_automatic_message", map[string]any{"contact_id": "x", "category": "das", "reason": "DAS 10/2026", "text": "Olá", "dedupe_key": "k"}, "nunca recebem")
-	pair := connect("automate")
-	tok := pair["access_token"].(string)
-	if !toolNames(w, tok)["send_automatic_message"] {
-		t.Fatal("explicit consent missing automation")
-	}
-	cid := w.autoClient("Cliente OAuth", 48)
-	out := queue(w, tok, cid, "oauth", "Olá, {nome}! A guia do DAS está disponível.")
-	if out["status"] != "na_fila" {
-		t.Fatalf("OAuth automation: %v", out)
-	}
-	// Renovar revoga o token de acesso antigo, mas não a autorização da fila.
-	st, next := w.formPost("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "client_id": {clientID}, "refresh_token": {pair["refresh_token"].(string)}})
-	if st != 200 {
-		t.Fatalf("refresh: %d %v", st, next)
-	}
-	if w.e.svcs.Automation.Tick(t.Context()) != 1 {
-		t.Fatal("OAuth rotation cancelled authorized queue")
-	}
-	cid2 := w.autoClient("Cliente desconexão", 48)
-	out = queue(w, next["access_token"].(string), cid2, "disconnect", "Olá, {nome}! A guia do DAS está disponível.")
-	id := out["id"].(string)
-	if _, err := w.e.pool.Exec(t.Context(), `UPDATE oauth_grants SET revoked_at=now() WHERE id=(SELECT grant_id FROM api_tokens WHERE id=(SELECT token_id FROM automation_sends WHERE id=$1))`, id); err != nil {
-		t.Fatal(err)
-	}
-	w.e.svcs.Automation.SetClock(func() time.Time { return autoNow.Add(time.Minute) })
-	if w.e.svcs.Automation.Tick(t.Context()) != 0 || autoSendState(t, w, id) != "skipped" {
-		t.Fatal("disconnected OAuth still sent")
 	}
 }

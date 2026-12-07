@@ -72,7 +72,6 @@ func run() error {
 	go svcs.Conversations.RunMediaImporter(ctx)     // baixa, devagar, a mídia do histórico guardada por referência
 	go svcs.Conversations.BackfillTranscripts(ctx)  // texto dos áudios dos últimos 7 dias, um por vez (só com a transcrição ligada)
 	go svcs.Conversations.RunTranscriptJanitor(ctx) // apaga o texto transcrito vencido (efêmero)
-	go svcs.AI.RunWebhooks(ctx)                     // aviso automático (webhook) quando o cliente responde, com reenvio
 	go svcs.Automation.Run(ctx)                     // fila persistente: aprovação humana ou autonomia do assunto, no ritmo do escritório
 	if err := svcs.WhatsApp.Start(ctx); err != nil {
 		return err

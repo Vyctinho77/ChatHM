@@ -25,10 +25,6 @@ func (m *MCP) registerAgent(s *mcp.Server, p Principal, v conversations.Viewer) 
 			if err != nil {
 				return nil, err
 			}
-			webhookOn := false
-			if wc, werr := m.svc.Webhook(ctx); werr == nil {
-				webhookOn = wc.Enabled && wc.URL != ""
-			}
 			role := "agent"
 			switch {
 			case p.Admin:
@@ -36,27 +32,22 @@ func (m *MCP) registerAgent(s *mcp.Server, p Principal, v conversations.Viewer) 
 			case p.Manager:
 				role = "manager"
 			}
-			kind := "personal"
-			if p.OAuth {
-				kind = "oauth"
-			}
 			out := map[string]any{
 				"serverVersion":    serverVersion,
 				"toolListIsStable": true,
 				"user":             map[string]any{"id": p.UserID, "name": p.Name, "role": role, "note": "Você age como esta pessoa: só vê o que ela vê."},
-				"agent":            map[string]any{"profile": ProfileOf(p.Scopes, p.Lane, p.OAuth), "name": p.Agent, "tokenKind": kind, "provider": p.Provider, "app": p.App, "client": p.ClientName, "scopes": p.Scopes},
+				"agent":            map[string]any{"profile": ProfileOf(p.Scopes, p.Lane), "name": p.Agent, "provider": p.Provider, "app": p.App, "scopes": p.Scopes},
 				"capabilities":     access,
 				"presence":         map[string]any{"policy": p.Presence, "rule": presenceRule(p.Presence, p.Lane), "mute": "Se a equipe silenciar a IA numa conversa (ia_silenciada), nenhum agente escreve nela."},
 				"privacy": map[string]any{
 					"alwaysHidden":           "segredos (senhas, códigos, tokens, chaves, cartão, conta bancária, PIX, boleto) e dado pessoal sensível de pessoa física (CPF, RG, CNH, PIS, título, passaporte, data de nascimento)",
 					"companyAndContact":      "CNPJ, dados da empresa, nome, telefone e e-mail aparecem normalmente",
 					"personalDataInMessages": "texto seu com CPF, RG, CNH ou data de nascimento é recusado no envio (dado_pessoal)",
-					"strictNames":            st.StrictPrivacy, "oauthClient": p.OAuth,
+					"strictNames":            st.StrictPrivacy,
 				},
 				"limits": map[string]any{"readsPerMinute": m.svc.rateLimit(), "writesPerMinute": 20},
 				"notifications": map[string]any{
-					"webhookEnabled": webhookOn,
-					"howItWorks":     "O ChatHM não empurra mensagens por este canal. Para ser avisado quando o cliente responde, o administrador liga o aviso por webhook em MCP → Avisos automáticos; o aviso diz quem respondeu e em qual conversa, e você lê o resto com list_pending_replies.",
+					"howItWorks": "O ChatHM não empurra mensagens por este canal. Para saber quando o cliente responde, chame wait_for_replies em laço (espera até 30 s) ou list_pending_replies; ou rode scripts/chathm-listen.mjs, que chama GET /mcp/replies.",
 				},
 				"messageAuthors": map[string]any{
 					"customer": "o cliente",

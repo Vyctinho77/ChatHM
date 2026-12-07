@@ -6,11 +6,11 @@ import (
 )
 
 func TestMaskerDocumentsAndPhones(t *testing.T) {
-	docs := Masker{CNPJ: true}
+	docs := Masker{}
 	for in, want := range map[string]string{
 		"CPF 123.456.789-01 ok":            "CPF [CPF oculto] ok",
-		"CNPJ 12.345.678/0001-95":          "CNPJ [CNPJ oculto]",
-		"CNPJ puro 12345678000195":         "CNPJ puro [CNPJ oculto]",
+		"CNPJ 12.345.678/0001-95":          "CNPJ 12.345.678/0001-95",
+		"CNPJ puro 12345678000195":         "CNPJ puro 12345678000195",
 		"CPF puro 12345678901":             "CPF puro [CPF oculto]",
 		"celular 92988001111 fica":         "celular 92988001111 fica",
 		"valor R$ 1.234,56 e data 05/11":   "valor R$ 1.234,56 e data 05/11",
@@ -18,7 +18,7 @@ func TestMaskerDocumentsAndPhones(t *testing.T) {
 		"título de eleitor 1234 5678 9012": "título de eleitor [oculto]",
 		"Nascimento: 12/03/1985 ok":        "Nascimento: [data oculta] ok",
 	} {
-		if got := docs.Text(in); got != want && !strings.Contains(got, "[") {
+		if got := docs.Text(in); got != want {
 			t.Errorf("docs(%q) = %q, queria %q", in, got, want)
 		}
 	}
@@ -28,12 +28,8 @@ func TestMaskerDocumentsAndPhones(t *testing.T) {
 	if got := docs.Text("nascido em 12/03/1985"); got != "nascido em [data oculta]" {
 		t.Errorf("nascimento = %q", got)
 	}
-	phones := Masker{Phones: true} // só OAuth
-	if got := phones.Text("ligue (92) 98800-1111 ou +55 92 98800-2222"); got != "ligue …1111 ou …2222" {
-		t.Errorf("phones = %q", got)
-	}
-	if got := phones.Text("CPF 123.456.789-01"); got != "CPF [CPF oculto]" {
-		t.Errorf("CPF é sempre oculto, sem virar telefone: %q", got)
+	if got := docs.Text("CPF 123.456.789-01"); got != "CPF [CPF oculto]" {
+		t.Errorf("CPF é sempre oculto: %q", got)
 	}
 }
 
@@ -68,15 +64,7 @@ func TestMaskerAlwaysOnLayerHasNoOffSwitch(t *testing.T) {
 	}
 }
 
-func TestMaskerEmailsAndCEP(t *testing.T) {
-	m := Masker{Emails: true, Addresses: true}
-	if got := m.Text("escreva para ana.silva@empresa.com.br, CEP 69000-123"); got != "escreva para [e-mail oculto], CEP [CEP oculto]" {
-		t.Errorf("email/CEP = %q", got)
-	}
-}
-
-func TestWalkKeepsStructureAndDropsFieldsForOAuth(t *testing.T) {
-	m := Masker{CNPJ: true, Phones: true, Emails: true, Addresses: true}
+func TestWalkKeepsStructureAndStrictMode(t *testing.T) {
 	in := func() map[string]any {
 		return map[string]any{
 			"id": "123e4567-e89b-12d3-a456-426614174000", "conversationId": "00000000-0000-0000-0000-000000000000",
@@ -85,30 +73,18 @@ func TestWalkKeepsStructureAndDropsFieldsForOAuth(t *testing.T) {
 			"text":    "me liga (92) 98800-1111, CPF 123.456.789-01, a@b.com",
 		}
 	}
-	// Token pessoal: telefone mascarado (não sumido), ids e horários intactos.
-	g := m.Walk(in(), false).(map[string]any)
+	g := Masker{}.Walk(in()).(map[string]any)
 	c := g["contact"].(map[string]any)
 	if g["id"] != "123e4567-e89b-12d3-a456-426614174000" || g["sentAt"] != "2026-11-07T19:24:01.123456Z" || g["date"] != "2026-11-07" {
 		t.Fatalf("ids/horários não podem ser alterados: %v", g)
 	}
-	if c["phone"] != "…1111" || c["note"] != "cliente VIP, CPF [CPF oculto]" || c["name"] != "Marlon Contador Silva" {
-		t.Fatalf("contato (token) = %v", c)
+	if c["phone"] != "+55 92 98800-1111" || c["note"] != "cliente VIP, CPF [CPF oculto]" || c["name"] != "Marlon Contador Silva" {
+		t.Fatalf("contato = %v", c)
 	}
-	if g["text"] != "me liga …1111, CPF [CPF oculto], [e-mail oculto]" {
+	if g["text"] != "me liga (92) 98800-1111, CPF [CPF oculto], a@b.com" {
 		t.Fatalf("texto = %v", g["text"])
 	}
-	// OAuth: telefone e observação interna nem saem.
-	g = m.Walk(in(), true).(map[string]any)
-	c = g["contact"].(map[string]any)
-	if _, has := c["phone"]; has {
-		t.Fatal("OAuth não recebe telefone")
-	}
-	if _, has := c["note"]; has {
-		t.Fatal("OAuth não recebe observação interna")
-	}
-	// Modo estrito: nome reduzido e observação removida também para token pessoal.
-	strict := Masker{CNPJ: true, Phones: true, Emails: true, Strict: true}
-	g = strict.Walk(in(), false).(map[string]any)
+	g = Masker{Strict: true}.Walk(in()).(map[string]any)
 	c = g["contact"].(map[string]any)
 	if c["name"] != "Marlon S." {
 		t.Fatalf("nome estrito = %v", c["name"])
@@ -121,7 +97,7 @@ func TestWalkKeepsStructureAndDropsFieldsForOAuth(t *testing.T) {
 	}
 }
 
-func TestClassesAreFixedByClientNotBySettings(t *testing.T) {
+func TestClassesAreFixedNotBySettings(t *testing.T) {
 	doc := func() any {
 		return map[string]any{
 			"contact": map[string]any{"id": "c1", "name": "Cliente Fone", "phone": "+5592991916633", "document": "12.345.678/0001-95"},
@@ -130,7 +106,7 @@ func TestClassesAreFixedByClientNotBySettings(t *testing.T) {
 	}
 	// Token pessoal, mesmo com as opções antigas de ocultar ligadas: empresa e contato livres; P1 sempre oculto.
 	legacy := Settings{MaskDocuments: true, MaskPhones: true, MaskEmails: true}
-	g := MaskerFor(legacy, Principal{}).Walk(doc(), false).(map[string]any)
+	g := MaskerFor(legacy, Principal{}).Walk(doc()).(map[string]any)
 	c := g["contact"].(map[string]any)
 	if c["phone"] != "+5592991916633" || c["document"] != "12.345.678/0001-95" {
 		t.Fatalf("token pessoal vê telefone e CNPJ: %v", c)
@@ -141,14 +117,6 @@ func TestClassesAreFixedByClientNotBySettings(t *testing.T) {
 	}
 	if strings.Contains(txt, "123.456.789-01") || !strings.Contains(txt, "[CPF oculto]") {
 		t.Fatalf("CPF nunca sai: %q", txt)
-	}
-	// OAuth: tudo oculto e telefone/observação nem saem.
-	o := MaskerFor(Settings{}, Principal{OAuth: true}).Walk(doc(), true).(map[string]any)
-	if _, ok := o["contact"].(map[string]any)["phone"]; ok {
-		t.Fatal("OAuth não recebe telefone")
-	}
-	if strings.Contains(o["text"].(string), "a@b.com") || strings.Contains(o["text"].(string), "12.345.678/0001-95") {
-		t.Fatalf("OAuth recebe tudo oculto: %v", o["text"])
 	}
 }
 

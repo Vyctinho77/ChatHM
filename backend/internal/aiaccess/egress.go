@@ -24,5 +24,5 @@ func (m *MCP) egress(ctx context.Context, p Principal, out any, untrusted bool) 
 	if mp, ok := g.(map[string]any); ok && untrusted {
 		mp["aviso"] = untrustedNote
 	}
-	return MaskerFor(st, p).Walk(g, p.OAuth), nil
+	return MaskerFor(st, p).Walk(g), nil
 }

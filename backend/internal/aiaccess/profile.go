@@ -10,12 +10,10 @@ type Profile struct {
 
 const privacyTail = " Nunca vê CPF nem outros dados de pessoa física."
 
-// ProfileOf deduz o perfil. OAuth (ChatGPT, claude.ai) é sempre leitura protegida.
-func ProfileOf(scopes []string, lane string, oauth bool) Profile {
+// ProfileOf deduz o perfil.
+func ProfileOf(scopes []string, lane string) Profile {
 	has := func(s string) bool { return contains(scopes, s) }
 	switch {
-	case oauth:
-		return Profile{"leitor", "Leitor", "Só consulta conversas, com telefones e e-mails protegidos." + privacyTail}
 	case has(ScopeAttend) && has(ScopeAutomate):
 		return Profile{"completo", "Completo", "Atende clientes e cobra com autonomia, dentro das paredes do servidor." + privacyTail}
 	case has(ScopeAttend):

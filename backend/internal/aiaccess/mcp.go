@@ -34,22 +34,13 @@ type MCP struct {
 	allowedOrigins map[string]bool
 	log            *slog.Logger
 	handler        http.Handler
-	base           BaseURLFunc
 }
 
-// SetBaseURL informa o endereço público (para anunciar os metadados OAuth nos 401).
-func (m *MCP) SetBaseURL(b BaseURLFunc) { m.base = b }
-
-// challenge monta o WWW-Authenticate; com OAuth ligado aponta para os metadados (RFC 9728).
+// challenge monta o WWW-Authenticate (só token Bearer).
 func (m *MCP) challenge(r *http.Request, invalid bool) string {
 	h := `Bearer realm="chathm"`
 	if invalid {
 		h += `, error="invalid_token"`
-	}
-	if m.base != nil {
-		if st, err := m.svc.Settings(r.Context()); err == nil && st.Enabled && st.AllowOAuth {
-			h += `, resource_metadata="` + m.base(r) + `/.well-known/oauth-protected-resource"`
-		}
 	}
 	return h
 }

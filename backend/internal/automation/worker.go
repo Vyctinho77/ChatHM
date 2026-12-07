@@ -301,10 +301,7 @@ func (s *Service) dispatchPolicy(ctx context.Context, id, category, text, tokenI
 		var valid bool
 		err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM api_tokens t JOIN users u ON u.id=t.user_id
 			WHERE t.id::text=$1 AND u.is_active AND 'automate'=ANY(t.scopes) AND (
-			(t.kind='personal' AND t.revoked_at IS NULL AND t.expires_at>now()) OR
-			(t.kind='oauth' AND EXISTS (SELECT 1 FROM ai_settings WHERE id AND allow_oauth)
-			 AND EXISTS (SELECT 1 FROM oauth_grants g WHERE g.id=t.grant_id AND g.revoked_at IS NULL AND 'automate'=ANY(g.scopes))
-			 AND EXISTS (SELECT 1 FROM oauth_refresh_tokens r WHERE r.grant_id=t.grant_id AND r.used_at IS NULL AND r.expires_at>now()))
+			(t.kind='personal' AND t.revoked_at IS NULL AND t.expires_at>now())
 			))`, tokenID).Scan(&valid)
 		if err != nil {
 			return wait(st)
