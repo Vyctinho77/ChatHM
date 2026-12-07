@@ -1,4 +1,4 @@
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router";
 import { InfoTip } from "@/components/InfoTip";
 import { cn } from "@/lib/cn";
 import { DEMO } from "@/lib/env";
