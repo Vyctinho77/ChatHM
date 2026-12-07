@@ -1,3 +1,5 @@
+> **Histórico.** Aprovação humana, modo sombra, rascunhos, sugestões (`draft_reply`/`send_message`) e Biblioteca de PDFs foram removidos na Fase 5 do [blueprint v2](mcp-blueprint-v2.md) (seção 9.4). O que vale hoje está lá; este texto fica como registro.
+
 # Raia da IA (atendente autônomo com paredes)
 
 Status: **servidor (migrações 43 e 44) e tela prontos.** Veja "Próximos passos".

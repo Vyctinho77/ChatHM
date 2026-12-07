@@ -51,24 +51,19 @@ func TestAutomationFlow(t *testing.T) {
 	cid := w.autoClient("Cliente Auto", 48)
 
 	out := queue(w, tok, cid, "das-2026-10", "Olá, {nome}! A guia do DAS de outubro já está disponível e vence em 20/11.")
-	if out["ok"] != true || out["status"] != "aguardando_aprovacao" || out["id"] == nil {
+	if out["ok"] != true || out["status"] != "na_fila" || out["id"] == nil {
 		t.Fatalf("enqueue: %v", out)
 	}
 	id := out["id"].(string)
 	before := len(w.e.wa.Sent())
 
-	// Nada sai sem aprovação, mesmo com o worker rodando.
-	if n := w.e.svcs.Automation.Tick(t.Context()); n != 0 || len(w.e.wa.Sent()) != before {
-		t.Fatalf("saiu sem aprovação: %d", n)
-	}
 	// Repetição (mesma chave) é recusada.
 	if dup := queue(w, tok, cid, "das-2026-10", "Olá de novo, tudo bem? Guia do DAS."); dup["ok"] == true {
 		t.Fatalf("repetição aceita: %v", dup)
 	}
-	// Só o administrador aprova.
-	expect(t, w.ana.do("POST", "/api/v1/automation/sends/approve", map[string]any{"ids": []string{id}}), 403)
-	r := w.admin.do("POST", "/api/v1/automation/sends/approve", map[string]any{"ids": []string{id}})
-	expect(t, r, 200)
+	_ = id
+	// A aprovação humana não existe mais: a rota saiu.
+	expect(t, w.admin.do("POST", "/api/v1/automation/sends/approve", map[string]any{"ids": []string{id}}), 404)
 
 	if n := w.e.svcs.Automation.Tick(t.Context()); n != 1 {
 		t.Fatalf("Tick = %d", n)
@@ -127,9 +122,9 @@ func TestAutomationGuards(t *testing.T) {
 	if code(out) != "category_off" {
 		t.Fatalf("categoria = %v", out)
 	}
-	// Termos de pressão geram aviso para o aprovador, mas enfileiram.
+	// Termos de pressão são recusados (não há aprovação humana para liberar).
 	p := queue(w, tok, cold, "pressao", "Olá! O DAS de outubro vence logo; evite protesto.")
-	if p["ok"] != true || p["avisos"] == nil {
+	if p["ok"] == true || code(p) != "revisao" {
 		t.Fatalf("pressão = %v", p)
 	}
 	// Opt-out: o cliente responde PARAR.
@@ -178,13 +173,9 @@ func TestAutomationToolsNeedScopeAndSwitch(t *testing.T) {
 func TestAutomationPacingAndWindow(t *testing.T) {
 	w, tok := autoWorld(t)
 	a, b := w.autoClient("Cliente A", 48), w.autoClient("Cliente B", 48)
-	ids := []string{}
-	for i, cid := range []string{a, b} {
-		o := queue(w, tok, cid, "das-2026-10", "Olá, {nome}! Guia do DAS disponível.")
-		_ = i
-		ids = append(ids, o["id"].(string))
+	for _, cid := range []string{a, b} {
+		queue(w, tok, cid, "das-2026-10", "Olá, {nome}! Guia do DAS disponível.")
 	}
-	expect(t, w.admin.do("POST", "/api/v1/automation/sends/approve", map[string]any{"ids": ids}), 200)
 
 	// Fora da janela (domingo 16/11, 10h Manaus): nada sai.
 	sun := time.Date(2026, 11, 15, 14, 0, 0, 0, time.UTC)
@@ -207,8 +198,7 @@ func TestAutomationPacingAndWindow(t *testing.T) {
 	}
 	// Pausar tudo: o que sobrar não sai.
 	c := w.autoClient("Cliente C", 48)
-	o := queue(w, tok, c, "das-2026-10", "Olá, {nome}! Guia do DAS disponível.")
-	expect(t, w.admin.do("POST", "/api/v1/automation/sends/approve", map[string]any{"ids": []string{o["id"].(string)}}), 200)
+	queue(w, tok, c, "das-2026-10", "Olá, {nome}! Guia do DAS disponível.")
 	expect(t, w.admin.do("POST", "/api/v1/automation/pause", map[string]any{"paused": true, "reason": "revisão"}), 204)
 	now = now.Add(time.Minute)
 	if n := w.e.svcs.Automation.Tick(t.Context()); n != 0 {

@@ -24,7 +24,6 @@ type ServerEvent =
   | { type: "presence"; data: { userId: string; online: boolean } };
 // History import progresses independently from the live connection.
 type HistoryEvent = { type: "whatsapp.sync"; data: HistoryProgress } | { type: "contact.avatar"; data: { contactId: string } }
-  | { type: "ai.suggestion"; data: { conversationId: string; id: string } }
   | { type: "internal.message.created" | "internal.message.updated" | "internal.read"; data: unknown };
 
 const sortByLast = (a: Conversation, b: Conversation) =>
@@ -92,10 +91,6 @@ export function applyRealtimeEvent(qc: QueryClient, ev: ServerEvent | HistoryEve
       break;
     case "whatsapp.qr":
       qc.setQueryData<Connection>(connectionKey, (old) => (old && old.state === "pending_qr" && !old.pairingComplete ? { ...old, qr: ev.data } : old));
-      break;
-    case "ai.suggestion":
-      // A IA deixou um rascunho/pedido de envio para esta pessoa aprovar.
-      void qc.invalidateQueries({ queryKey: ["ai", "suggestions", ev.data.conversationId] });
       break;
     case "contact.avatar":
       // Nova foto de perfil: recarrega listas que mostram avatares.

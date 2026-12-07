@@ -200,16 +200,23 @@ Registrar, **sem conteúdo de mensagem**:
 
 - **Silêncio da equipe** (`conversations.ai_muted_at`, migração 48): botão na barra da conversa ("Silenciar a IA nesta conversa", qualquer pessoa que vê a conversa); API `PUT /conversations/{id}/ai-mute {muted}`; campo `aiMuted` na conversa. **Vence tudo**: recusa `ia_silenciada` em `send_as_attendant` (com ou sem raia) e no `check_send` de raia, e a conversa sai da lista que acorda a IA.
 - **Política de presença por agente** (`api_tokens.presence`): `respect` (a IA não escreve com responsável na conversa nem com resposta de pessoa na última hora: `humano_ativo`) ou `coexist`. Vale para o atendente **sem raia**; com raia vale a opção `ignoreHuman` da raia. Tokens que já existem ficam em `coexist` (nada muda em produção); tokens novos nascem em `respect`. O administrador muda por token (`PUT /ai/tokens/{id}/presence`, seletor na linha do token); `my_access` diz a política em vigor.
-- **Pendente:** o silêncio ainda não barra envios automáticos de cobrança (`send_automatic_message` e o worker): entra com o motor de política único da Fase 5.
+- O silêncio (`ia_silenciada`) também barra os envios automáticos (`send_automatic_message` e o worker), feito na Fase 5.
 
 ### 9.3 Fase 4: o que foi feito
 
 - **Hub "Agentes de IA"** em `/integracoes/mcp` (item único do menu, para todos): abas **Agentes** (tokens, perfil, raia, presença, permissões e privacidade), **Regras** (raias, assuntos, controles; só administrador), **Atividade** (resumo, pausa geral, "Para aprovar" quando houver e fila com histórico; só administrador) e **Conexão** (guia por provedor, Grok primeiro, e como o agente fica sabendo de uma resposta). Aba pedida por `?aba=`. `/automacao` redireciona para `?aba=regras`.
-- **Saíram:** a página Atendimento por IA e a aba **Documentos** (Biblioteca de PDFs; falta tirar `list_documents`, `automation_documents` e o anexo nos envios, na Fase 5); a página MCP antiga.
+- **Saíram:** a página Atendimento por IA e a aba **Documentos** (Biblioteca de PDFs; `list_documents`, `automation_documents` e o anexo nos envios saíram na Fase 5); a página MCP antiga.
 - **OAuth e webhook removidos** (decisão 6): código, rotas (`/oauth/*`, `/.well-known/*`, `/api/v1/ai/oauth|grants|webhook`), tela de consentimento, "Conexão por login", "Aplicativos conectados" e "Aviso automático". A migração 49 revoga tokens e concessões OAuth que ainda existiam; as tabelas ficam por ora. Só token pessoal Bearer; ChatGPT e claude.ai não conectam mais. O filtro de privacidade perdeu o modo "OAuth".
 - **Como a IA é acordada sem configuração:** continua `wait_for_replies`/`list_pending_replies`/`GET /mcp/replies` (aberto: agente interno, ver seção 11).
 
 **Ordem recomendada:** 0 → 1 → 2 → 3 → 4, depois 5 e 6. As fases 0 e 3 dão resultado percebido rápido (menos recusa e medição). A fase 1 sustenta a promessa de privacidade e vem **antes** de abrir mais autonomia.
+
+### 9.4 Fase 5: o que foi feito
+- **Saíram do servidor:** sugestões da IA para aprovar (`draft_reply`, `send_message`, `/ai/suggestions*`, tabela fica); modo sombra das raias (campo `mode`, rascunhos de raia e suas rotas); aprovação humana de envios automáticos (`/automation/sends/approve|reject`, nível 1/2: só existe o automático); Biblioteca de PDFs (`documents.go`, `list_documents`, `document_id` nos envios e na raia).
+- **Saíram da tela:** "Para aprovar", seletor de autonomia por assunto, rascunhos e modo Sombra/Valendo das raias, cartão de sugestões na conversa, o evento `ai.suggestion`.
+- **Mudanças de comportamento:** texto com termo de pressão ou valor digitado agora é **recusado** (código `revisao`), não vai mais para aprovação; envio automático respeita `ia_silenciada`; todo envio entra direto na fila (`approved`) e sai quando horário, ritmo e regras permitirem.
+- **Migração 50:** cancela envios `pending_approval` e os com documento; **desativa** assuntos com nível < 3 e raias em sombra antes de normalizá-los (o administrador liga de novo se quiser); `mode` passa a `live`.
+- **Adiado:** parede S0 de envio para token sem raia (chave PIX em cobrança); 👍/👎.
 
 ## 10. Riscos e como tratar
 

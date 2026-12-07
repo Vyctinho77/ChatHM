@@ -28,10 +28,6 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Delete("/ai/tokens/{id}", h.revokeToken)
 	r.With(auth.RequireAdmin).Put("/ai/tokens/{id}/lane", h.bindLane)
 	r.With(auth.RequireAdmin).Put("/ai/tokens/{id}/presence", h.setPresence)
-	r.Get("/ai/suggestions", h.listSuggestions)
-	r.Post("/ai/suggestions/{id}/send", h.sendSuggestion)
-	r.Post("/ai/suggestions/{id}/use", h.useSuggestion)
-	r.Post("/ai/suggestions/{id}/discard", h.discardSuggestion)
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -42,8 +38,6 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Validation(w, fe)
 	case errors.As(err, &taken):
 		httpx.Error(w, http.StatusConflict, "conversation_taken", "Outra pessoa já assumiu este atendimento.")
-	case errors.Is(err, ErrSuggestionGone):
-		httpx.Error(w, http.StatusNotFound, "suggestion_gone", "Esta sugestão não existe mais (já foi decidida ou expirou).")
 	case errors.Is(err, conversations.ErrClosed):
 		httpx.Error(w, http.StatusConflict, "conversation_closed", "Este atendimento está encerrado.")
 	case errors.Is(err, conversations.ErrUnavailable):
@@ -162,51 +156,4 @@ func (h *Handler) setPresence(w http.ResponseWriter, r *http.Request) {
 
 func clientIP(r *http.Request) string {
 	return httpx.ClientIP(r)
-}
-
-func (h *Handler) listSuggestions(w http.ResponseWriter, r *http.Request) {
-	sess := auth.MustFromContext(r.Context())
-	list, err := h.svc.Suggestions(r.Context(), sess.UserID, r.URL.Query().Get("conversationId"))
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"suggestions": list})
-}
-
-// sendSuggestion: a pessoa aprova (opcionalmente com o texto editado) e a mensagem sai como dela.
-func (h *Handler) sendSuggestion(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Text string `json:"text"`
-	}
-	if !httpx.Decode(w, r, &in) {
-		return
-	}
-	sess := auth.MustFromContext(r.Context())
-	msg, err := h.svc.Send(r.Context(), conversations.Viewer{ID: sess.UserID, Name: sess.AuthorName(), Admin: sess.IsAdmin(), Supervisor: sess.IsManager()}, httpx.ClientIP(r), chi.URLParam(r, "id"), in.Text)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	httpx.JSON(w, http.StatusOK, msg)
-}
-
-// useSuggestion: devolve o texto para a pessoa editar no campo de mensagem.
-func (h *Handler) useSuggestion(w http.ResponseWriter, r *http.Request) {
-	sess := auth.MustFromContext(r.Context())
-	sg, err := h.svc.Use(r.Context(), sess.UserID, httpx.ClientIP(r), chi.URLParam(r, "id"))
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	httpx.JSON(w, http.StatusOK, sg)
-}
-
-func (h *Handler) discardSuggestion(w http.ResponseWriter, r *http.Request) {
-	sess := auth.MustFromContext(r.Context())
-	if err := h.svc.Discard(r.Context(), sess.UserID, httpx.ClientIP(r), chi.URLParam(r, "id")); err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	httpx.NoContent(w)
 }

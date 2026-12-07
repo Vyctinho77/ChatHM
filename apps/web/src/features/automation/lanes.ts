@@ -1,29 +1,24 @@
 /** Raias da IA (docs/mcp-raia.md): tipos e regras puras da tela. As regras de verdade são do servidor; aqui só se descreve e se confere o formulário. */
 
 export type Lane = {
-  key: string; label: string; enabled: boolean; mode: "shadow" | "live"; canInitiate: boolean;
+  key: string; label: string; enabled: boolean; canInitiate: boolean;
   segmentId: string; handoffSegmentId: string;
   maxTurns: number; maxConsecutive: number; contactDaily: number; humanQuietMinutes: number; ignoreHuman: boolean; staleHours: number;
   requireSources: boolean; allowedDomains: string[]; guidelines: string; updatedAt: string;
 };
-export type LaneDraft = {
-  id: string; lane: string; conversationId: string; contactId: string; contactName: string; body: string; createdAt: string;
-  outcome?: "approved" | "edited" | "discarded" | ""; reviewedAt?: string; provider: string; agent: string; finalBody?: string;
-};
 export type Handoff = { id: string; conversationId: string; lane: string; reason: string; summary: string; source: "ai" | "server"; createdAt: string; answered: boolean };
 
-export type LaneState = "off" | "shadow" | "live";
-export const laneState = (l: Pick<Lane, "enabled" | "mode">): LaneState => (!l.enabled ? "off" : l.mode === "live" ? "live" : "shadow");
+export type LaneState = "off" | "live";
+export const laneState = (l: Pick<Lane, "enabled">): LaneState => (l.enabled ? "live" : "off");
 
-export const STATE_LABEL: Record<LaneState, string> = { off: "Desligada", shadow: "Em sombra", live: "Valendo" };
+export const STATE_LABEL: Record<LaneState, string> = { off: "Desligada", live: "Valendo" };
 export const STATE_HINT: Record<LaneState, string> = {
   off: "A IA não envia nada por esta raia.",
-  shadow: "A IA escreve, o ChatHM guarda o rascunho e nada vai ao cliente.",
   live: "A IA envia de verdade aos clientes.",
 };
 
 /** Só pede confirmação quando a mudança faz a IA passar a enviar de verdade. */
-export const needsLiveConfirm = (before: Pick<Lane, "enabled" | "mode">, after: Pick<Lane, "enabled" | "mode">) => laneState(after) === "live" && laneState(before) !== "live";
+export const needsLiveConfirm = (before: Pick<Lane, "enabled">, after: Pick<Lane, "enabled">) => laneState(after) === "live" && laneState(before) !== "live";
 
 /** "gov.br, asaas.com" → ["gov.br", "asaas.com"] (minúsculas, sem repetição). */
 export function parseDomains(text: string): string[] {
@@ -59,7 +54,7 @@ export function validateLane(l: Lane): LaneErrors {
 
 /** Resumo de uma linha do que a raia faz hoje. */
 export function laneSummary(l: Lane, segmentName?: string): string {
-  const parts = [laneState(l) === "off" ? "Desligada" : l.mode === "live" ? "Valendo" : "Em sombra"];
+  const parts = [STATE_LABEL[laneState(l)]];
   parts.push(l.canInitiate ? "inicia conversas" : "só responde");
   parts.push(segmentName ? `fila ${segmentName}` : "qualquer fila");
   if (l.staleHours > 0) parts.push(`conversas paradas há ${l.staleHours} h`);
@@ -71,18 +66,3 @@ const REASON: Record<string, string> = {
   dados: "Dados do cliente", reclamacao: "Reclamação", preco: "Preço", pagamento: "Pagamento", juridico: "Assunto jurídico", duvida: "A IA ficou em dúvida", outro: "Outro motivo",
 };
 export const reasonLabel = (r: string) => REASON[r] ?? (r ? r.charAt(0).toUpperCase() + r.slice(1).replace(/_/g, " ") : "Outro motivo");
-
-export const MAX_DRAFT_CHARS = 1500; // limite do servidor para uma mensagem do atendente
-
-/** Rascunho com mais de 1 dia: a conversa pode ter mudado, a tela pede para conferir antes de enviar. */
-export const isOldDraft = (createdAt: string, now = Date.now()) => now - Date.parse(createdAt) > 24 * 3600 * 1000;
-
-export const OUTCOME_LABEL: Record<string, string> = { approved: "Enviado como a IA escreveu", edited: "Enviado com edição", discarded: "Descartado" };
-
-/** O texto editado pode ser enviado? (não vazio, dentro do limite e diferente de espaços) */
-export const draftTextError = (text: string): string => {
-  const t = text.trim();
-  if (!t) return "Escreva a mensagem.";
-  if (t.length > MAX_DRAFT_CHARS) return `No máximo ${MAX_DRAFT_CHARS} caracteres (${t.length}).`;
-  return "";
-};

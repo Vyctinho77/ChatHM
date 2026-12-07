@@ -262,17 +262,13 @@ func (s *Service) category(ctx context.Context, key string) (Category, error) {
 
 var hhmm = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 
-const (
-	LevelApproval  = 1
-	LevelAutomatic = 3
-)
+// LevelAutomatic: todo assunto envia sob as regras do servidor, sem aprovação humana (a aprovação saiu na Fase 5 do blueprint v2).
+const LevelAutomatic = 3
 
-// UpdateCategory: o administrador escolhe aprovação ou envio autônomo sob as regras do servidor.
+// UpdateCategory: o administrador liga ou desliga o assunto e ajusta janela, intervalo e orientações.
 func (s *Service) UpdateCategory(ctx context.Context, actorID, ip, key string, in Category) (Category, error) {
 	errs := httpx.FieldErrors{}
-	if in.Level != LevelApproval && in.Level != LevelAutomatic {
-		errs["level"] = "Escolha aprovação (1) ou automático sem aprovação (3)."
-	}
+	in.Level = LevelAutomatic
 	if !hhmm.MatchString(in.WindowStart) || !hhmm.MatchString(in.WindowEnd) || in.WindowStart >= in.WindowEnd {
 		errs["windowStart"] = "Informe a janela como HH:MM, com o fim depois do início."
 	}
@@ -333,8 +329,6 @@ type Send struct {
 	Text          string     `json:"text"`
 	ContactID     string     `json:"contactId"`
 	ContactName   string     `json:"contactName"`
-	DocumentID    string     `json:"documentId,omitempty"`
-	DocumentName  string     `json:"documentName,omitempty"`
 	Status        string     `json:"status"`
 	StatusDetail  string     `json:"statusDetail,omitempty"`
 	Flags         []string   `json:"flags"`
@@ -354,13 +348,12 @@ type Send struct {
 }
 
 type EnqueueInput struct {
-	ContactID  string
-	Category   string
-	Reason     string
-	Text       string
-	DocumentID string
-	DedupeKey  string
-	ChargeID   string // cobrança (list_charges): o link, o valor e o vencimento entram pelo servidor
+	ContactID string
+	Category  string
+	Reason    string
+	Text      string
+	DedupeKey string
+	ChargeID  string // cobrança (list_charges): o link, o valor e o vencimento entram pelo servidor
 }
 
 // masterOn: IA ligada e envios automáticos liberados pelo administrador.
@@ -397,6 +390,13 @@ func (s *Service) guardContact(ctx context.Context, contactID string, st Setting
 	}
 	if optOut != nil {
 		return info, refuse("opt_out", "Este cliente pediu para não receber avisos automáticos (PARAR)."), nil
+	}
+	var muted bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM conversations WHERE contact_id = $1 AND status <> 'closed' AND ai_muted_at IS NOT NULL)`, contactID).Scan(&muted); err != nil {
+		return info, nil, err
+	}
+	if muted {
+		return info, refuse("ia_silenciada", "A equipe silenciou a IA na conversa deste cliente."), nil
 	}
 	var snoozed bool
 	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM conversations WHERE contact_id = $1 AND status <> 'closed' AND snoozed_until IS NOT NULL)`, contactID).Scan(&snoozed); err != nil {
@@ -475,17 +475,6 @@ func (s *Service) Enqueue(ctx context.Context, a Actor, in EnqueueInput) (Send, 
 	if ref != nil {
 		return Send{}, ref
 	}
-	var docName string
-	if in.DocumentID != "" {
-		d, ref, err := s.guardDocument(ctx, in.DocumentID, in.ContactID)
-		if err != nil {
-			return Send{}, err
-		}
-		if ref != nil {
-			return Send{}, ref
-		}
-		docName = d.Name
-	}
 	var charge chargeRow
 	if in.ChargeID != "" {
 		if cat.Key != "cobranca" {
@@ -500,7 +489,7 @@ func (s *Service) Enqueue(ctx context.Context, a Actor, in EnqueueInput) (Send, 
 		}
 		charge = c
 	}
-	// Valor e vencimento no momento do pedido. Se o envio for aprovado por uma pessoa, a aprovação os atualiza; se for automático, valem estes.
+	// Valor e vencimento no momento do pedido. São os que valem no envio.
 	var snapAmount *int64
 	var snapDue *time.Time
 	if charge.ID != "" {
@@ -509,9 +498,8 @@ func (s *Service) Enqueue(ctx context.Context, a Actor, in EnqueueInput) (Send, 
 	var out Send
 	err = database.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		// Serializa com mudanças de autonomia feitas pelo administrador.
-		var level int
 		var enabled bool
-		if err := tx.QueryRow(ctx, `SELECT level, enabled FROM automation_categories WHERE key=$1 FOR SHARE`, cat.Key).Scan(&level, &enabled); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT enabled FROM automation_categories WHERE key=$1 FOR SHARE`, cat.Key).Scan(&enabled); err != nil {
 			return err
 		}
 		if !enabled {
@@ -526,26 +514,25 @@ func (s *Service) Enqueue(ctx context.Context, a Actor, in EnqueueInput) (Send, 
 		} else if ref != nil {
 			return ref
 		}
-		status := StatusPending
-		var scheduled *time.Time
-		if level == LevelAutomatic && len(flags) == 0 {
-			status = StatusApproved
-			now := s.now()
-			scheduled = &now
+		if len(flags) > 0 {
+			return refuse("revisao", "O texto tem termo de pressão (%s): reescreva em tom neutro. Não há aprovação humana para liberar este envio.", strings.Join(flags, ", "))
 		}
+		status := StatusApproved
+		now := s.now()
+		scheduled := &now
 		var id string
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO automation_sends (token_id, created_by, provider, app_name, category, reason, text, document_id, contact_id, dedupe_key, flags, status, scheduled_for,
+			INSERT INTO automation_sends (token_id, created_by, provider, app_name, category, reason, text, contact_id, dedupe_key, flags, status, scheduled_for,
 			                              charge_id, charge_amount_cents, charge_due_date)
-			VALUES (NULLIF($1, '')::uuid, NULLIF($2, '')::uuid, $3, $4, $5, $6, $7, NULLIF($8, '')::uuid, $9, $10, $11, $12, $13, NULLIF($14, '')::uuid, $15, $16) RETURNING id::text`,
-			a.TokenID, a.UserID, a.Provider, a.App, cat.Key, reason, strings.TrimSpace(in.Text), in.DocumentID, in.ContactID, key, nonNil(flags), status, scheduled,
+			VALUES (NULLIF($1, '')::uuid, NULLIF($2, '')::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, '')::uuid, $14, $15) RETURNING id::text`,
+			a.TokenID, a.UserID, a.Provider, a.App, cat.Key, reason, strings.TrimSpace(in.Text), in.ContactID, key, nonNil(flags), status, scheduled,
 			charge.ID, snapAmount, snapDue).Scan(&id); err != nil {
 			return err
 		}
 		out.ID = id
 		return audit.Record(ctx, tx, audit.Entry{ActorID: a.UserID, Action: "automation.enqueue", TargetType: "automation_send", TargetID: id,
-			Metadata: map[string]any{"category": cat.Key, "contactId": in.ContactID, "provider": a.Provider, "flags": flags, "hasDocument": in.DocumentID != "", "chargeId": charge.ID,
-				"dedupeKey": key, "level": level, "status": status}})
+			Metadata: map[string]any{"category": cat.Key, "contactId": in.ContactID, "provider": a.Provider, "flags": flags, "chargeId": charge.ID,
+				"dedupeKey": key, "status": status}})
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.ConstraintName == "automation_sends_dedupe" {
@@ -557,7 +544,6 @@ func (s *Service) Enqueue(ctx context.Context, a Actor, in EnqueueInput) (Send, 
 		return Send{}, err
 	}
 	_ = info
-	_ = docName
 	return s.Get(ctx, out.ID)
 }
 
@@ -587,13 +573,12 @@ func nonNil(s []string) []string {
 
 const selectSend = `
 	SELECT s.id::text, s.created_at, s.category, coalesce(c.label, s.category), s.reason, s.text, s.contact_id::text, coalesce(nullif(ct.name, ''), ct.phone, ''),
-	       coalesce(s.document_id::text, ''), coalesce(d.name, ''), s.status, s.status_detail, s.flags, s.provider, s.app_name, s.edited,
+	       s.status, s.status_detail, s.flags, s.provider, s.app_name, s.edited,
 	       s.scheduled_for, s.sent_at, coalesce(s.message_id::text, ''),
 	       coalesce(s.charge_id::text, ''), coalesce(bc.amount_cents, 0), bc.due_date, coalesce(bc.description, ''), coalesce(bc.payment_url, '')
 	  FROM automation_sends s
 	  JOIN contacts ct ON ct.id = s.contact_id
 	  LEFT JOIN automation_categories c ON c.key = s.category
-	  LEFT JOIN automation_documents d ON d.id = s.document_id
 	  LEFT JOIN billing_charges bc ON bc.id = s.charge_id`
 
 func scanSend(row pgx.Row) (Send, error) {
@@ -601,7 +586,7 @@ func scanSend(row pgx.Row) (Send, error) {
 	var amount int64
 	var due *time.Time
 	var cdesc, curl string
-	err := row.Scan(&x.ID, &x.CreatedAt, &x.Category, &x.CategoryLabel, &x.Reason, &x.Text, &x.ContactID, &x.ContactName, &x.DocumentID, &x.DocumentName,
+	err := row.Scan(&x.ID, &x.CreatedAt, &x.Category, &x.CategoryLabel, &x.Reason, &x.Text, &x.ContactID, &x.ContactName,
 		&x.Status, &x.StatusDetail, &x.Flags, &x.Provider, &x.App, &x.Edited, &x.ScheduledFor, &x.SentAt, &x.MessageID,
 		&x.ChargeID, &amount, &due, &cdesc, &curl)
 	if x.Flags == nil {
@@ -673,110 +658,6 @@ func (s *Service) List(ctx context.Context, f ListFilter) ([]Send, error) {
 		out = append(out, x)
 	}
 	return s.withPreview(ctx, out), rows.Err()
-}
-
-// Approve (administrador): confere TUDO de novo (as regras podem ter mudado desde que a IA enfileirou) e libera. edits troca o texto de um envio.
-func (s *Service) Approve(ctx context.Context, actorID, ip string, ids []string, edits map[string]string) (approved []string, refused map[string]string, err error) {
-	if len(ids) == 0 || len(ids) > 200 {
-		return nil, nil, httpx.FieldErrors{"ids": "Escolha de 1 a 200 envios."}
-	}
-	st, err := s.Settings(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	refused = map[string]string{}
-	for _, id := range ids {
-		x, gerr := s.Get(ctx, id)
-		if gerr != nil || x.Status != StatusPending {
-			refused[id] = "não está aguardando aprovação"
-			continue
-		}
-		text, edited := x.Text, false
-		if e, ok := edits[id]; ok && strings.TrimSpace(e) != strings.TrimSpace(x.Text) {
-			text, edited = strings.TrimSpace(e), true
-		}
-		flags, ref := ValidateTextCharge(text, st.AllowedDomains, st.OfficeFields, x.ChargeID != "")
-		if ref != nil {
-			refused[id] = ref.Message
-			continue
-		}
-		if _, ref, gerr := s.guardContact(ctx, x.ContactID, st); gerr != nil {
-			return approved, refused, gerr
-		} else if ref != nil {
-			refused[id] = ref.Message
-			continue
-		}
-		if x.DocumentID != "" {
-			if _, ref, gerr := s.guardDocument(ctx, x.DocumentID, x.ContactID); gerr != nil {
-				return approved, refused, gerr
-			} else if ref != nil {
-				refused[id] = ref.Message
-				continue
-			}
-		}
-		// Cobrança: o valor e o vencimento que o administrador está vendo ficam registrados; se mudarem antes de sair, o envio é pulado.
-		var snapAmount *int64
-		var snapDue *time.Time
-		if x.ChargeID != "" {
-			ch, err := s.refreshOrLoad(ctx, x.ChargeID)
-			if err != nil {
-				return approved, refused, err
-			}
-			if _, ref, gerr := s.guardCharge(ctx, ch.ID, x.ContactID, st); gerr != nil {
-				return approved, refused, gerr
-			} else if ref != nil {
-				refused[id] = ref.Message
-				continue
-			}
-			snapAmount, snapDue = &ch.AmountCents, &ch.DueDate
-		}
-		now := s.now()
-		tag, uerr := s.db.Exec(ctx, `
-			UPDATE automation_sends SET status = 'approved', approved_by = $2, approved_at = $3, scheduled_for = $3, text = $4, edited = edited OR $5, flags = $6, updated_at = $3,
-			       charge_amount_cents = $7, charge_due_date = $8
-			 WHERE id = $1 AND status = 'pending_approval'`, id, actorID, now, text, edited, nonNil(flags), snapAmount, snapDue)
-		if uerr != nil {
-			return approved, refused, uerr
-		}
-		if tag.RowsAffected() == 0 {
-			refused[id] = "outra pessoa já decidiu"
-			continue
-		}
-		_ = database.InTx(ctx, s.db, func(tx pgx.Tx) error {
-			return audit.Record(ctx, tx, audit.Entry{ActorID: actorID, Action: "automation.approve", TargetType: "automation_send", TargetID: id, IP: ip,
-				Metadata: map[string]any{"edited": edited, "contactId": x.ContactID, "category": x.Category}})
-		})
-		approved = append(approved, id)
-	}
-	return approved, refused, nil
-}
-
-// Reject (administrador): descarta antes de sair.
-func (s *Service) Reject(ctx context.Context, actorID, ip string, ids []string, reason string) (int, error) {
-	if len(ids) == 0 || len(ids) > 200 {
-		return 0, httpx.FieldErrors{"ids": "Escolha de 1 a 200 envios."}
-	}
-	reason = strings.TrimSpace(reason)
-	if utf8.RuneCountInString(reason) > 200 {
-		reason = string([]rune(reason)[:200])
-	}
-	n := 0
-	for _, id := range ids {
-		if !httpx.ValidUUID(id) {
-			continue
-		}
-		tag, err := s.db.Exec(ctx, `UPDATE automation_sends SET status = 'rejected', status_detail = $2, updated_at = now() WHERE id = $1 AND status = 'pending_approval'`, id, reason)
-		if err != nil {
-			return n, err
-		}
-		if tag.RowsAffected() > 0 {
-			n++
-			_ = database.InTx(ctx, s.db, func(tx pgx.Tx) error {
-				return audit.Record(ctx, tx, audit.Entry{ActorID: actorID, Action: "automation.reject", TargetType: "automation_send", TargetID: id, IP: ip, Metadata: map[string]any{"reason": reason}})
-			})
-		}
-	}
-	return n, nil
 }
 
 // Cancel cancela o que ainda não saiu. onlyOwner (a IA): só os envios pedidos por esta pessoa.

@@ -23,20 +23,11 @@ import (
 //	orçamento: no máximo N rodadas por conversa, N mensagens seguidas sem resposta e N por cliente por dia;
 //	texto:    nunca pedir nem citar senha, código, cartão ou PIX; links só dos domínios da lista (lista vazia = qualquer link).
 //
-// Uma raia nasce desligada e em "sombra": a IA escreve, o servidor guarda o rascunho e nada vai ao cliente.
-
-// Modos da raia.
-const (
-	LaneShadow = "shadow"
-	LaneLive   = "live"
-)
-
 // Lane é a configuração de uma raia.
 type Lane struct {
 	Key               string    `json:"key"`
 	Label             string    `json:"label"`
 	Enabled           bool      `json:"enabled"`
-	Mode              string    `json:"mode"` // shadow | live
 	CanInitiate       bool      `json:"canInitiate"`
 	SegmentID         string    `json:"segmentId"`
 	HandoffSegmentID  string    `json:"handoffSegmentId"`
@@ -56,7 +47,6 @@ type Lane struct {
 type LaneInput struct {
 	Label             string   `json:"label"`
 	Enabled           bool     `json:"enabled"`
-	Mode              string   `json:"mode"`
 	CanInitiate       bool     `json:"canInitiate"`
 	SegmentID         string   `json:"segmentId"`
 	HandoffSegmentID  string   `json:"handoffSegmentId"`
@@ -74,13 +64,13 @@ type LaneInput struct {
 // ErrNoLane: a raia não existe.
 var ErrNoLane = errors.New("automation: raia não encontrada")
 
-const laneCols = `key, label, enabled, mode, can_initiate, coalesce(segment_id::text, ''), coalesce(handoff_segment_id::text, ''),
+const laneCols = `key, label, enabled, can_initiate, coalesce(segment_id::text, ''), coalesce(handoff_segment_id::text, ''),
 	max_turns, max_consecutive, contact_daily, human_quiet_minutes, ignore_human, stale_hours, require_sources,
 	allowed_domains, guidelines, updated_at`
 
 func scanLane(row pgx.Row) (Lane, error) {
 	var l Lane
-	err := row.Scan(&l.Key, &l.Label, &l.Enabled, &l.Mode, &l.CanInitiate, &l.SegmentID, &l.HandoffSegmentID, &l.MaxTurns, &l.MaxConsecutive,
+	err := row.Scan(&l.Key, &l.Label, &l.Enabled, &l.CanInitiate, &l.SegmentID, &l.HandoffSegmentID, &l.MaxTurns, &l.MaxConsecutive,
 		&l.ContactDaily, &l.HumanQuietMinutes, &l.IgnoreHuman, &l.StaleHours, &l.RequireSources, &l.AllowedDomains, &l.Guidelines, &l.UpdatedAt)
 	if l.AllowedDomains == nil {
 		l.AllowedDomains = []string{}
@@ -127,9 +117,6 @@ func (s *Service) SaveLane(ctx context.Context, actorID, ip, key string, in Lane
 	if n := utf8.RuneCountInString(in.Label); n < 1 || n > 60 {
 		fe["label"] = "O nome deve ter de 1 a 60 caracteres."
 	}
-	if in.Mode != LaneShadow && in.Mode != LaneLive {
-		fe["mode"] = "Escolha sombra ou valendo."
-	}
 	check := func(field string, v, min, max int, msg string) {
 		if v < min || v > max {
 			fe[field] = msg
@@ -172,15 +159,15 @@ func (s *Service) SaveLane(ctx context.Context, actorID, ip, key string, in Lane
 	}
 	err := database.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
-			UPDATE ai_lanes SET label = $2, enabled = $3, mode = $4, can_initiate = $5, segment_id = $6, handoff_segment_id = $7, max_turns = $8,
-			       max_consecutive = $9, contact_daily = $10, human_quiet_minutes = $11, stale_hours = $12, require_sources = $13,
-			       allowed_domains = $14, guidelines = $15, ignore_human = $17, updated_at = now(), updated_by = NULLIF($16, '')::uuid
-			 WHERE key = $1`, key, in.Label, in.Enabled, in.Mode, in.CanInitiate, seg, hand, in.MaxTurns, in.MaxConsecutive, in.ContactDaily,
+			UPDATE ai_lanes SET label = $2, enabled = $3, mode = 'live', can_initiate = $4, segment_id = $5, handoff_segment_id = $6, max_turns = $7,
+			       max_consecutive = $8, contact_daily = $9, human_quiet_minutes = $10, stale_hours = $11, require_sources = $12,
+			       allowed_domains = $13, guidelines = $14, ignore_human = $16, updated_at = now(), updated_by = NULLIF($15, '')::uuid
+			 WHERE key = $1`, key, in.Label, in.Enabled, in.CanInitiate, seg, hand, in.MaxTurns, in.MaxConsecutive, in.ContactDaily,
 			in.HumanQuietMinutes, in.StaleHours, in.RequireSources, domains, in.Guidelines, actorID, in.IgnoreHuman); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Entry{ActorID: actorID, Action: "ai.lane.update", TargetType: "ai_lane", TargetID: key, IP: ip,
-			Metadata: map[string]any{"enabled": in.Enabled, "mode": in.Mode, "canInitiate": in.CanInitiate, "maxTurns": in.MaxTurns, "staleHours": in.StaleHours, "ignoreHuman": in.IgnoreHuman}})
+			Metadata: map[string]any{"enabled": in.Enabled, "canInitiate": in.CanInitiate, "maxTurns": in.MaxTurns, "staleHours": in.StaleHours, "ignoreHuman": in.IgnoreHuman}})
 	})
 	if err != nil {
 		var pe interface{ SQLState() string }

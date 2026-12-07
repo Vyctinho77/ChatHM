@@ -31,14 +31,13 @@ var toolCapabilities = map[string]capability{
 	"mark_replies": capRead,
 	// alterações
 	"add_tag": capWrite, "remove_tag": capWrite, "append_note": capWrite, "rename_contact": capWrite, "snooze": capWrite, "resume": capWrite,
-	"transfer": capWrite, "set_contact_reference": capWrite, "set_reminder": capWrite, "create_agenda_event": capWrite, "draft_reply": capWrite,
+	"transfer": capWrite, "set_contact_reference": capWrite, "set_reminder": capWrite, "create_agenda_event": capWrite,
 	// pedido de envio (a pessoa aprova)
-	"send_message": capSend,
 	// atendente autônomo
 	"send_as_attendant": capAttend, "request_human": capAttend, "list_unattended": capAttend,
 	// envios automáticos e cobranças
 	"send_automatic_message": capAutomate, "cancel_automatic_send": capAutomate, "list_automatic_sends": capAutomate, "automation_status": capAutomate,
-	"list_charges": capAutomate, "list_documents": capAutomateOrAttend, "get_send_guidelines": capAutomateOrAttend, "check_send": capAutomateOrAttend,
+	"list_charges": capAutomate, "get_send_guidelines": capAutomateOrAttend, "check_send": capAutomateOrAttend,
 }
 
 // ToolCapabilities devolve (nome → capacidade) para os testes.
@@ -80,8 +79,8 @@ type Access struct {
 
 var capLabels = map[capability]string{
 	capRead:     "Leitura (conversas, contatos, filas, agenda)",
-	capWrite:    "Alterações (etiquetas, observações, adiar, lembretes, agenda, transferir, rascunho)",
-	capSend:     "Pedir envio de mensagem (a pessoa aprova no ChatHM)",
+	capWrite:    "Alterações (etiquetas, observações, adiar, lembretes, agenda, transferir)",
+	capSend:     "Pedir envio (sem uso: a aprovação humana saiu)",
 	capAttend:   "Atendente autônomo (enviar e responder na hora)",
 	capAutomate: "Envios automáticos (DAS, cobrança, prazos), cobranças e biblioteca de PDFs",
 }

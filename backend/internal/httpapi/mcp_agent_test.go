@@ -96,11 +96,7 @@ func TestEveryTokenSeesTheSameToolsAndMyAccessExplains(t *testing.T) {
 		t.Fatalf("automate com a chave mestra desligada: %v", a)
 	}
 
-	// Biblioteca de PDFs e diretrizes servem ao envio automático OU ao atendente: o atendente usa, o de leitura é recusado.
-	if _, isErr := w.tool(toks["attend"], "list_documents", map[string]any{}); isErr {
-		t.Fatal("o atendente autônomo precisa listar a biblioteca para anexar PDFs")
-	}
-	w.expectDenied(toks["read"], "list_documents", map[string]any{}, "escopo automate")
+	// Diretrizes servem ao envio automático OU ao atendente; o de leitura é recusado.
 	w.expectDenied(toks["read"], "get_send_guidelines", map[string]any{"category": "das"}, "automate ou ao attend")
 }
 

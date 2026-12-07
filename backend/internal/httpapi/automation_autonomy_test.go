@@ -89,24 +89,13 @@ func TestAutonomyPersistsAndSendsWithoutBrowserOrApproval(t *testing.T) {
 	}
 }
 
-func TestAutonomyWarningsAndDowngradeRequireReview(t *testing.T) {
+func TestAutonomyWarningsAreRefused(t *testing.T) {
 	w, tok := autoWorld(t)
 	setAutonomy(w, 3)
 	cid := w.autoClient("Cliente sinalizado", 48)
 	out := queue(w, tok, cid, "warning", "Olá! Evite protesto e confira a guia do DAS.")
-	if out["status"] != "aguardando_aprovacao" {
+	if out["ok"] == true || out["codigo"] != "revisao" {
 		t.Fatalf("warning bypassed: %v", out)
-	}
-	cid2 := w.autoClient("Cliente mudança", 48)
-	out = queue(w, tok, cid2, "downgrade", "Olá, {nome}! Sua guia do DAS está disponível.")
-	id := out["id"].(string)
-	setAutonomy(w, 1)
-	if w.e.svcs.Automation.Tick(t.Context()) != 0 || autoSendState(t, w, id) != "pending_approval" {
-		t.Fatal("downgrade ignored")
-	}
-	setAutonomy(w, 3)
-	if w.e.svcs.Automation.Tick(t.Context()) != 0 {
-		t.Fatal("pending requests silently upgraded")
 	}
 }
 

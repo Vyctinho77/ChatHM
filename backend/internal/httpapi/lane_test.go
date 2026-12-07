@@ -34,7 +34,7 @@ func laneSetup(t *testing.T, mode string, tweak func(in map[string]any)) laneEnv
 	if tokenID == "" {
 		t.Fatal("token do atendente não encontrado")
 	}
-	in := map[string]any{"label": "Certificado digital", "enabled": true, "mode": mode, "canInitiate": false, "segmentId": w.segs["folha"], "handoffSegmentId": "",
+	in := map[string]any{"label": "Certificado digital", "enabled": true, "canInitiate": false, "segmentId": w.segs["folha"], "handoffSegmentId": "",
 		"maxTurns": 8, "maxConsecutive": 2, "contactDaily": 6, "humanQuietMinutes": 60, "staleHours": 24, "requireSources": true,
 		"allowedDomains": []string{}, "guidelines": "Oriente o cliente."}
 	if tweak != nil {
@@ -60,31 +60,19 @@ func (e laneEnv) count(q string, args ...any) int { return scalar[int](e.w.e.t, 
 
 const goodReply = "Para emitir o certificado digital é preciso agendar uma validação por vídeo. Posso explicar o passo a passo?"
 
-func TestLaneIsOffUntilEnabledAndShadowSendsNothing(t *testing.T) {
-	e := laneSetup(t, "shadow", func(in map[string]any) { in["enabled"] = false })
+func TestLaneIsOffUntilEnabled(t *testing.T) {
+	e := laneSetup(t, "", func(in map[string]any) { in["enabled"] = false })
 	o := e.send(goodReply)
 	if o["recusado"] != true || o["codigo"] != "raia_desligada" {
 		t.Fatalf("raia desligada deveria recusar: %v", o)
 	}
-	// Em sombra: vira rascunho e NADA vai ao cliente.
-	expect(t, e.w.admin.do("PUT", "/api/v1/automation/lanes/certificado", map[string]any{"label": "Certificado digital", "enabled": true, "mode": "shadow",
-		"segmentId": e.w.segs["folha"], "maxTurns": 8, "maxConsecutive": 2, "contactDaily": 6, "humanQuietMinutes": 60, "allowedDomains": []string{}}), 200)
-	sentBefore := len(e.w.e.wa.Sent())
-	o = e.send(goodReply)
-	if o["status"] != "sombra" || o["ok"] != false {
-		t.Fatalf("em sombra: %v", o)
-	}
-	if len(e.w.e.wa.Sent()) != sentBefore || e.count(`SELECT count(*) FROM messages WHERE payload->>'aiMode' = 'attend'`) != 0 {
-		t.Fatal("em sombra nada pode ser enviado")
-	}
-	drafts := e.w.admin.do("GET", "/api/v1/automation/lane-drafts?lane=certificado", nil).body["drafts"].([]any)
-	if len(drafts) != 1 || drafts[0].(map[string]any)["body"].(string) != goodReply {
-		t.Fatalf("rascunhos: %v", drafts)
+	if len(e.w.e.wa.Sent()) != 0 {
+		t.Fatal("raia desligada não envia nada")
 	}
 }
 
 func TestLaneLiveSendsAsWrittenAndRulesOfTheConversation(t *testing.T) {
-	e := laneSetup(t, "live", nil)
+	e := laneSetup(t, "", nil)
 	o := e.send(goodReply)
 	if o["ok"] != true || o["status"] != "enviado" {
 		t.Fatalf("envio ao vivo: %v", o)
@@ -110,7 +98,7 @@ func TestLaneLiveSendsAsWrittenAndRulesOfTheConversation(t *testing.T) {
 }
 
 func TestLaneTextRulesOnSendAreFew(t *testing.T) {
-	e := laneSetup(t, "live", nil)
+	e := laneSetup(t, "", nil)
 	// Só credenciais são barradas; valores, números, e-mails e links ficam livres (lista de domínios vazia).
 	o := e.send("Me envie a senha do certificado, por favor")
 	if o["recusado"] != true || o["codigo"] != "credencial" {
@@ -123,15 +111,10 @@ func TestLaneTextRulesOnSendAreFew(t *testing.T) {
 	if o["ok"] != true {
 		t.Fatalf("valor, link e e-mail são livres: %v", o)
 	}
-	// Documento da biblioteca não vale na raia.
-	o, _ = e.w.tool(e.token, "send_as_attendant", map[string]any{"conversation_id": e.convID, "text": goodReply, "document_id": "11111111-1111-4111-8111-111111111111"})
-	if o["codigo"] != "documento" {
-		t.Fatalf("documento na raia: %v", o)
-	}
 }
 
 func TestLaneHumanTakingOverSilencesTheAI(t *testing.T) {
-	e := laneSetup(t, "live", nil)
+	e := laneSetup(t, "", nil)
 	if o := e.send(goodReply); o["ok"] != true {
 		t.Fatalf("antes: %v", o)
 	}
@@ -147,7 +130,7 @@ func TestLaneHumanTakingOverSilencesTheAI(t *testing.T) {
 // ignoreHuman (liberado pelo administrador na raia): o MESMO token continua escrevendo com uma pessoa na conversa; o que a pessoa
 // não pode ser: passada para humano pela IA (continua barrada).
 func TestLaneIgnoreHumanLetsTheSameTokenWriteWithAnAttendant(t *testing.T) {
-	e := laneSetup(t, "live", func(in map[string]any) { in["ignoreHuman"] = true })
+	e := laneSetup(t, "", func(in map[string]any) { in["ignoreHuman"] = true })
 	if o := e.send(goodReply); o["ok"] != true {
 		t.Fatalf("antes: %v", o)
 	}
@@ -170,7 +153,7 @@ func TestLaneIgnoreHumanLetsTheSameTokenWriteWithAnAttendant(t *testing.T) {
 }
 
 func TestLaneClientMediaGoesToAHumanAndTheAIStops(t *testing.T) {
-	e := laneSetup(t, "live", nil)
+	e := laneSetup(t, "", nil)
 	img := testPNG(32, 32)
 	m := inbound("FOTO-1", e.phone, "Cliente Raia", "")
 	m.Kind = whatsapp.KindImage
@@ -214,7 +197,7 @@ func TestLaneClientMediaGoesToAHumanAndTheAIStops(t *testing.T) {
 }
 
 func TestLaneRequestHumanTool(t *testing.T) {
-	e := laneSetup(t, "live", func(in map[string]any) {})
+	e := laneSetup(t, "", func(in map[string]any) {})
 	o, isErr := e.w.tool(e.token, "request_human", map[string]any{"conversation_id": e.convID, "reason": "Preco", "summary": "Cliente quer saber o valor do certificado e a validade."})
 	if isErr || o["ok"] != true || o["jaEstavaPassada"] != false {
 		t.Fatalf("request_human: %v", o)
@@ -239,7 +222,7 @@ func TestLaneRequestHumanTool(t *testing.T) {
 }
 
 func TestLaneBudgetTurnsGoToAHumanAndQueueScope(t *testing.T) {
-	e := laneSetup(t, "live", func(in map[string]any) { in["maxTurns"] = 2; in["maxConsecutive"] = 5 })
+	e := laneSetup(t, "", func(in map[string]any) { in["maxTurns"] = 2; in["maxConsecutive"] = 5 })
 	e.send("Olá! Sobre o certificado, qual tipo você precisa, A1 ou A3?")
 	e.send("Pode me contar mais sobre o seu caso?")
 	if o := e.send("E qual é a sua dúvida principal?"); o["codigo"] != "passada_para_humano" {
@@ -258,7 +241,7 @@ func TestLaneBudgetTurnsGoToAHumanAndQueueScope(t *testing.T) {
 }
 
 func TestLaneInitiateOnlyWhereAllowedAndCheckSend(t *testing.T) {
-	e := laneSetup(t, "live", func(in map[string]any) { in["segmentId"] = "" })
+	e := laneSetup(t, "", func(in map[string]any) { in["segmentId"] = "" })
 	// Fecha a conversa: sem conversa aberta, a raia que só responde recusa; com can_initiate abre uma nova.
 	if _, err := e.w.e.pool.Exec(context.Background(), `UPDATE conversations SET status = 'closed', closed_at = now() WHERE id = $1`, e.convID); err != nil {
 		t.Fatal(err)
@@ -267,7 +250,7 @@ func TestLaneInitiateOnlyWhereAllowedAndCheckSend(t *testing.T) {
 	if o["codigo"] != "so_responde" {
 		t.Fatalf("raia que só responde: %v", o)
 	}
-	expect(t, e.w.admin.do("PUT", "/api/v1/automation/lanes/certificado", map[string]any{"label": "Cobrança", "enabled": true, "mode": "live", "canInitiate": true,
+	expect(t, e.w.admin.do("PUT", "/api/v1/automation/lanes/certificado", map[string]any{"label": "Cobrança", "enabled": true, "canInitiate": true,
 		"maxTurns": 8, "maxConsecutive": 1, "contactDaily": 2, "humanQuietMinutes": 120, "allowedDomains": []string{"asaas.com"}}), 200)
 	o, _ = e.w.tool(e.token, "send_as_attendant", map[string]any{"contact_id": e.contact, "text": "Oi! O boleto de R$ 350,00 vence dia 25/11: https://www.asaas.com/i/abc123"})
 	if o["ok"] != true {
@@ -319,7 +302,7 @@ func TestLaneTokenBindingAndAdminAPI(t *testing.T) {
 	}
 	// my_access mostra a raia ao agente.
 	acc, _ := w.tool(toks["attend"], "my_access", map[string]any{})
-	if l, _ := acc["lane"].(map[string]any); l["key"] != "certificado" || l["mode"] != "shadow" || l["enabled"] != false {
+	if l, _ := acc["lane"].(map[string]any); l["key"] != "certificado" || l["enabled"] != false {
 		t.Fatalf("my_access da raia: %v", acc["lane"])
 	}
 	// Soltar volta ao atendente livre.
@@ -328,19 +311,19 @@ func TestLaneTokenBindingAndAdminAPI(t *testing.T) {
 		t.Fatalf("sem raia: %v", acc["lane"])
 	}
 
-	// API de raias: as duas raias de fábrica nascem desligadas e em sombra; só administrador edita; valida os campos.
+	// API de raias: as duas raias de fábrica nascem desligadas; só administrador edita; valida os campos.
 	lanes := w.admin.do("GET", "/api/v1/automation/lanes", nil).body["lanes"].([]any)
 	if len(lanes) != 2 {
 		t.Fatalf("raias de fábrica: %v", lanes)
 	}
 	for _, x := range lanes {
 		m := x.(map[string]any)
-		if m["enabled"] != false || m["mode"] != "shadow" {
-			t.Fatalf("raia de fábrica deve nascer desligada e em sombra: %v", m)
+		if m["enabled"] != false {
+			t.Fatalf("raia de fábrica deve nascer desligada: %v", m)
 		}
 	}
 	expect(t, w.ana.do("GET", "/api/v1/automation/lanes", nil), 403)
-	bad := map[string]any{"label": "", "enabled": true, "mode": "voando", "maxTurns": 0, "maxConsecutive": 99, "contactDaily": 6, "humanQuietMinutes": 60,
+	bad := map[string]any{"label": "", "enabled": true, "maxTurns": 0, "maxConsecutive": 99, "contactDaily": 6, "humanQuietMinutes": 60,
 		"allowedDomains": []string{"http://x.com/y"}}
 	r := w.admin.do("PUT", "/api/v1/automation/lanes/certificado", bad)
 	expect(t, r, 422)
@@ -360,7 +343,7 @@ func TestPlainAttendTokenIsUnchangedByLanes(t *testing.T) {
 
 // Conversas paradas: o cliente escreveu e ninguém da equipe iniciou o atendimento.
 func TestLaneListUnattended(t *testing.T) {
-	e := laneSetup(t, "live", nil)
+	e := laneSetup(t, "", nil)
 	list := func(args map[string]any) []any {
 		o, isErr := e.w.tool(e.token, "list_unattended", args)
 		if isErr {
@@ -416,7 +399,7 @@ func TestLaneListUnattended(t *testing.T) {
 
 // Qualquer IA externa (Grok, Claude, ChatGPT, Gemini) usa a mesma raia pelo mesmo MCP.
 func TestLaneWorksForEveryProvider(t *testing.T) {
-	e := laneSetup(t, "live", func(in map[string]any) { in["maxConsecutive"] = 10; in["maxTurns"] = 20; in["contactDaily"] = 20 })
+	e := laneSetup(t, "", func(in map[string]any) { in["maxConsecutive"] = 10; in["maxTurns"] = 20; in["contactDaily"] = 20 })
 	for _, prov := range []string{"claude", "chatgpt", "grok", "gemini", "other"} {
 		r := e.w.admin.do("POST", "/api/v1/ai/tokens", map[string]any{"name": "ia-" + prov, "scopes": []string{"attend"}, "provider": prov})
 		expect(t, r, 201)
@@ -443,7 +426,7 @@ func TestLaneWorksForEveryProvider(t *testing.T) {
 
 // Informação de fora (regra do governo) só com as fontes consultadas, que o cliente vê no fim da mensagem.
 func TestLaneOutsideInformationNeedsSources(t *testing.T) {
-	e := laneSetup(t, "live", nil)
+	e := laneSetup(t, "", nil)
 	answer := "Pela nova instrução normativa da Receita Federal, o certificado e-CNPJ A1 passou a ter validade de 1 ano."
 	o := e.send(answer)
 	if o["recusado"] != true || o["codigo"] != "fontes" {
@@ -505,7 +488,7 @@ func (e laneEnv) age(convID string) {
 
 // Acordar a IA: o cliente respondeu, ou a conversa ficou parada sem atendimento. Só o que é da raia e ainda não tem pessoa.
 func TestLaneWakesTheAIOnCustomerRepliesOnlyInsideTheLane(t *testing.T) {
-	e := laneSetup(t, "live", func(in map[string]any) { in["maxConsecutive"] = 5 })
+	e := laneSetup(t, "", func(in map[string]any) { in["maxConsecutive"] = 5 })
 	if got := e.pendingIDs(); len(got) != 0 {
 		t.Fatalf("nada para a IA ainda: %v", got)
 	}
@@ -534,7 +517,7 @@ func TestLaneWakesTheAIOnCustomerRepliesOnlyInsideTheLane(t *testing.T) {
 		t.Fatalf("com uma pessoa na conversa a IA não é acordada: %v", got)
 	}
 	// Raia desligada não acorda ninguém, mesmo com a mesma conversa.
-	expect(t, e.w.admin.do("PUT", "/api/v1/automation/lanes/certificado", map[string]any{"label": "Certificado digital", "enabled": false, "mode": "live", "segmentId": e.w.segs["folha"],
+	expect(t, e.w.admin.do("PUT", "/api/v1/automation/lanes/certificado", map[string]any{"label": "Certificado digital", "enabled": false, "segmentId": e.w.segs["folha"],
 		"maxTurns": 8, "maxConsecutive": 5, "contactDaily": 6, "humanQuietMinutes": 60, "allowedDomains": []string{}}), 200)
 	if got := e.pendingIDs(); len(got) != 0 {
 		t.Fatalf("raia desligada: %v", got)
@@ -542,7 +525,7 @@ func TestLaneWakesTheAIOnCustomerRepliesOnlyInsideTheLane(t *testing.T) {
 }
 
 func TestLaneWakesTheAIForStaleConversationsOnce(t *testing.T) {
-	e := laneSetup(t, "live", nil)
+	e := laneSetup(t, "", nil)
 	// Recém-chegada: não está parada.
 	if got := e.pendingIDs(); len(got) != 0 {
 		t.Fatalf("conversa de agora: %v", got)
@@ -596,7 +579,7 @@ func TestLaneWakesTheAIForStaleConversationsOnce(t *testing.T) {
 // O script scripts/chathm-listen.mjs chama GET /mcp/replies: com um token de raia, a conversa parada também chega por ali,
 // uma vez só (o cursor "since" avança), e some quando uma pessoa assume.
 func TestLaneWakeOverPlainHTTPForTheListener(t *testing.T) {
-	e := laneSetup(t, "live", nil)
+	e := laneSetup(t, "", nil)
 	e.age(e.convID)
 	get := func(query string) map[string]any {
 		req, _ := http.NewRequest("GET", e.w.e.srv.URL+"/mcp/replies"+query, nil)
@@ -628,121 +611,4 @@ func TestLaneWakeOverPlainHTTPForTheListener(t *testing.T) {
 	if gone := get("?wait=0&since=" + url.QueryEscape(time.Now().Add(-72*time.Hour).UTC().Format(time.RFC3339))); gone["total"].(float64) != 0 {
 		t.Fatalf("com uma pessoa na conversa: %v", gone["total"])
 	}
-}
-
-func (e laneEnv) drafts(query string) []map[string]any {
-	e.w.e.t.Helper()
-	out := []map[string]any{}
-	for _, x := range e.w.admin.do("GET", "/api/v1/automation/lane-drafts"+query, nil).body["drafts"].([]any) {
-		out = append(out, x.(map[string]any))
-	}
-	return out
-}
-
-// Rascunhos da sombra: quem revisa envia (como o agente que escreveu), edita e envia, ou descarta.
-func TestLaneDraftReviewApproveEditDiscard(t *testing.T) {
-	e := laneSetup(t, "shadow", nil)
-	for i := 0; i < 3; i++ {
-		if o := e.send(goodReply + " " + strings.Repeat("x", i)); o["status"] != "sombra" {
-			t.Fatalf("em sombra: %v", o)
-		}
-	}
-	pending := e.drafts("?pending=1")
-	if len(pending) != 3 || pending[0]["agent"] != "atendente" || pending[0]["provider"] != "grok" || pending[0]["outcome"] != nil && pending[0]["outcome"] != "" {
-		t.Fatalf("pendentes: %v", pending)
-	}
-	byBody := map[string]string{}
-	for _, d := range pending {
-		byBody[strings.TrimSpace(d["body"].(string))] = d["id"].(string)
-	}
-	plain, edited, trash := byBody[goodReply+" "], byBody[goodReply+" x"], byBody[goodReply+" xx"]
-	if plain == "" {
-		plain = byBody[strings.TrimSpace(goodReply)]
-	}
-	if plain == "" || edited == "" || trash == "" {
-		t.Fatalf("ids: %v", byBody)
-	}
-	sent := len(e.w.e.wa.Sent())
-
-	// Aprovar como está: sai como o agente que escreveu (Grok), com o texto do rascunho.
-	r := e.w.admin.do("POST", "/api/v1/automation/lane-drafts/"+plain+"/approve", map[string]any{})
-	expect(t, r, 200)
-	if r.body["status"] != "enviado" || len(e.w.e.wa.Sent()) != sent+1 || !strings.HasSuffix(lastSent(t, e.w).Text, strings.TrimSpace(goodReply)) {
-		t.Fatalf("aprovado: %v / %q", r.body, lastSent(t, e.w).Text)
-	}
-	if got := scalar[string](t, e.w, `SELECT payload->>'aiProvider' FROM messages WHERE id = $1`, r.body["messageId"]); got != "grok" {
-		t.Fatalf("a mensagem leva o provedor do agente: %q", got)
-	}
-	if got := scalar[string](t, e.w, `SELECT payload->>'aiLane' FROM messages WHERE id = $1`, r.body["messageId"]); got != "certificado" {
-		t.Fatalf("a mensagem leva a raia: %q", got)
-	}
-	// Não envia duas vezes.
-	expect(t, e.w.admin.do("POST", "/api/v1/automation/lane-drafts/"+plain+"/approve", map[string]any{}), 409)
-	expect(t, e.w.admin.do("POST", "/api/v1/automation/lane-drafts/"+plain+"/discard", nil), 409)
-	if len(e.w.e.wa.Sent()) != sent+1 {
-		t.Fatal("aprovar de novo não pode reenviar")
-	}
-
-	// Editar e enviar: sai o texto editado.
-	r = e.w.admin.do("POST", "/api/v1/automation/lane-drafts/"+edited+"/approve", map[string]any{"text": "Texto revisado pela Ana: agende a validação por vídeo."})
-	expect(t, r, 200)
-	if !strings.HasSuffix(lastSent(t, e.w).Text, "Texto revisado pela Ana: agende a validação por vídeo.") {
-		t.Fatalf("editado: %q", lastSent(t, e.w).Text)
-	}
-	if got := scalar[string](t, e.w, `SELECT outcome || ':' || final_body FROM ai_lane_drafts WHERE id = $1`, edited); got != "edited:Texto revisado pela Ana: agende a validação por vídeo." {
-		t.Fatalf("registro do editado: %q", got)
-	}
-
-	// Descartar: nada sai.
-	sent = len(e.w.e.wa.Sent())
-	expect(t, e.w.admin.do("POST", "/api/v1/automation/lane-drafts/"+trash+"/discard", nil), 204)
-	if len(e.w.e.wa.Sent()) != sent {
-		t.Fatal("descartar não envia")
-	}
-	if got := e.drafts("?pending=1"); len(got) != 0 {
-		t.Fatalf("nada pendente: %v", got)
-	}
-	all := e.drafts("")
-	outcomes := map[string]int{}
-	for _, d := range all {
-		o, _ := d["outcome"].(string)
-		outcomes[o]++
-	}
-	if outcomes["approved"] != 1 || outcomes["edited"] != 1 || outcomes["discarded"] != 1 {
-		t.Fatalf("histórico: %v", outcomes)
-	}
-	// Só administrador; id desconhecido.
-	expect(t, e.w.ana.do("POST", "/api/v1/automation/lane-drafts/"+plain+"/approve", map[string]any{}), 403)
-	expect(t, e.w.admin.do("POST", "/api/v1/automation/lane-drafts/22222222-2222-4222-8222-222222222222/approve", map[string]any{}), 404)
-}
-
-// Entre o rascunho e a aprovação o mundo muda: uma pessoa assumiu, a conversa foi passada para a equipe ou o envio está pausado.
-func TestLaneDraftApprovalRechecksTheConversation(t *testing.T) {
-	e := laneSetup(t, "shadow", nil)
-	e.send(goodReply)
-	e.send(goodReply + " de novo")
-	ds := e.drafts("?pending=1")
-	if len(ds) != 2 {
-		t.Fatalf("rascunhos: %v", ds)
-	}
-	// Uma pessoa assume a conversa.
-	expect(t, e.w.send(e.w.ana, e.convID, "Oi, aqui é a Ana."), 201)
-	sent := len(e.w.e.wa.Sent())
-	r := e.w.admin.do("POST", "/api/v1/automation/lane-drafts/"+ds[0]["id"].(string)+"/approve", map[string]any{})
-	expect(t, r, 422)
-	if code := e.w.admin.do("POST", "/api/v1/automation/lane-drafts/"+ds[1]["id"].(string)+"/approve", map[string]any{}).body["error"].(map[string]any)["code"]; code != "humano_ativo" {
-		t.Fatalf("com uma pessoa na conversa: %v", code)
-	}
-	if len(e.w.e.wa.Sent()) != sent {
-		t.Fatal("nada pode ter saído")
-	}
-	// O rascunho continua pendente (não foi gasto) e pode ser descartado.
-	if got := e.drafts("?pending=1"); len(got) != 2 {
-		t.Fatalf("continuam pendentes: %v", got)
-	}
-	expect(t, e.w.admin.do("POST", "/api/v1/automation/lane-drafts/"+ds[0]["id"].(string)+"/discard", nil), 204)
-	// Envio pausado pelo administrador também barra a aprovação.
-	expect(t, e.w.admin.do("POST", "/api/v1/automation/pause", map[string]any{"paused": true, "reason": "teste"}), 204)
-	r = e.w.admin.do("POST", "/api/v1/automation/lane-drafts/"+ds[1]["id"].(string)+"/approve", map[string]any{})
-	expect(t, r, 422)
 }

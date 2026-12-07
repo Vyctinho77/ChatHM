@@ -9,7 +9,6 @@ import (
 
 	"github.com/vyctinho77/chathm/backend/internal/audit"
 	"github.com/vyctinho77/chathm/backend/internal/conversations"
-	"github.com/vyctinho77/chathm/backend/internal/media"
 	"github.com/vyctinho77/chathm/backend/internal/platform/database"
 
 	"github.com/jackc/pgx/v5"
@@ -203,43 +202,18 @@ func (s *Service) process(ctx context.Context, id string, st Settings) outcome {
 		}
 		cv = ch.vars()
 	}
-	var att *media.Processed
-	if docID != "" {
-		d, ref, derr := s.guardDocument(ctx, docID, contactID)
-		if derr != nil {
-			s.mark(ctx, id, StatusApproved, "")
-			return outcomeWait
-		}
-		if ref != nil {
-			s.mark(ctx, id, StatusSkipped, ref.Message)
-			s.record(ctx, "automation.skipped", id, map[string]any{"code": ref.Code})
-			return outcomeSkipped
-		}
-		var key string
-		if err := s.db.QueryRow(ctx, `SELECT storage_key FROM automation_documents WHERE id = $1`, docID).Scan(&key); err != nil {
-			s.mark(ctx, id, StatusFailed, "O documento não está mais na biblioteca.")
-			return outcomeFailed
-		}
-		data, err := s.store.Get(ctx, key)
-		if err != nil {
-			s.mark(ctx, id, StatusFailed, "Não foi possível ler o documento da biblioteca.")
-			return outcomeFailed
-		}
-		p, err := s.media.ProcessInbound(ctx, media.Document, data, d.Name, "application/pdf") // valida e varre de novo
-		if err != nil {
-			s.mark(ctx, id, StatusFailed, "O documento foi recusado pela validação de segurança.")
-			return outcomeFailed
-		}
-		att = &p
+	if docID != "" { // anexo de PDF saiu do ChatHM: o que ficou na fila com anexo não sai sem ele
+		s.mark(ctx, id, StatusSkipped, "A biblioteca de PDFs foi removida: este envio tinha um anexo e não foi enviado.")
+		s.record(ctx, "automation.skipped", id, map[string]any{"code": "document_removed"})
+		return outcomeSkipped
 	}
-	// A leitura/validação do PDF pode levar tempo: revalida pausa, autonomia e permissões antes de sair.
 	if st, result, ready = s.dispatchPolicy(ctx, id, category, text, tokenID, manual, chargeID != ""); !ready {
 		return result
 	}
 	msgID := uuid.NewString()
 	msg, err := s.convs.SendAutomated(ctx, conversations.AutomatedSend{
 		ID: msgID, ContactID: contactID, Author: Author(st.Signature), Text: RenderCharge(text, info.Name, st.OfficeFields, cv, false),
-		Att: att, Provider: provider, App: app, Agent: s.agentName(ctx, tokenID), SendID: id, ActorID: creator,
+		Provider: provider, App: app, Agent: s.agentName(ctx, tokenID), SendID: id, ActorID: creator,
 	})
 	var blocked *conversations.ErrAutomatedBlocked
 	switch {
@@ -263,7 +237,7 @@ func (s *Service) process(ctx context.Context, id string, st Settings) outcome {
 		return outcomeFailed
 	}
 	_, _ = s.db.Exec(ctx, `UPDATE automation_sends SET status = 'sent', sent_at = $2, message_id = $3::uuid, status_detail = '', updated_at = now() WHERE id = $1`, id, s.now(), msgID)
-	s.record(ctx, "automation.sent", id, map[string]any{"contactId": contactID, "category": category, "provider": provider, "hasDocument": docID != "", "chargeId": chargeID})
+	s.record(ctx, "automation.sent", id, map[string]any{"contactId": contactID, "category": category, "provider": provider, "chargeId": chargeID})
 	return outcomeSent
 }
 
@@ -291,10 +265,9 @@ func (s *Service) dispatchPolicy(ctx context.Context, id, category, text, tokenI
 		s.record(ctx, "automation.skipped", id, map[string]any{"code": ref.Code})
 		return st, outcomeSkipped, false
 	}
-	if !manual && (cat.Level != LevelAutomatic || len(flags) > 0) {
-		_, _ = s.db.Exec(ctx, `UPDATE automation_sends SET status='pending_approval', scheduled_for=NULL, flags=$2,
-			status_detail='Revisão necessária pelas regras atuais do assunto.', updated_at=now() WHERE id=$1 AND status='sending'`, id, nonNil(flags))
-		s.record(ctx, "automation.review_required", id, map[string]any{"level": cat.Level, "flags": flags})
+	if len(flags) > 0 {
+		s.mark(ctx, id, StatusSkipped, "O texto tem termo de pressão e não há aprovação humana para liberar.")
+		s.record(ctx, "automation.skipped", id, map[string]any{"code": "revisao", "flags": flags})
 		return st, outcomeSkipped, false
 	}
 	if tokenID != "" || !manual {

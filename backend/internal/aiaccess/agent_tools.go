@@ -71,8 +71,8 @@ func laneView(l automation.Lane) map[string]any {
 		domains = strings.Join(l.AllowedDomains, ", ")
 	}
 	return map[string]any{
-		"key": l.Key, "label": l.Label, "enabled": l.Enabled, "mode": l.Mode,
-		"modeNote":    "shadow = o que você enviar vira rascunho e nada vai ao cliente; live = envia de verdade",
+		"key": l.Key, "label": l.Label, "enabled": l.Enabled,
+
 		"canInitiate": l.CanInitiate, "onlyInQueue": l.SegmentID != "",
 		"limits":      map[string]any{"maxTurnsPerConversation": l.MaxTurns, "maxConsecutiveWithoutReply": l.MaxConsecutive, "perContactPerDay": l.ContactDaily, "humanQuietMinutes": l.HumanQuietMinutes},
 		"ignoreHuman": l.IgnoreHuman,

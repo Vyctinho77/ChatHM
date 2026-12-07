@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/vyctinho77/chathm/backend/internal/conversations"
-	"github.com/vyctinho77/chathm/backend/internal/media"
 )
 
 // Atendente autônomo: a IA age como um atendente. Sem categorias, sem aprovação, sem texto pronto, e pode responder
@@ -31,11 +30,8 @@ type AttendInput struct {
 	// ConversationID: a conversa a que a IA responde. Obrigatória (ou implícita pela conversa aberta do contato) para token preso a uma raia.
 	ConversationID string
 	Text           string
-	DocumentID     string
 	// Sources: as páginas que a IA consultou para responder (mostradas ao cliente no fim da mensagem).
 	Sources []Source
-	// reviewed: rascunho da raia aprovado por uma pessoa (só ApproveDraft define; não existe pelo MCP).
-	reviewed bool
 }
 
 type AttendResult struct {
@@ -105,19 +101,10 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 	if recent >= attendPer10Min || today >= attendPerDay {
 		return AttendResult{}, refuse("rate", "Limite de velocidade atingido (%d mensagens em 10 minutos, %d por dia) para proteger o número do WhatsApp. Tente de novo em alguns minutos.", attendPer10Min, attendPerDay)
 	}
-	if a.Lane != "" && in.reviewed {
-		final, lerr := s.applyReviewed(ctx, a, in, text)
+	if a.Lane != "" {
+		final, lerr := s.applyLane(ctx, a, in, text)
 		if lerr != nil {
 			return AttendResult{}, lerr
-		}
-		text = final
-	} else if a.Lane != "" {
-		final, shadow, lerr := s.applyLane(ctx, a, in, text)
-		if lerr != nil {
-			return AttendResult{}, lerr
-		}
-		if shadow != nil {
-			return *shadow, nil
 		}
 		text = final // já com as fontes
 	} else {
@@ -129,32 +116,9 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 	if n := utf8.RuneCountInString(text); n > attendMaxRunes {
 		return AttendResult{}, refuse("text", "Com as fontes a mensagem passaria de %d caracteres; escreva menos ou cite menos fontes.", attendMaxRunes)
 	}
-	var att *media.Processed
-	if in.DocumentID != "" {
-		d, ref, derr := s.guardDocument(ctx, in.DocumentID, in.ContactID)
-		if derr != nil {
-			return AttendResult{}, derr
-		}
-		if ref != nil {
-			return AttendResult{}, ref
-		}
-		var key string
-		if err := s.db.QueryRow(ctx, `SELECT storage_key FROM automation_documents WHERE id = $1`, in.DocumentID).Scan(&key); err != nil {
-			return AttendResult{}, refuse("document", "O documento não está mais na biblioteca.")
-		}
-		data, err := s.store.Get(ctx, key)
-		if err != nil {
-			return AttendResult{}, refuse("document", "Não foi possível ler o documento da biblioteca.")
-		}
-		p, err := s.media.ProcessInbound(ctx, media.Document, data, d.Name, "application/pdf")
-		if err != nil {
-			return AttendResult{}, refuse("document", "O documento foi recusado pela validação de segurança.")
-		}
-		att = &p
-	}
 	msgID := uuid.NewString()
 	msg, err := s.convs.SendAutomated(ctx, conversations.AutomatedSend{
-		ID: msgID, ContactID: in.ContactID, Author: Author(st.Signature), Text: text, Att: att,
+		ID: msgID, ContactID: in.ContactID, Author: Author(st.Signature), Text: text,
 		Provider: a.Provider, App: a.App, Agent: a.Agent, Attend: true, ActorID: a.UserID, Lane: a.Lane,
 	})
 	var blocked *conversations.ErrAutomatedBlocked
@@ -168,7 +132,7 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 	case err != nil:
 		return AttendResult{}, err
 	}
-	s.record(ctx, "automation.attend.send", msgID, map[string]any{"lane": a.Lane, "contactId": in.ContactID, "provider": a.Provider, "tokenId": a.TokenID, "length": utf8.RuneCountInString(text), "hasDocument": in.DocumentID != ""})
+	s.record(ctx, "automation.attend.send", msgID, map[string]any{"lane": a.Lane, "contactId": in.ContactID, "provider": a.Provider, "tokenId": a.TokenID, "length": utf8.RuneCountInString(text)})
 	return AttendResult{MessageID: msgID, Status: "enviado"}, nil
 }
 

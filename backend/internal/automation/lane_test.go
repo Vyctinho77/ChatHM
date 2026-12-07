@@ -8,7 +8,7 @@ import (
 var t0 = time.Date(2026, 11, 18, 14, 0, 0, 0, time.UTC)
 
 func baseLane() Lane {
-	return Lane{Key: "certificado", Label: "Certificado digital", Enabled: true, Mode: LaneLive, MaxTurns: 8, MaxConsecutive: 2, ContactDaily: 6,
+	return Lane{Key: "certificado", Label: "Certificado digital", Enabled: true, MaxTurns: 8, MaxConsecutive: 2, ContactDaily: 6,
 		HumanQuietMinutes: 60}
 }
 

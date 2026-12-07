@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, ChevronDown, Clock3, FileText, Pause, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, Clock3, Pause, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Alert, Button, IconButton } from "@/components/ui";
 import { ProviderLogo } from "@/components/ProviderLogo";
 import { FormattedText } from "@/components/FormattedText";
@@ -15,18 +15,17 @@ import { LanesTab } from "./LanesTab";
 
 type Send = {
   id: string; createdAt: string; category: string; categoryLabel: string; reason: string; text: string; preview: string;
-  contactId: string; contactName: string; documentName?: string; status: string; statusDetail?: string; flags: string[];
+  contactId: string; contactName: string; status: string; statusDetail?: string; flags: string[];
   provider: string; app: string; edited: boolean; scheduledFor?: string; sentAt?: string; chargeLabel?: string;
 };
-type Overview = { pending: number; queued: number; sentToday: number; sentLastHour: number; failed: number; hourlyCap: number; dailyCap: number; paused: boolean; pausedReason: string; whatsappReady: boolean; masterOn: boolean };
-type Category = { key: string; label: string; enabled: boolean; level: number; windowStart: string; windowEnd: string; weekdays: number[]; minIntervalDays: number; guidelines: string };
+type Overview = { queued: number; sentToday: number; sentLastHour: number; failed: number; hourlyCap: number; dailyCap: number; paused: boolean; pausedReason: string; whatsappReady: boolean; masterOn: boolean };
+type Category = { key: string; label: string; enabled: boolean; windowStart: string; windowEnd: string; weekdays: number[]; minIntervalDays: number; guidelines: string };
 type Settings = { paused: boolean; pausedReason: string; signature: string; hourlyCap: number; dailyCap: number; gapMinSeconds: number; gapMaxSeconds: number; dialogHours: number; clientDaily: number; timezone: string; allowedDomains: string[]; officeFields: Record<string, string> };
 
 const STATUS: Record<string, string> = {
-  pending_approval: "Aguardando aprovação", approved: "Na fila", sending: "Enviando", sent: "Enviado", failed: "Falhou",
-  cancelled: "Cancelado", rejected: "Rejeitado", skipped: "Pulado",
+  approved: "Na fila", sending: "Enviando", sent: "Enviado", failed: "Falhou",
+  cancelled: "Cancelado", skipped: "Pulado",
 };
-const FLAG: Record<string, string> = { pressao: "Termo de pressão: revise com cuidado" };
 const DAYS = ["", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
 const useInvalidate = () => { const qc = useQueryClient(); return () => void qc.invalidateQueries({ queryKey: ["automation"] }); };
@@ -34,7 +33,6 @@ const inputClass = "h-10 min-w-0 rounded-xl border border-line/60 bg-app/50 px-3
 const numberClass = "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 const labelClass = "flex min-w-0 flex-col gap-2 text-xs font-medium text-muted";
 const statusTone: Record<string, string> = {
-  pending_approval: "bg-amber-500/10 text-amber-700 dark:text-amber-200",
   approved: "bg-sky-500/10 text-sky-700 dark:text-sky-200", sending: "bg-sky-500/10 text-sky-700 dark:text-sky-200",
   sent: "bg-brand/10 text-brand-ink", failed: "bg-danger/10 text-danger",
 };
@@ -57,7 +55,7 @@ export function ActivityPanel() {
   const ov = useQuery({ queryKey: ["automation", "overview"], enabled: !DEMO, queryFn: () => get<Overview>("/automation/overview"), refetchInterval: 5000 });
   const pause = useMutation({ mutationFn: (paused: boolean) => post<void>("/automation/pause", { paused, reason: paused ? "Pausado pelo administrador" : "" }), onSuccess: inv });
   const o = ov.data;
-  const hasActivity = !!o && o.pending + o.queued + o.sentToday + o.failed > 0;
+  const hasActivity = !!o && o.queued + o.sentToday + o.failed > 0;
   return (
     <div>
       {o && (
@@ -72,16 +70,15 @@ export function ActivityPanel() {
       {DEMO && <p className="text-sm text-muted">Os envios automáticos não estão disponíveis nesta demonstração.</p>}
       {o?.paused && <div className="mt-3"><Alert>Envios pausados. {o.pausedReason}</Alert></div>}
       {o && !o.whatsappReady && <div className="mt-3"><Alert tone="info">O WhatsApp está desconectado: a fila espera a conexão.</Alert></div>}
-      {ov.isPending && !DEMO && <div aria-label="Carregando resumo" className="grid grid-cols-2 gap-5 pb-5 sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>}
+      {ov.isPending && !DEMO && <div aria-label="Carregando resumo" className="grid grid-cols-2 gap-5 pb-5 sm:grid-cols-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>}
       {o && hasActivity && (
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-5 border-b border-line/60 pb-5 pt-2 text-sm sm:grid-cols-4">
-          {([["Para aprovar", o.pending], ["Na fila", o.queued], ["Enviados hoje", o.sentToday], ["Falhas", o.failed]] as const).map(([k, v]) => (
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-5 border-b border-line/60 pb-5 pt-2 text-sm sm:grid-cols-3">
+          {([["Na fila", o.queued], ["Enviados hoje", o.sentToday], ["Falhas", o.failed]] as const).map(([k, v]) => (
             <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className={cn("mt-1 text-2xl font-semibold tabular-nums", k === "Falhas" && v > 0 && "text-danger")}>{v}{k === "Enviados hoje" && <span className="ml-1.5 text-xs font-normal text-muted">/ {o.dailyCap}</span>}</dd></div>
           ))}
         </dl>
       )}
-      {!!o?.pending && <section className="pt-5"><h2 className="mb-2 text-sm font-semibold">Para aprovar</h2><SendList status="pending_approval" approval /></section>}
-      <section className="pt-5"><h2 className="mb-2 text-sm font-semibold">Fila e histórico</h2><SendList status="" /></section>
+      <section className="pt-5"><h2 className="mb-2 text-sm font-semibold">Fila e histórico</h2><SendList /></section>
     </div>
   );
 }
@@ -97,41 +94,27 @@ export function RulesPanel() {
   );
 }
 
-function SendList({ status, approval }: { status: string; approval?: boolean }) {
+function SendList() {
   const inv = useInvalidate();
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
-  const q = useQuery({ queryKey: ["automation", "sends", status], enabled: !DEMO, queryFn: async () => (await get<{ sends: Send[] }>(`/automation/sends?limit=100${status ? `&status=${status}` : ""}`)).sends, refetchInterval: 5000 });
+  const q = useQuery({ queryKey: ["automation", "sends"], enabled: !DEMO, queryFn: async () => (await get<{ sends: Send[] }>(`/automation/sends?limit=100`)).sends, refetchInterval: 5000 });
   const act = useMutation({
-    mutationFn: async (v: { kind: "approve" | "reject" | "cancel" | "retry"; id: string; text?: string }) => {
+    mutationFn: async (v: { kind: "cancel" | "retry"; id: string }) => {
       if (v.kind === "retry") return post<void>(`/automation/sends/${v.id}/retry`);
-      const body = v.kind === "approve" ? { ids: [v.id], edits: v.text !== undefined ? { [v.id]: v.text } : {} } : { ids: [v.id] };
-      const r = await post<{ refused?: Record<string, string> }>(`/automation/sends/${v.kind}`, body);
+      const r = await post<{ refused?: Record<string, string> }>("/automation/sends/cancel", { ids: [v.id] });
       const why = r?.refused?.[v.id];
       if (why) throw new Error(why);
     },
-    onSuccess: () => { setError(""); setEditing(null); inv(); },
+    onSuccess: () => { setError(""); inv(); },
     onError: (e) => setError(errorMessage(e)),
-  });
-  const batch = useMutation({
-    mutationFn: async () => {
-      const ids = (q.data ?? []).filter((s) => s.flags.length === 0).map((s) => s.id);
-      const result = await post<{ refused?: Record<string, string> }>("/automation/sends/approve", { ids });
-      const refused = Object.values(result.refused ?? {});
-      if (refused.length) throw new Error(`${refused.length} pedido(s) não foram aprovados. ${refused[0]}`);
-    },
-    onSuccess: () => setError(""), onError: (e) => setError(errorMessage(e)), onSettled: inv,
   });
   if (q.isPending) return <Skeleton className="h-24 w-full" />;
   if (q.isError) return <Alert>Não foi possível carregar os envios. <button className="underline" onClick={() => void q.refetch()}>Tentar novamente</button></Alert>;
   const list = q.data ?? [];
-  if (list.length === 0) return <EmptyState icon={approval ? <CheckCheck /> : <Clock3 />} title={approval ? "Tudo em dia" : "Nenhum envio por aqui"} description={approval ? "Os pedidos que precisarem da sua revisão aparecerão aqui." : "Acompanhe aqui os próximos envios e o histórico dos avisos da IA."} />;
+  if (list.length === 0) return <EmptyState icon={<Clock3 />} title="Nenhum envio por aqui" description="Acompanhe aqui os próximos envios e o histórico dos avisos da IA." />;
   return (
     <div>
       {error && <Alert>{error}</Alert>}
-      {approval && list.length > 1 && list.some((s) => s.flags.length === 0) && (
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-3 border-b border-line/60 pb-4"><p className="text-xs text-muted">{list.length} pedidos para revisar</p><Button variant="ghost" loading={batch.isPending} disabled={act.isPending} className="text-brand-ink" onClick={() => batch.mutate()}><CheckCheck className="size-4" />Aprovar sem avisos</Button></div>
-      )}
       {list.map((s) => (
         <article key={s.id} aria-label={`Envio para ${s.contactName}`} className="border-b border-line/60 py-5 first:pt-0 last:border-b-0">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -141,22 +124,11 @@ function SendList({ status, approval }: { status: string; approval?: boolean }) 
             </div>
             <span className={cn("shrink-0 rounded-full px-2 py-1 text-[10px] font-medium", statusTone[s.status] ?? "bg-elevated text-muted")}>{STATUS[s.status] ?? s.status}</span>
           </div>
-          {editing?.id === s.id ? (
-            <textarea aria-label={`Mensagem para ${s.contactName}`} value={editing.text} onChange={(e) => setEditing({ id: s.id, text: e.target.value })} rows={5} className={cn(inputClass, "mt-4 h-auto w-full resize-y py-3 leading-relaxed")} />
-          ) : (
-            <p className="mt-4 whitespace-pre-wrap break-words border-l-2 border-brand/30 pl-3 text-[13px] leading-relaxed"><FormattedText text={s.preview || s.text} /></p>
-          )}
+          <p className="mt-4 whitespace-pre-wrap break-words border-l-2 border-brand/30 pl-3 text-[13px] leading-relaxed"><FormattedText text={s.preview || s.text} /></p>
           <p className="mt-3 text-[11px] leading-relaxed text-muted">Motivo: {s.reason}</p>
-          {s.documentName && <p className="mt-2 flex items-center gap-1.5 text-xs text-muted"><FileText className="size-3.5 shrink-0" />{s.documentName}</p>}
           {s.chargeLabel && <p className="mt-2 text-xs text-muted">Cobrança: {s.chargeLabel}</p>}
-          {s.flags.map((f) => <p key={f} className="mt-2 flex items-center gap-1.5 text-xs text-danger"><TriangleAlert className="size-3.5" />{FLAG[f] ?? f}</p>)}
           {s.statusDetail && <p className="mt-2 text-xs text-muted">{s.statusDetail}</p>}
           <div className="mt-4 flex flex-wrap gap-2">
-            {s.status === "pending_approval" && (<>
-              <Button loading={act.isPending} disabled={batch.isPending} onClick={() => act.mutate({ kind: "approve", id: s.id, text: editing?.id === s.id ? editing.text : undefined })}><Check className="size-4" />{editing?.id === s.id ? "Editar e aprovar" : "Aprovar"}</Button>
-              {editing?.id === s.id ? <Button variant="ghost" onClick={() => setEditing(null)}>Cancelar edição</Button> : <Button variant="ghost" onClick={() => setEditing({ id: s.id, text: s.text })}><Pencil className="size-3.5" />Editar</Button>}
-              <Button variant="ghost" disabled={act.isPending || batch.isPending} className="text-muted hover:text-danger" onClick={() => act.mutate({ kind: "reject", id: s.id })}><X className="size-3.5" />Rejeitar</Button>
-            </>)}
             {s.status === "approved" && <Button variant="ghost" disabled={act.isPending} className="text-muted" onClick={() => act.mutate({ kind: "cancel", id: s.id })}>Cancelar envio</Button>}
             {(s.status === "failed" || s.status === "skipped") && <Button variant="ghost" disabled={act.isPending} className="text-brand-ink" onClick={() => act.mutate({ kind: "retry", id: s.id })}><RotateCcw className="size-3.5" />Tentar de novo</Button>}
           </div>
@@ -190,21 +162,10 @@ function CategoryRow({ c, onSave, busy }: { c: Category; onSave: (c: Category) =
       <div className="flex items-start gap-4">
       <details className="group min-w-0 flex-1">
         <summary className="flex cursor-pointer list-none items-start justify-between gap-3 rounded-sm [&::-webkit-details-marker]:hidden">
-          <span><span className="block text-sm font-medium">{c.label}</span><span className="mt-1.5 block text-[11px] leading-relaxed text-muted">{d.enabled ? d.level === 3 ? "Automático" : "Com aprovação" : "Desativado"} · {d.windowStart} às {d.windowEnd}{dirty && <span className="ml-2 text-brand-ink">Não salvo</span>}</span></span>
+          <span><span className="block text-sm font-medium">{c.label}</span><span className="mt-1.5 block text-[11px] leading-relaxed text-muted">{d.enabled ? "Automático" : "Desativado"} · {d.windowStart} às {d.windowEnd}{dirty && <span className="ml-2 text-brand-ink">Não salvo</span>}</span></span>
           <ChevronDown className="mt-1 size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
         </summary>
         <div className="mt-5 flex flex-col gap-4">
-      <label className={cn(labelClass, "max-w-sm")}>
-        <span>Autonomia</span>
-        <span className="relative">
-        <select aria-label={`Autonomia de ${c.label}`} value={d.level} onChange={(e) => setD({ ...d, level: Number(e.target.value) })} className={cn(inputClass, "w-full appearance-none pr-9")}>
-          <option value={1}>Com aprovação</option>
-          <option value={3}>Automático, sem aprovação</option>
-        </select>
-        <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2" />
-        </span>
-        <span className="text-[11px] font-normal leading-relaxed">{d.level === 3 ? "Segue sem aprovação quando as regras permitirem. Conteúdo sinalizado exige revisão." : "Os pedidos aguardam revisão antes de entrar na fila."}</span>
-      </label>
       <div className="grid max-w-lg grid-cols-2 gap-3 sm:grid-cols-3">
         <label className={labelClass}>Das<input type="time" value={d.windowStart} onChange={(e) => setD({ ...d, windowStart: e.target.value })} className={cn(inputClass, "w-full [color-scheme:light] dark:[color-scheme:dark]")} /></label>
         <label className={labelClass}>Até<input type="time" value={d.windowEnd} onChange={(e) => setD({ ...d, windowEnd: e.target.value })} className={cn(inputClass, "w-full [color-scheme:light] dark:[color-scheme:dark]")} /></label>

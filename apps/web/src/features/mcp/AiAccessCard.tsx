@@ -214,7 +214,7 @@ function NewToken({ onClose, allowWrite, allowSend, allowAutomation, allowAttend
             </select>
           </label>
           <fieldset className="flex flex-col gap-2 text-sm">
-            <legend className="mb-1 flex items-center gap-1.5 font-medium">O que o token pode fazer<InfoTip title="Sem envios automáticos">Sem a opção de envios automáticos, a IA nunca envia mensagens sozinha: rascunhos e pedidos só saem com a sua aprovação.</InfoTip></legend>
+            <legend className="mb-1 flex items-center gap-1.5 font-medium">O que o token pode fazer<InfoTip title="Sem envios automáticos">Sem a opção de envios automáticos ou de atendente, a IA nunca envia mensagens ao cliente: ela só lê e organiza.</InfoTip></legend>
             <label className="flex cursor-pointer items-start gap-2.5">
               <input type="radio" name="scope" checked={level === "read"} onChange={() => setLevel("read")} className="mt-1 accent-[var(--c-accent)]" />
               <span className="flex items-center gap-1.5 font-medium">Só ler (recomendado)<InfoTip title="Só ler">Conversas, mensagens, contatos, filas, etiquetas e agenda que <strong>você</strong> já enxerga. Nada é alterado nem enviado.</InfoTip></span>
@@ -222,15 +222,8 @@ function NewToken({ onClose, allowWrite, allowSend, allowAutomation, allowAttend
             <label className={cn("flex items-start gap-2.5", allowWrite ? "cursor-pointer" : "opacity-60")}>
               <input type="radio" name="scope" checked={level === "write"} disabled={!allowWrite} onChange={() => setLevel("write")} className="mt-1 accent-[var(--c-accent)]" />
               <span>
-                <span className="flex items-center gap-1.5 font-medium">Ler, alterar e deixar rascunhos<InfoTip title="Ler, alterar e deixar rascunhos">Além de ler: etiqueta, acrescenta observações, renomeia contatos, adia, cria lembretes e compromissos, transfere conversas e deixa rascunhos de resposta para você revisar.</InfoTip></span>
+                <span className="flex items-center gap-1.5 font-medium">Ler e alterar<InfoTip title="Ler e alterar">Além de ler: etiqueta, acrescenta observações, renomeia contatos, adia, cria lembretes e compromissos, e transfere conversas.</InfoTip></span>
                 {!allowWrite && <span className="block text-xs text-muted">Precisa ser liberado por um administrador.</span>}
-              </span>
-            </label>
-            <label className={cn("flex items-start gap-2.5", allowSend ? "cursor-pointer" : "opacity-60")}>
-              <input type="radio" name="scope" checked={level === "send"} disabled={!allowSend} onChange={() => setLevel("send")} className="mt-1 accent-[var(--c-accent)]" />
-              <span>
-                <span className="flex items-center gap-1.5 font-medium">Tudo isso e pedir envios (você aprova)<InfoTip title="Pedir envios">A IA pode pedir o envio de uma mensagem ao cliente, mas ela só sai quando você clicar em Enviar na conversa.</InfoTip></span>
-                {!allowSend && <span className="block text-xs text-muted">Precisa ser liberado por um administrador.</span>}
               </span>
             </label>
             <label className={cn("flex items-start gap-2.5", allowAutomation && allowSend ? "cursor-pointer" : "opacity-60")}>
@@ -335,12 +328,12 @@ export function AiAccessCard() {
         <details id="mcp-permissions" className="group/options scroll-mt-6">
           <summary className="flex cursor-pointer list-none items-center gap-3 py-5 [&::-webkit-details-marker]:hidden">
             <Settings2 className="size-4 shrink-0 text-muted" />
-            <span className="flex-1"><span className="block text-sm font-medium">Permissões</span><span className="mt-0.5 block text-xs text-muted">{s.allowWrite ? "Alterações permitidas" : "Somente leitura"}{s.allowSend ? " · Pedidos de envio liberados" : ""}{s.allowAutomation ? " · Envios automáticos liberados" : ""}{s.allowAttend ? " · Atendente autônomo liberado" : ""}</span></span>
+            <span className="flex-1"><span className="block text-sm font-medium">Permissões</span><span className="mt-0.5 block text-xs text-muted">{s.allowWrite ? "Alterações permitidas" : "Somente leitura"}{s.allowAutomation ? " · Envios automáticos liberados" : ""}{s.allowAttend ? " · Atendente autônomo liberado" : ""}</span></span>
             <ChevronDown className="size-4 text-muted transition-transform group-open/options:rotate-180 motion-reduce:transition-none" />
           </summary>
           <div className="divide-y divide-line/60 border-t border-line/60 pb-4">
             <Toggle checked={s.allowWrite} disabled={save.isPending} onChange={v => change({ allowWrite: v })} label="Permitir alterações" info={{ body: "Etiquetas, observações, lembretes, agenda e rascunhos, conforme os acessos da pessoa que conectou o assistente." }} />
-            <Toggle checked={s.allowSend} disabled={save.isPending || !s.allowWrite} onChange={v => change({ allowSend: v })} label="Permitir pedidos de envio" hint={s.allowWrite ? undefined : "Requer alterações"} info={{ body: "O assistente sugere a mensagem e você decide se envia." }} />
+            <Toggle checked={s.allowSend} disabled={save.isPending || !s.allowWrite} onChange={v => change({ allowSend: v })} label="Permitir envios pela IA" hint={s.allowWrite ? undefined : "Requer alterações"} info={{ body: "Libera os envios automáticos e o atendente autônomo (cada um tem a sua chave). Quem silencia a IA em uma conversa sempre tem a palavra final." }} />
             <Toggle checked={!!s.allowAutomation} disabled={save.isPending || !s.allowSend} onChange={v => change({ allowAutomation: v })} label="Permitir envios automáticos" hint={s.allowSend ? undefined : "Requer pedidos de envio"} info={{ body: "A IA inicia avisos aos clientes. Na aba Regras, escolha quais podem enviar sem aprovação." }} />
             <Toggle checked={!!s.allowAttend} disabled={save.isPending || !s.allowSend} onChange={v => { if (v) { setError(""); setConfirmAttend(true); } else change({ allowAttend: false }); }} label="Permitir atendente autônomo" hint={s.allowSend ? undefined : "Requer pedidos de envio"} info={{ body: "Permite que a IA envie e responda sem aprovação, como um atendente. As proteções do servidor continuam valendo." }} />
             {s.allowAutomation && <Link to="/integracoes/mcp?aba=regras" className="block py-2 text-xs font-medium text-brand-ink hover:underline">Definir assuntos e autonomia de envio</Link>}
@@ -406,8 +399,8 @@ export function AiAccessCard() {
       {admin && enabled && confirmAttend && <Modal open onClose={() => { if (!save.isPending) setConfirmAttend(false); }} title="Ativar autonomia total da IA?" className="max-w-lg">
         <div className="space-y-4 text-[13px] leading-relaxed">
           {error && <Alert>{error}</Alert>}
-          <p>A IA conectada com permissão de atendente poderá <strong>enviar mensagens e responder aos clientes sem sua aprovação</strong>, inclusive quando você estiver fora do app.</p>
-          <p className="text-muted">Nesse modo, ela usa texto livre e não depende dos assuntos, horários e aprovações configurados para os avisos automáticos.</p>
+          <p>A IA conectada com permissão de atendente poderá <strong>enviar mensagens e responder aos clientes</strong>, inclusive quando você estiver fora do app.</p>
+          <p className="text-muted">Nesse modo, ela usa texto livre e não depende dos assuntos e horários configurados para os avisos automáticos.</p>
           <div className="border-y border-line/60 py-3">
             <p className="font-medium">As proteções do servidor continuam ativas</p>
             <ul className="mt-2 list-disc space-y-1 pl-4 text-muted">
@@ -442,7 +435,7 @@ function TokenLane({ token, onError }: { token: AiToken; onError: (m: string) =>
   });
   return (
     <label className="flex shrink-0 flex-col gap-1 text-[11px] text-muted">
-      <span className="flex items-center gap-1">Raia da IA<InfoTip title="Raia da IA">Presa a uma raia, este token só age pelas regras dela (modo sombra ou valendo, fila, limites). Sem raia, é o atendente livre de antes. Configure as raias na aba Regras.</InfoTip></span>
+      <span className="flex items-center gap-1">Raia da IA<InfoTip title="Raia da IA">Presa a uma raia, este token só age pelas regras dela (fila, limites). Sem raia, é o atendente livre de antes. Configure as raias na aba Regras.</InfoTip></span>
       <select aria-label={`Raia de ${token.name}`} value={token.lane ?? ""} disabled={bind.isPending || lanes.isPending} onChange={(e) => bind.mutate(e.target.value)} className="h-8 max-w-44 rounded-lg border border-line/60 bg-app/50 px-2 text-xs text-fg outline-none focus:border-brand">
         <option value="">Sem raia (livre)</option>
         {(lanes.data ?? []).map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
