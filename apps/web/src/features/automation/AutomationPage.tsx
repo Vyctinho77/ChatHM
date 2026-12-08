@@ -8,7 +8,7 @@ import { AiIcon } from "@/components/AiIcon";
 import { InfoTip } from "@/components/InfoTip";
 import { providerLabel } from "@/lib/providers";
 import { Skeleton } from "@/components/Skeleton";
-import { api, del, errorMessage, get, post } from "@/lib/api";
+import { api, errorMessage, get, post } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { DEMO } from "@/lib/env";
 import { LanesTab } from "./LanesTab";

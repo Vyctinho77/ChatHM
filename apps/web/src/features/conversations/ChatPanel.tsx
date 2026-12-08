@@ -28,7 +28,6 @@ import { TransferMenu } from "./TransferMenu";
 import { endHint, endLabel } from "./closeOptions";
 import { useEndFlow } from "./useEndFlow";
 import { useTransferFlow } from "./transferFlow";
-import { DEMO } from "@/lib/env";
 import { DeleteDialog, ForwardDialog, MessageInfoDialog, MessageMenu } from "./MessageActions";
 import { nextReaction } from "./reactions";
 import { pushNotice } from "@/lib/notices";
