@@ -1,6 +1,6 @@
 # Blueprint v2: agentes de IA no ChatHM (MCP + Atendimento por IA em um só lugar)
 
-Status: **decisões tomadas em 04/12/2026 (seção 11); fase 0 (telemetria) implementada, o resto é plano.** Escrito em 04/12/2026 a partir de `mcp.md`, `mcp-automacao.md`, `mcp-raia.md`,
+Status: **fases 0 a 6 entregues e publicadas em 07/12/2026 (commit `53e954f`, migração 50).** Decisões de 04/12/2026 na seção 11; o que ainda falta está em `maturidade.md`. Escrito em 04/12/2026 a partir de `mcp.md`, `mcp-automacao.md`, `mcp-raia.md`,
 `mcp-autonomia-grok.md`, do código (`backend/internal/aiaccess`, `backend/internal/automation`, `apps/web/src/features/{mcp,automation}`) e do
 uso real em produção (seção 2). As decisões que dependem de você estão na seção 11.
 

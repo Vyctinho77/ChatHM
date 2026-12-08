@@ -1,6 +1,6 @@
 # Corretor de acentos do campo de mensagem
 
-Status: em desenvolvimento na branch `claude/corretor-acentos` (ainda não publicado). Código em `apps/web/src/features/conversations/`.
+Status: **publicado e em uso** (o dicionário `ptValid.bin` vai na imagem de produção). Código em `apps/web/src/features/conversations/`.
 
 ## O que faz
 

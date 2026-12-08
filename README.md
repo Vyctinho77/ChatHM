@@ -1,37 +1,51 @@
 # ChatHM
 
-Central web de atendimento para escritórios contábeis, conectada ao WhatsApp, com
-classificação automática de mensagens e distribuição por equipe.
+Central web de atendimento para escritórios contábeis, conectada ao WhatsApp por QR Code: recebe as mensagens dos clientes,
+classifica e distribui por equipe, e deixa agentes de IA (Grok, Claude e outros, por MCP) trabalharem junto da equipe, sempre dentro de paredes
+que o servidor aplica.
 
-> MVP de um escritório, com arquitetura preparada para evolução.
-> Blueprint completo: [`docs/blueprint.md`](docs/blueprint.md) · Arquitetura: [`docs/architecture.md`](docs/architecture.md) · API: [`docs/api.md`](docs/api.md) · Frontend: [`docs/frontend.md`](docs/frontend.md)
+> **Estado em 08/12/2026:** em produção em um escritório, com a versão publicada no commit `53e954f` e o banco na migração **50**.
+> É um produto de **uma instância por escritório** (cada cliente tem o próprio servidor, banco e número de WhatsApp).
+> Maturidade por área, riscos e o que falta: [`docs/maturidade.md`](docs/maturidade.md).
+
+## O que o sistema faz hoje
+
+- **Atendimento:** conversas em tempo real, filas por equipe, classificação por palavras-chave, atribuição atômica ao primeiro que responde,
+  transferência, adiar, lembretes, participantes extras, etiquetas, busca, grupos, reações, figurinhas.
+- **Mídia:** texto, áudio (gravação no navegador e transcrição local com whisper), imagens (com HD), documentos com prévia de PDF, localização e anexos
+  cifrados em repouso.
+- **Equipe:** perfis admin/gestor/atendente, equipes, presença, chat interno, agenda de compromissos e prazos, troca rápida de perfil.
+- **Escrita:** corretor de acentos e erros de digitação no campo de mensagem, com medição de uso.
+- **Agentes de IA** (`/integracoes/mcp`, tela "Agentes de IA"): servidor MCP (Streamable HTTP, token Bearer) com **perfis** derivados dos escopos
+  (leitor, operador, atendente, financeiro, completo), **raias** (atendente autônomo com paredes), **envios automáticos e cobranças** com regras do
+  servidor, botão de **silenciar a IA** por conversa e política de **presença** (respeitar ou coexistir com a equipe). A IA nunca vê CPF e outros
+  dados sensíveis de pessoa física, nem segredos. Conexão guiada para o Grok (`allowed_tools` pronto). Detalhes em [`docs/mcp-blueprint-v2.md`](docs/mcp-blueprint-v2.md).
+- **Operação:** instalação por código de uso único, entrega da instância a outro cliente, MFA obrigatório para administrador em produção.
 
 ## Estrutura
 
 ```
 .
 ├── apps/
-│   └── web/                 # React + TypeScript + Vite + Tailwind + TanStack Query
-├── backend/                 # Monólito modular em Go (chi + pgx)
+│   └── web/                 # React 19 + TypeScript + Vite + Tailwind v4 + TanStack Query
+├── backend/                 # Monólito modular em Go (chi + pgx), 22 pacotes
 │   ├── cmd/
-│   │   ├── api/             # servidor HTTP/WebSocket
+│   │   ├── api/             # servidor HTTP/WebSocket (serve também o front compilado)
 │   │   └── migrate/         # CLI de migrações (goose)
 │   ├── internal/
-│   │   ├── app/             # montagem dos serviços
-│   │   ├── config/          # variáveis de ambiente
-│   │   ├── httpapi/         # roteador, middlewares transversais
-│   │   ├── platform/        # database, httpx, secretbox (AES-GCM), testdb
-│   │   ├── auth/            # login, sessões, Argon2id, CSRF, MFA
-│   │   ├── users/  teams/   # usuários, perfis, equipes
-│   │   ├── audit/           # audit_logs
-│   │   ├── conversations/   # contatos, conversas, mensagens, atribuição
-│   │   ├── segments/        # segmentos, palavras-chave, classificador determinístico
-│   │   ├── tags/            # catálogo de etiquetas
-│   │   ├── realtime/        # WebSocket (eventos para o navegador)
-│   │   ├── whatsapp/        # WhatsAppProvider, Manager, adaptadores wameow (whatsmeow) e fake
-│   │   └── storage/         # anexos em S3 privado
-│   └── migrations/          # SQL versionado (embutido no binário)
-├── docs/
+│   │   ├── app/  config/  httpapi/  platform/   # montagem, ambiente, roteador, banco/cripto/testes
+│   │   ├── auth/  users/  teams/  audit/        # login, sessões, MFA, perfis, equipes, auditoria
+│   │   ├── conversations/  segments/  tags/     # contatos, conversas, mensagens, filas, classificador, etiquetas
+│   │   ├── whatsapp/  media/  storage/  transcribe/   # provedor WhatsApp, mídia, anexos cifrados, whisper
+│   │   ├── realtime/                            # WebSocket e presença da equipe
+│   │   ├── agenda/  internalchat/  writing/     # agenda, chat interno, medição do corretor
+│   │   ├── aiaccess/                            # servidor MCP, tokens, perfis, máscara de dados (egress único)
+│   │   ├── automation/                          # envios automáticos, cobranças, raias, atendente autônomo
+│   │   └── instance/                            # instalação, entrega da instância
+│   └── migrations/          # 50 migrações SQL versionadas e reversíveis (embutidas no binário)
+├── deploy/                  # compose de produção (Caddy/Supabase/Hostinger/Cloudflare) e scripts de troca
+├── docs/                    # documentação (índice abaixo)
+├── scripts/                 # dev (npm run dev), listener da IA (chathm-listen), geradores do dicionário
 ├── docker-compose.yml       # Postgres + MinIO (dev)
 └── Makefile
 ```
@@ -109,11 +123,39 @@ salvo não sobrevive a isso (é uma configuração do navegador, não do ChatHM)
 | `make build` | Binários Go e bundle web |
 | `docker compose --profile full up` | Sobe também a API containerizada |
 
+## Qualidade e testes
+
+- **Go:** ~322 testes (HTTP real contra PostgreSQL real, um banco isolado por teste), `go vet`, `gofmt` e `-race` no CI.
+- **Web:** 64 arquivos de teste (425 casos, Vitest), ESLint, `tsc` e `vite build` no CI.
+- **Migrações:** o CI desce e sobe o ciclo completo (50 migrações) a cada mudança.
+- **Antes de publicar:** rode também `pnpm --filter @chathm/web exec vite build`. O `tsc` e o Vitest não pegaram um import de pacote inexistente
+  na publicação de 07/12; só o `vite build` (o mesmo passo da imagem) pegou.
+- **Não existe ainda:** teste E2E em navegador contra o servidor real, métricas/alertas e backup automático com restauração testada (veja `docs/maturidade.md`).
+
+## Documentação
+
+| Assunto | Onde |
+|---|---|
+| **Maturidade e riscos (leia primeiro)** | [`docs/maturidade.md`](docs/maturidade.md) |
+| Escopo original do MVP, fases 1–5 e o que cada uma entregou | [`docs/blueprint.md`](docs/blueprint.md) |
+| Arquitetura, decisões e módulos | [`docs/architecture.md`](docs/architecture.md) · API: [`docs/api.md`](docs/api.md) · Frontend: [`docs/frontend.md`](docs/frontend.md) |
+| WhatsApp, filas e classificação | [`docs/whatsapp.md`](docs/whatsapp.md) · [`docs/queues.md`](docs/queues.md) · [`docs/atendimento-participantes.md`](docs/atendimento-participantes.md) |
+| Perfis, presença, equipe | [`docs/perfis.md`](docs/perfis.md) · [`docs/presenca.md`](docs/presenca.md) · [`docs/troca-de-perfil.md`](docs/troca-de-perfil.md) |
+| Chat, mídia e escrita | [`docs/audio.md`](docs/audio.md) · [`docs/pdf-preview.md`](docs/pdf-preview.md) · [`docs/emojis.md`](docs/emojis.md) · [`docs/figurinhas.md`](docs/figurinhas.md) · [`docs/corretor.md`](docs/corretor.md) · [`docs/chat-interno.md`](docs/chat-interno.md) |
+| Agenda, adiar, lembretes | [`docs/agenda.md`](docs/agenda.md) · [`docs/adiamento.md`](docs/adiamento.md) · [`docs/lembretes.md`](docs/lembretes.md) |
+| **Agentes de IA (vigente)** | [`docs/mcp-blueprint-v2.md`](docs/mcp-blueprint-v2.md) |
+| Agentes de IA (histórico, antes da v2) | [`docs/mcp.md`](docs/mcp.md) · [`docs/mcp-automacao.md`](docs/mcp-automacao.md) · [`docs/mcp-raia.md`](docs/mcp-raia.md) · [`docs/mcp-autonomia-grok.md`](docs/mcp-autonomia-grok.md) |
+| Publicar (servidor, Supabase, Cloudflare, Hostinger) | [`docs/deploy.md`](docs/deploy.md) · roteiro para o Claude: [`docs/deploy-claude.md`](docs/deploy-claude.md) |
+| Visual: ícones, tipografia, sons | [`docs/icones.md`](docs/icones.md) · [`docs/tipografia.md`](docs/tipografia.md) · [`docs/sons.md`](docs/sons.md) |
+
 ## Roadmap
 
-1. ✅ **Fundação e acesso seguro** — login, sessões, perfis, equipes, MFA de admin (backend).
-2. ✅ **WhatsApp** — QR Code, sessão criptografada, recepção de mensagens em tempo real ([`docs/whatsapp.md`](docs/whatsapp.md)).
-3. ✅ **Segmentação e filas** — classificador determinístico, filas por equipe, atribuição atômica, etiquetas
-   ([`docs/queues.md`](docs/queues.md)).
-4. **Chat completo** — layout em painéis, mídias, temas.
-5. **Validação e piloto** — E2E, backups, LGPD, operação.
+As cinco fases do blueprint original (fundação, WhatsApp, filas, chat completo, validação) estão entregues, exceto parte da última
+(validação operacional). O que está aberto, em ordem de prioridade:
+
+1. **Operação segura:** backup automático com teste de restauração, métricas/alertas e E2E em navegador (a fase 5 do blueprint, ainda incompleta).
+2. **Retenção e LGPD:** política de retenção/exclusão de mensagens e anexos e procedimento de incidente documentado.
+3. **Agentes de IA:** medir o uso real depois da v2 (telemetria já coletada), validar Claude, ChatGPT e Gemini um por vez, decidir como acordar a IA sem
+   webhook (o `chathm-listen` e `GET /mcp/replies` seguem), 👍/👎 nas respostas e o muro de dados secretos para tokens sem raia.
+4. **Mensagens:** figurinhas próprias, tons de pele e lista de quem reagiu; corretor: sugestões nos casos ambíguos e vocabulário do escritório.
+5. **WhatsApp oficial:** a interface `Provider` já permite trocar o adaptador não oficial (whatsmeow) pela API oficial, se o risco de restrição do número pesar.

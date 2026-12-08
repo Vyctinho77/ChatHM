@@ -125,6 +125,15 @@ se houve migração; o estado de coisas que o dono mexe pela tela; e o que ficou
 - **A VPS tem 1 núcleo.** Não rode duas construções ao mesmo tempo. O cache do Docker ocupa espaço (`docker builder prune` limpa; a próxima construção volta a ~2 min).
 - **Esperas**: consulte o estado a cada 15 a 40 s com `Monitor` em vez de dormir um tempo fixo; leia os logs só quando o monitor avisar.
 
+## Lições da publicação de 07/12/2026
+- **Rode o `vite build` antes de pedir a publicação** (`cd apps/web && pnpm exec vite build`). O `tsc` e o Vitest passaram com um import de `react-router-dom` (pacote que o app não usa);
+  só o `vite build` da imagem falhou (`BUILD_FAILED`, sem tocar a produção). Custou uma segunda construção.
+- **`BUILD_FAILED` e `BUILD_OK` saem com código 0**: o projeto auxiliar aparece `exited(0)` nos dois casos. Só o fim dos logs diz qual.
+- **O log é limitado às últimas 300 entradas**: só leia o fim depois que o container sair (`vps_docker_containers` → `Exited`); antes disso ele mostra só o começo da construção.
+- **Tempo medido em 07/12** (cache parcial): o front empacotou em ~11 s, o Go levou ~100 s (mudança grande em `internal/`) e o whisper recompilou por ~2,5 min; construção total ~4,5 min. A troca levou ~13 s (`DEPLOY_OK`).
+- Apague o projeto auxiliar anterior antes de recriar `chathm-release-build` (o nome é o mesmo).
+- Verificação que valeu a pena: rotas removidas devem responder 404 e as protegidas 401; `select max(version_id) from goose_db_version where is_applied` confirma as migrações.
+
 ## Atribuição dos commits
 Siga as instruções da sessão (cada sessão dá as linhas `Co-Authored-By`/`Claude-Session` que entram no fim da mensagem do commit). Não coloque nome de modelo em arquivos do repositório.
 
