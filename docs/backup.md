@@ -1,6 +1,6 @@
 # Backup e restauração
 
-Status: **implementado e testado com banco e destino locais; ainda não ligado na produção** (destino definido: Cloudflare R2; faltam o bucket, o token e a chave age — seção 2).
+Status: **implementado e testado com banco e destino locais; ainda não ligado na produção** (destino: Bunny Storage; faltam as chaves de escrita e a chave age — seção 2).
 O teste de restauração na produção real é o que fecha o item "backup" da [maturidade](maturidade.md).
 
 ## O que é protegido
@@ -24,7 +24,7 @@ Container próprio (`deploy/backup/`, projeto `chathm-backup`), separado do app:
 5. retenção: apaga dumps com mais de `RETENTION_DAYS` (30), **sempre mantendo ao menos 7**;
 6. grava `last-success.txt` e avisa o monitor (`HEARTBEAT_URL`, ex.: healthchecks.io; chama `/fail` se falhar).
 
-Destino escolhido: **Cloudflare R2** (qualquer S3 compatível serve). Use um bucket **privado**, em conta diferente da VPS e do Supabase.
+Destino: S3 compatível (hoje o Bunny Storage). Use um bucket **privado**, em conta diferente da VPS e do Supabase.
 
 ## 1. Gerar as chaves de cifra (uma vez, na sua máquina)
 
@@ -36,12 +36,12 @@ que vai em `AGE_RECIPIENT`. Quem invade a VPS ou o bucket só enxerga dados cifr
 
 ## 2. Ligar na VPS (Hostinger)
 
-1. **Cloudflare R2** (painel → R2 Object Storage): crie o bucket `chathm-backup` (privado; deixe **sem** domínio público nem acesso `r2.dev`).
-   Em *Manage R2 API Tokens* crie um token **Object Read & Write**, restrito **só a esse bucket** (a retenção precisa de exclusão).
-   Anote o *Access Key ID*, o *Secret Access Key* e o endpoint `https://<ID_DA_CONTA>.r2.cloudflarestorage.com`. O R2 não cobra saída de dados, então o teste de restauração é de graça.
+1. **Destino S3** (qualquer um serve; o escolhido é o **Bunny Storage**, zona `hmbackup`, São Paulo, com *Compatibilidade com S3* ligada — recurso em pré-visualização pública):
+   pegue na zona o endpoint S3, a chave de acesso e a chave secreta (use a de **escrita**, não a "somente leitura"). `BACKUP_BUCKET` = nome da zona.
+   Custo: o Bunny cobra mínimo de US$ 1/mês. Opção grátis: Backblaze B2 (10 GB, confira as condições atuais); o R2 da Cloudflare exige ativar e cadastrar cartão.
 2. Construa a imagem: projeto com `deploy/hostinger-backup-build.yml` (troque o commit); espere `BUILD_OK`; apague o projeto.
 3. Crie o projeto `chathm-backup` com `deploy/docker-compose.hostinger-backup.yml` e, no campo de ambiente:
-   `DATABASE_URL` (o mesmo do app), `AGE_RECIPIENT`, `BACKUP_ENDPOINT` (o do R2), `BACKUP_BUCKET`, `BACKUP_ACCESS_KEY`, `BACKUP_SECRET_KEY`
+   `DATABASE_URL` (o mesmo do app), `AGE_RECIPIENT`, `BACKUP_ENDPOINT`, `BACKUP_BUCKET`, `BACKUP_ACCESS_KEY`, `BACKUP_SECRET_KEY`
    e, se quiser alerta, `HEARTBEAT_URL`. Confira o nome do volume dos anexos (`docker volume ls`; normalmente `chathm_attachments`).
 4. Rode um backup na hora para validar: `docker compose -p chathm-backup run --rm backup once` e depois olhe `last-success.txt` no bucket.
 5. Faça o primeiro **teste de restauração** (próxima seção) e registre a data abaixo.
@@ -56,7 +56,7 @@ o script **recusa** rodar se a URL for a de produção):
 ```bash
 export AGE_IDENTITY_FILE=chathm-backup-key.txt
 export RESTORE_DATABASE_URL='postgres://…/descartavel'
-export BACKUP_REMOTE_TYPE=s3 BACKUP_PROVIDER=Cloudflare BACKUP_REGION=auto BACKUP_ENDPOINT=https://<ID_DA_CONTA>.r2.cloudflarestorage.com BACKUP_BUCKET=… BACKUP_ACCESS_KEY=… BACKUP_SECRET_KEY=…
+export BACKUP_REMOTE_TYPE=s3 BACKUP_PROVIDER=Other BACKUP_ENDPOINT=… BACKUP_BUCKET=… BACKUP_ACCESS_KEY=… BACKUP_SECRET_KEY=…
 sh deploy/backup/restore-test.sh
 ```
 Ele baixa o dump mais recente, confere a soma, decifra, restaura, confere que há tabelas, migração aplicada e usuários, e confere uma amostra de anexos no destino.
@@ -76,5 +76,6 @@ Termina com `OK: restauração verificada` (código 0) ou `FALHA` (código ≠ 0
 
 ## Limites conhecidos
 - Perda máxima (RPO): até ~24 h do banco; anexos entram no ciclo seguinte. Para menos, rode mais vezes (`backup.sh once` agendado) ou use PITR do Supabase (plano pago, não verificado aqui).
+- O S3 do Bunny é pré-visualização pública: o primeiro `backup.sh once` real é o teste de compatibilidade (se o rclone reclamar de endereçamento, tente `RCLONE_CONFIG_DEST_FORCE_PATH_STYLE=true`).
 - Não testado aqui: build da imagem Docker (sem daemon no ambiente de desenvolvimento) e o rclone contra um S3 real; os scripts foram exercitados com o backend `local` do rclone.
 - Um dump por dia deixa o banco inteiro na memória do destino por 30 dias: confira a política de retenção/LGPD antes de ampliar o prazo.
