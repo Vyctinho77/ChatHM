@@ -1,5 +1,5 @@
 # Backup automático do ChatHM (Hostinger, Docker Manager). Projeto SEPARADO do app: não reinicia nem muda o app.
-# Uma vez por dia (BACKUP_HOUR): dump cifrado do banco + cópia incremental dos anexos para um S3 compatível (Cloudflare R2, Backblaze B2, AWS...).
+# Uma vez por dia (BACKUP_HOUR): dump cifrado do banco + cópia incremental dos anexos para um S3 compatível (Cloudflare R2 por padrão).
 # A imagem chathm-backup:latest é construída antes, na VPS (veja docs/backup.md). Variáveis no campo "environment" do projeto, nunca no repositório.
 name: chathm-backup
 
@@ -13,8 +13,9 @@ services:
       DATABASE_URL: ${DATABASE_URL:?mesmo DATABASE_URL do app}
       AGE_RECIPIENT: ${AGE_RECIPIENT:?chave PÚBLICA age (a privada fica fora do servidor)}
       BACKUP_REMOTE_TYPE: s3
-      BACKUP_PROVIDER: ${BACKUP_PROVIDER:-Other}
-      BACKUP_ENDPOINT: ${BACKUP_ENDPOINT:?endpoint S3 do destino}
+      BACKUP_PROVIDER: ${BACKUP_PROVIDER:-Cloudflare}
+      BACKUP_REGION: ${BACKUP_REGION:-auto}
+      BACKUP_ENDPOINT: ${BACKUP_ENDPOINT:?endpoint do R2 (https://ID_DA_CONTA.r2.cloudflarestorage.com)}
       BACKUP_BUCKET: ${BACKUP_BUCKET:?bucket do destino}
       BACKUP_ACCESS_KEY: ${BACKUP_ACCESS_KEY:?}
       BACKUP_SECRET_KEY: ${BACKUP_SECRET_KEY:?}
