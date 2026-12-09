@@ -1,6 +1,6 @@
 # Backup e restauração
 
-Status: **banco com backup diário ligado** (09/12/2026), dentro do próprio Supabase, sem custo. **Anexos ainda sem cópia** (veja "Limites").
+Status (09/12/2026): **banco** com backup diário ligado, dentro do próprio Supabase, sem custo. **Anexos**: cópia diária para o Backblaze B2 **pronta e testada contra o B2 real, ainda não ligada na VPS** (seção "Anexos").
 
 ## Como funciona
 Um segundo projeto gratuito do Supabase, **`chathm-backup`** (mesma organização, região `sa-east-1`), **puxa** os dados do projeto `ChatHM`:
@@ -48,13 +48,34 @@ select quando, etapa, resultado from backup.restore_log order by id desc limit 1
 
 O que o ensaio **não** cobre: gatilhos (`updated_at`), valores das sequências e a subida do app contra o banco restaurado; o passo 1 (migrações) é coberto pelo CI (sobe/desce/sobe), e os passos 3 e 4 seguem o roteiro acima sem ensaio.
 
+## Anexos (B2, grátis até 10 GB)
+**Tamanho em 09/12/2026:** 3.554 arquivos, 375 MB, crescendo ~375 MB/mês (≈ 55 MB/semana): os 10 GB grátis duram **cerca de 2 anos**. Os arquivos já são cifrados pelo app (AES-256-GCM) no volume `attachments` da VPS e vão ao bucket **como estão**;
+o bucket também tem cifra do lado do B2 (SSE-B2).
+
+**Como funciona** (`deploy/backup-anexos/`, container `chathm-anexos-backup`, só rclone): todo dia às 03:50 (Manaus) copia o que é novo do volume (montado **somente leitura**) para o bucket privado, depois **confere que todo arquivo local existe no bucket com o mesmo tamanho**.
+Recusa rodar se o volume não existir ou estiver vazio. **Nunca apaga no bucket.** Avisa (`HEARTBEAT_URL`, opcional) se falhar ou se o bucket passar de 9 GB.
+`anexos.sh restore-test` baixa uma amostra do bucket e compara byte a byte com os arquivos locais.
+
+**Testado:** contra o B2 de verdade (envio, segunda execução sem reenviar nada, restore-test, volume ausente recusado); os objetos de teste foram apagados. **Não testado:** a imagem Docker (sem daemon no ambiente de desenvolvimento) e o volume real da VPS.
+
+**Ligar na VPS (Hostinger):**
+1. Gere uma chave de aplicação **nova**, restrita ao bucket (a que apareceu no chat deve ser apagada; veja abaixo).
+2. Construa a imagem: projeto com `deploy/hostinger-backup-anexos-build.yml` (troque o commit); espere `BUILD_OK`; apague o projeto.
+3. Crie o projeto `chathm-anexos-backup` com `deploy/docker-compose.hostinger-backup-anexos.yml` e, no campo de ambiente: `BACKUP_ENDPOINT` (`https://s3.us-east-005.backblazeb2.com`), `BACKUP_BUCKET` (`Chathm`),
+   `BACKUP_ACCESS_KEY` (keyID), `BACKUP_SECRET_KEY` (applicationKey). Confira o nome do volume (`docker volume ls`; normalmente `chathm_attachments`).
+4. Rode uma vez para validar: `docker compose -p chathm-anexos-backup run --rm anexos once`, e depois `... run --rm anexos restore-test`.
+
+**Restaurar os anexos:** `rclone copy DEST:<bucket>/anexos <volume>/attachments` (com o endpoint e a chave acima). As chaves dos arquivos (UUID) não mudam; o app precisa da mesma `ENCRYPTION_KEY` para abri-los.
+
+**Atenção:** a primeira cópia sobe ~375 MB (alguns minutos); o `once` do passo 4 faz isso. Quando o bucket passar de **9 GB** o aviso dispara: decidir entre pagar centavos por mês ou uma política de retenção.
+
 ## Limites
-- **Anexos não têm cópia.** Ficam no volume `attachments` da VPS. Para cobri-los de graça, o caminho é mover o armazenamento para o Supabase Storage (1 GB grátis, S3 compatível, `STORAGE_DRIVER=s3`),
-  o que muda a configuração de produção — decisão separada. Os anexos já são cifrados pelo app; sem `ENCRYPTION_KEY` não abrem.
+- **Anexos:** veja a seção "Anexos" (cópia para o B2; o Supabase Storage grátis, 1 GB, encheria em ~2 meses).
 - **Mesma conta.** Os dois projetos estão na mesma organização Supabase: protege de erro lógico, de exclusão de dados e de falha de um projeto; **não** protege de perder a conta.
   Para isso, de tempos em tempos baixe um dump (`pg_dump` do `chathm-backup`) e guarde fora.
 - **Sem cifra extra.** O `chathm-backup` guarda os dados do escritório como a produção guarda (a sessão do WhatsApp e os autenticadores continuam cifrados pelo app). Trate o acesso a ele como o da produção (LGPD).
 - **RPO de até 24 h.** Para menos, rode `select backup.run(5)` antes de uma mudança grande (num `BEGIN ISOLATION LEVEL REPEATABLE READ; … COMMIT;`).
+- **Chave do B2 exposta.** A chave de aplicação criada em 09/12/2026 (`keyName: Claude`) foi colada no chat e foi usada nos testes. **Apague-a** no painel do Backblaze (Application Keys) e use uma nova só no campo de ambiente da Hostinger.
 - **Credencial.** A senha do `backup_reader` foi gerada nesta sessão e usada em chamadas de ferramenta; para trocá-la: `ALTER ROLE backup_reader PASSWORD '…'` no `ChatHM` e `ALTER USER MAPPING FOR postgres SERVER prod OPTIONS (SET password '…')` no `chathm-backup`.
 
 ## Histórico

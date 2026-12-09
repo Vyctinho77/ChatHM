@@ -1,0 +1,13 @@
+# Hostinger (Docker Manager): constrói a imagem da cópia de anexos (chathm-anexos-backup:latest) na VPS. Termina com BUILD_OK ou BUILD_FAILED.
+# Troque COLE-AQUI-O-COMMIT pelo commit (ou branch). Depois crie o projeto com deploy/docker-compose.hostinger-backup-anexos.yml e apague este.
+name: chathm-anexos-backup-build
+
+services:
+  build:
+    image: docker:27-cli
+    restart: "no"
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    command:
+      - sh
+      - -c
+      - "docker build --progress=plain -t chathm-anexos-backup:latest 'https://github.com/Vyctinho77/ChatHM.git#COLE-AQUI-O-COMMIT:deploy/backup-anexos' && echo BUILD_OK || echo BUILD_FAILED"
