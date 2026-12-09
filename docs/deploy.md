@@ -22,7 +22,7 @@ informe seus dados e configure o autenticador. Depois, em **Equipe → Acesso da
 - **Faça a instalação logo após subir o servidor** e mantenha o `SETUP_TOKEN`: até existir um administrador, quem abrir a página
   primeiro conecta o próprio WhatsApp.
 - **Guarde o `ENCRYPTION_KEY` fora do servidor** (gerenciador de senhas). Sem ela, a sessão do WhatsApp e os autenticadores não abrem mais.
-- **Backups**: veja [`backup.md`](backup.md) (banco: backup diário em um segundo projeto Supabase; anexos: sem cópia ainda). Volumes: `pgdata` (banco local) e `attachments` (anexos cifrados). Dump manual:
+- **Backups**: veja [`backup.md`](backup.md) (banco: backup diário em um segundo projeto Supabase; anexos: cópia diária cifrada no Backblaze B2). Volumes: `pgdata` (banco local) e `attachments` (anexos cifrados). Dump manual:
   `docker compose -f deploy/docker-compose.yml exec db pg_dump -U chathm chathm > backup.sql`.
 - A integração por QR Code **não é oficial**: o WhatsApp pode restringir o número. Teste primeiro com um número secundário.
 - Mantenha o sistema atualizado (`git pull` + `up -d --build`); as migrações rodam sozinhas ao subir.

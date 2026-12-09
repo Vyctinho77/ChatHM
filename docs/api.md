@@ -288,7 +288,7 @@ O cliente reconecta com espera exponencial e, ao reconectar, recarrega a lista.
 
 ## Rotas posteriores (resumo; detalhes nos documentos de cada área)
 
-Sob `/api/v1` e com sessão completa (CSRF nas escritas), salvo `/mcp`, `/healthz` e `/readyz`, que ficam na raiz. O acesso segue os perfis de [`perfis.md`](perfis.md).
+Sob `/api/v1` e com sessão completa (CSRF nas escritas), salvo `/mcp`, `/healthz`, `/readyz`, `/alertz` e `/metrics`, que ficam na raiz. O acesso segue os perfis de [`perfis.md`](perfis.md).
 
 | Área | Rotas | Observação |
 |---|---|---|
@@ -301,6 +301,6 @@ Sob `/api/v1` e com sessão completa (CSRF nas escritas), salvo `/mcp`, `/health
 | Agentes de IA ([`mcp-blueprint-v2.md`](mcp-blueprint-v2.md)) | `GET/PUT /ai/settings` (admin) · `GET/POST /ai/tokens` · `DELETE /ai/tokens/{id}` · `PUT /ai/tokens/{id}/lane` e `/presence` (admin) · `PUT /conversations/{id}/ai-mute` | `PUT` do silêncio vale na hora e sempre vence a IA |
 | MCP | `POST /mcp` (Streamable HTTP, `Authorization: Bearer chm_…`) · `GET /mcp/replies` (espera longa) | **fora** de `/api/v1`; sem cookie de sessão |
 | Automação ([`mcp-blueprint-v2.md`](mcp-blueprint-v2.md)) | `GET /automation/overview` · `GET/PUT /automation/settings` · `POST /automation/pause` · `GET/PUT /automation/categories[/{key}]` · `GET/PUT /automation/lanes[/{key}]` · `GET /automation/handoffs` · `GET /automation/sends` · `POST /automation/sends/cancel` · `POST /automation/sends/{id}/retry` · `GET/PUT /automation/gateways…` · `GET /automation/charges` · `POST /automation/charges/import` · `PUT /automation/charges/{id}/contact` · `GET /automation/contacts/{id}` · `PUT /automation/contacts/{id}/opt-out` | **não existe** aprovar/rejeitar envio (removido na Fase 5: devolve 404); contatos: supervisor |
-| Saúde | `GET /healthz` · `GET /readyz` | `readyz` confere o banco |
+| Saúde | `GET /healthz` · `GET /readyz` · `GET /alertz` · `GET /metrics` | `readyz` confere o banco; `alertz` dá 503 com a lista de problemas; `metrics` (Bearer `METRICS_TOKEN`) em formato Prometheus. Veja [`observabilidade.md`](observabilidade.md) |
 
 Removidos na v2 dos agentes de IA (07/12/2026): `/ai/suggestions*`, `/ai/webhook`, as rotas de OAuth, `/automation/documents*`, `/automation/lane-drafts*` e `/automation/sends/approve|reject`.

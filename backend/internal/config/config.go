@@ -60,6 +60,7 @@ type Config struct {
 	AllowSelfRegister bool
 	WebDir            string // WEB_DIR: pasta do frontend compilado (servido pela própria API, mesma origem)
 	SeedExampleData   bool   // SEED_EXAMPLE_DATA: cria segmentos de exemplo na primeira subida (só desenvolvimento)
+	MetricsToken      string // METRICS_TOKEN: libera GET /metrics (vazio = desligado)
 	SetupToken        string // SETUP_TOKEN: exigido na tela de configuração inicial (opcional)
 	FFmpegBin         string // FFMPEG_BIN: caminho do ffmpeg (vazio = PATH)
 	// Transcrição de mensagens de voz (whisper.cpp, local e gratuita). Desligada sem WHISPER_BIN e WHISPER_MODEL.
@@ -98,6 +99,7 @@ func Load() (Config, error) {
 		StorageDir:        getenv("STORAGE_DIR", "./data/attachments"),
 		ClamAVAddr:        os.Getenv("CLAMAV_ADDR"),
 		AllowSelfRegister: getbool("ALLOW_SELF_REGISTER", false),
+		MetricsToken:      os.Getenv("METRICS_TOKEN"),
 		SetupToken:        os.Getenv("SETUP_TOKEN"),
 		SeedExampleData:   getbool("SEED_EXAMPLE_DATA", false),
 		WebDir:            os.Getenv("WEB_DIR"),

@@ -20,6 +20,7 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/conversations"
 	"github.com/vyctinho77/chathm/backend/internal/instance"
 	"github.com/vyctinho77/chathm/backend/internal/internalchat"
+	"github.com/vyctinho77/chathm/backend/internal/ops"
 	"github.com/vyctinho77/chathm/backend/internal/platform/httpx"
 	"github.com/vyctinho77/chathm/backend/internal/realtime"
 	"github.com/vyctinho77/chathm/backend/internal/segments"
@@ -81,6 +82,10 @@ func NewRouter(d Deps) http.Handler {
 		}
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
+
+	opsSrc := &ops.Sources{DB: d.DB, WhatsApp: d.WhatsApp, Token: d.Config.MetricsToken, Started: time.Now()}
+	r.Get("/alertz", opsSrc.Alertz)
+	r.Get("/metrics", opsSrc.Metrics)
 
 	usersH := users.NewHandler(d.Users)
 	teamsH := teams.NewHandler(d.Teams)

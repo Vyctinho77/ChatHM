@@ -69,7 +69,7 @@ Recursos fora do alcance do usuário respondem `404` (não revelam existência).
   Mitigação futura: CAPTCHA ou atraso progressivo em vez de bloqueio.
 - Não há códigos de recuperação de MFA; a recuperação é pela CLI (`reset-mfa`), com acesso ao servidor.
 - Uma instância por banco: a sessão do WhatsApp fica no banco e duas instâncias a disputariam.
-- Sem backup automático, métricas/alertas e E2E em navegador (lista completa em [`maturidade.md`](maturidade.md)).
+- Métricas e alertas básicos em [`observabilidade.md`](observabilidade.md); sem rastreamento de erro nem E2E em navegador (lista completa em [`maturidade.md`](maturidade.md)).
 
 ## Convenções
 
