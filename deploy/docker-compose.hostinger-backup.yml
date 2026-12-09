@@ -1,0 +1,29 @@
+# Backup automático do ChatHM (Hostinger, Docker Manager). Projeto SEPARADO do app: não reinicia nem muda o app.
+# Uma vez por dia (BACKUP_HOUR): dump cifrado do banco + cópia incremental dos anexos para um S3 compatível (Cloudflare R2, Backblaze B2, AWS...).
+# A imagem chathm-backup:latest é construída antes, na VPS (veja docs/backup.md). Variáveis no campo "environment" do projeto, nunca no repositório.
+name: chathm-backup
+
+services:
+  backup:
+    image: chathm-backup:latest
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      TZ: America/Manaus
+      DATABASE_URL: ${DATABASE_URL:?mesmo DATABASE_URL do app}
+      AGE_RECIPIENT: ${AGE_RECIPIENT:?chave PÚBLICA age (a privada fica fora do servidor)}
+      BACKUP_REMOTE_TYPE: s3
+      BACKUP_PROVIDER: ${BACKUP_PROVIDER:-Other}
+      BACKUP_ENDPOINT: ${BACKUP_ENDPOINT:?endpoint S3 do destino}
+      BACKUP_BUCKET: ${BACKUP_BUCKET:?bucket do destino}
+      BACKUP_ACCESS_KEY: ${BACKUP_ACCESS_KEY:?}
+      BACKUP_SECRET_KEY: ${BACKUP_SECRET_KEY:?}
+      BACKUP_HOUR: ${BACKUP_HOUR:-03:30}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+    # Anexos só para leitura: o backup nunca altera o volume do app.
+    volumes: ["chathm_attachments:/data/attachments:ro"]
+
+volumes:
+  chathm_attachments:
+    external: true   # o volume do app; confira o nome real com `docker volume ls` (normalmente chathm_attachments)
