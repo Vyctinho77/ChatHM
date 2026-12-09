@@ -1,6 +1,6 @@
 # Backup e restauração
 
-Status (09/12/2026): **banco** com backup diário ligado, dentro do próprio Supabase, sem custo. **Anexos**: cópia diária para o Backblaze B2 **pronta e testada contra o B2 real, ainda não ligada na VPS** (seção "Anexos").
+Status (09/12/2026): **banco** com backup diário ligado, dentro do próprio Supabase, sem custo. **Anexos**: cópia diária para o Backblaze B2 **ligada na VPS** (primeira cópia completa conferida: 5.209 arquivos, 419 MiB); falta só o `restore-test` (seção "Anexos").
 
 ## Como funciona
 Um segundo projeto gratuito do Supabase, **`chathm-backup`** (mesma organização, região `sa-east-1`), **puxa** os dados do projeto `ChatHM`:
@@ -56,14 +56,25 @@ o bucket também tem cifra do lado do B2 (SSE-B2).
 Recusa rodar se o volume não existir ou estiver vazio. **Nunca apaga no bucket.** Avisa (`HEARTBEAT_URL`, opcional) se falhar ou se o bucket passar de 9 GB.
 `anexos.sh restore-test` baixa uma amostra do bucket e compara byte a byte com os arquivos locais.
 
-**Testado:** contra o B2 de verdade (envio, segunda execução sem reenviar nada, restore-test, volume ausente recusado); os objetos de teste foram apagados. **Não testado:** a imagem Docker (sem daemon no ambiente de desenvolvimento) e o volume real da VPS.
+**Estado (09/12/2026):** projeto `chathm-anexos-backup` rodando na VPS (container `restart: unless-stopped`, imagem construída do commit `4b0923be`). A primeira cópia levou ~25 min
+(0,3 a 0,5 MB/s) e a segunda execução confirmou **5.209 arquivos locais = 5.209 no bucket, mesmo tamanho** (440 MB). O app (`chathm`) não foi tocado.
+
+**Lição do B2 grátis (cota Classe B):** a primeira versão do script consultava cada arquivo (HeadObject) e estourou a cota diária de 2.500 transações de leitura; o B2 passou a responder 403 para leituras até a meia-noite UTC
+(os envios, Classe A, continuam grátis). O script agora **não faz HEAD nem download** (`--size-only --s3-no-head --s3-no-head-object`): só envia e lista. Só o `restore-test` baixa (`SAMPLE`=20 arquivos por execução).
+
+**Pendente:** o `restore-test` na VPS (`docker compose -p chathm-anexos-backup run --rm anexos restore-test`), que só funciona depois que a cota reinicia (00:00 UTC = 20:00 em Manaus); registre aqui o resultado.
+
+| Data | O quê | Resultado |
+|---|---|---|
+| 09/12/2026 | Cópia completa + conferência de nome e tamanho (5.209 arquivos) | OK |
+| _pendente_ | `restore-test` (amostra baixada e comparada byte a byte) | — |
 
 **Ligar na VPS (Hostinger):**
 1. Gere uma chave de aplicação **nova**, restrita ao bucket (a que apareceu no chat deve ser apagada; veja abaixo).
 2. Construa a imagem: projeto com `deploy/hostinger-backup-anexos-build.yml` (troque o commit); espere `BUILD_OK`; apague o projeto.
 3. Crie o projeto `chathm-anexos-backup` com `deploy/docker-compose.hostinger-backup-anexos.yml` e, no campo de ambiente: `BACKUP_ENDPOINT` (`https://s3.us-east-005.backblazeb2.com`), `BACKUP_BUCKET` (`Chathm`),
    `BACKUP_ACCESS_KEY` (keyID), `BACKUP_SECRET_KEY` (applicationKey). Confira o nome do volume (`docker volume ls`; normalmente `chathm_attachments`).
-4. Rode uma vez para validar: `docker compose -p chathm-anexos-backup run --rm anexos once`, e depois `... run --rm anexos restore-test`.
+4. Para validar antes de deixar agendado, suba temporariamente com `command: ["once"]` e `restart: "no"` e leia os logs (foi o que se fez); depois recrie o projeto com o compose do repositório.
 
 **Restaurar os anexos:** `rclone copy DEST:<bucket>/anexos <volume>/attachments` (com o endpoint e a chave acima). As chaves dos arquivos (UUID) não mudam; o app precisa da mesma `ENCRYPTION_KEY` para abri-los.
 
@@ -75,7 +86,7 @@ Recusa rodar se o volume não existir ou estiver vazio. **Nunca apaga no bucket.
   Para isso, de tempos em tempos baixe um dump (`pg_dump` do `chathm-backup`) e guarde fora.
 - **Sem cifra extra.** O `chathm-backup` guarda os dados do escritório como a produção guarda (a sessão do WhatsApp e os autenticadores continuam cifrados pelo app). Trate o acesso a ele como o da produção (LGPD).
 - **RPO de até 24 h.** Para menos, rode `select backup.run(5)` antes de uma mudança grande (num `BEGIN ISOLATION LEVEL REPEATABLE READ; … COMMIT;`).
-- **Chave do B2 exposta.** A chave de aplicação criada em 09/12/2026 (`keyName: Claude`) foi colada no chat e foi usada nos testes. **Apague-a** no painel do Backblaze (Application Keys) e use uma nova só no campo de ambiente da Hostinger.
+- **Chave do B2 exposta.** A chave de aplicação criada em 09/12/2026 (`keyName: Claude`) foi colada no chat, usada nos testes e **está hoje no campo de ambiente do projeto `chathm-anexos-backup`**. Troque: crie outra chave restrita ao bucket, atualize `BACKUP_ACCESS_KEY` e `BACKUP_SECRET_KEY` no projeto (Hostinger → Docker → chathm-anexos-backup → ambiente → recriar) e depois apague a antiga no painel do Backblaze.
 - **Credencial.** A senha do `backup_reader` foi gerada nesta sessão e usada em chamadas de ferramenta; para trocá-la: `ALTER ROLE backup_reader PASSWORD '…'` no `ChatHM` e `ALTER USER MAPPING FOR postgres SERVER prod OPTIONS (SET password '…')` no `chathm-backup`.
 
 ## Histórico
