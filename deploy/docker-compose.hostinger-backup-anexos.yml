@@ -18,8 +18,8 @@ services:
       BACKUP_HOUR: ${BACKUP_HOUR:-03:50}
       MAX_BUCKET_GB: ${MAX_BUCKET_GB:-9}
       HEARTBEAT_URL: ${HEARTBEAT_URL:-}
-    # Somente leitura: a cópia nunca altera o volume do app.
-    volumes: ["chathm_attachments:/data/attachments:ro"]
+    # Somente leitura: a cópia nunca altera o volume do app. O app monta o volume em /data e guarda os arquivos em /data/attachments.
+    volumes: ["chathm_attachments:/data:ro"]
 
 volumes:
   chathm_attachments:

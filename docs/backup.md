@@ -52,7 +52,7 @@ O que o ensaio **não** cobre: gatilhos (`updated_at`), valores das sequências 
 **Tamanho em 09/12/2026:** 3.554 arquivos, 375 MB, crescendo ~375 MB/mês (≈ 55 MB/semana): os 10 GB grátis duram **cerca de 2 anos**. Os arquivos já são cifrados pelo app (AES-256-GCM) no volume `attachments` da VPS e vão ao bucket **como estão**;
 o bucket também tem cifra do lado do B2 (SSE-B2).
 
-**Como funciona** (`deploy/backup-anexos/`, container `chathm-anexos-backup`, só rclone): todo dia às 03:50 (Manaus) copia o que é novo do volume (montado **somente leitura**) para o bucket privado, depois **confere que todo arquivo local existe no bucket com o mesmo tamanho**.
+**Como funciona** (`deploy/backup-anexos/`, container `chathm-anexos-backup`, só rclone): todo dia às 03:50 (Manaus) copia o que é novo do volume (montado **somente leitura** em `/data`; os arquivos ficam em `/data/attachments`, como no app) para o bucket privado, depois **confere que todo arquivo local existe no bucket com o mesmo tamanho**.
 Recusa rodar se o volume não existir ou estiver vazio. **Nunca apaga no bucket.** Avisa (`HEARTBEAT_URL`, opcional) se falhar ou se o bucket passar de 9 GB.
 `anexos.sh restore-test` baixa uma amostra do bucket e compara byte a byte com os arquivos locais.
 
