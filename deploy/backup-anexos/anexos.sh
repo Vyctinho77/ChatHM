@@ -3,6 +3,8 @@
 #   anexos.sh once     -> copia agora e confere (0 = ok)
 #   anexos.sh loop     -> uma vez por dia, às BACKUP_HOUR
 #   anexos.sh restore-test -> baixa uma amostra do bucket e compara com os arquivos locais
+# ATENÇÃO (B2 grátis): HeadObject e download contam como transações "Classe B" (cota diária de 2.500; estourou na 1ª cópia, com 5.206 HEADs x 3 tentativas, e o B2 passou a responder 403
+# até a meia-noite UTC). Por isso a cópia usa --size-only e --s3-no-head*: só envia (Classe A, grátis) e lista (Classe C). Só o restore-test baixa (SAMPLE arquivos, poucos).
 # NUNCA apaga no bucket: o app só acrescenta arquivos (chave = UUID), e uma cópia que não apaga também protege de exclusão por engano.
 set -eu
 
@@ -30,7 +32,13 @@ run_once() {
   local_n=$(find "$ATTACHMENTS_DIR" -type f | wc -l)
   [ "$local_n" -gt 0 ] || { log "ERRO: nenhum arquivo local; recusando (volume vazio não é backup)"; return 1; }
   log "copiando $local_n arquivos locais (só os novos sobem)"
-  rclone copy "$ATTACHMENTS_DIR" "$DEST" --transfers 4 --checkers 8 --retries 3 --stats-one-line -v 2>&1 | tail -n 3
+  # --size-only e --s3-no-head*: o B2 respondeu 403 ao HeadObject (usado para ler a data de modificação) no VPS; os arquivos do app nunca mudam, então comparar por nome+tamanho basta.
+  FLAGS="--size-only --s3-no-head --s3-no-head-object --transfers 4 --checkers 8 --retries 3"
+  rc=0; rclone copy "$ATTACHMENTS_DIR" "$DEST" $FLAGS --stats-one-line -v >/tmp/copy.log 2>&1 || rc=$?
+  tail -n 3 /tmp/copy.log
+  [ "$rc" -eq 0 ] || { log "ERRO: rclone copy terminou com código $rc"; return 1; }
+  # Segunda passada rápida: pega arquivos que o app gravou durante a primeira (a cópia inicial leva minutos).
+  rclone copy "$ATTACHMENTS_DIR" "$DEST" $FLAGS >/dev/null 2>&1 || true
   # Confere: todo arquivo local existe no bucket com o mesmo tamanho (não confia só no "copy").
   if rclone check "$ATTACHMENTS_DIR" "$DEST" --one-way --size-only 2>&1 | tail -n 3 | grep -q " 0 differences found"; then
     :
@@ -39,7 +47,8 @@ run_once() {
   fi
   bytes=$(rclone size "$DEST" --json | sed -n 's/.*"bytes":\([0-9]*\).*/\1/p')
   gb=$(( ${bytes:-0} / 1073741824 ))
-  printf '%s local=%s bucket_bytes=%s\n' "$(date -u +%FT%TZ)" "$local_n" "$bytes" | rclone rcat "DEST:${BACKUP_BUCKET}/${BACKUP_PREFIX}-ultimo-sucesso.txt"
+  printf '%s local=%s bucket_bytes=%s\n' "$(date -u +%FT%TZ)" "$local_n" "$bytes" > /tmp/ultimo-sucesso.txt
+  rclone copyto /tmp/ultimo-sucesso.txt "DEST:${BACKUP_BUCKET}/${BACKUP_PREFIX}-ultimo-sucesso.txt" --ignore-times --s3-no-head --s3-no-head-object
   if [ "$gb" -ge "$MAX_BUCKET_GB" ]; then log "AVISO: bucket com ${gb} GB (limite grátis ~10 GB)"; return 2; fi
   log "ok: $local_n arquivos conferidos; bucket com ${bytes} bytes"
 }
@@ -50,7 +59,7 @@ restore_test() { # baixa amostra e compara byte a byte com o local
   [ -n "$files" ] || { log "FALHA: bucket vazio"; return 1; }
   bad=0; n=0
   for f in $files; do
-    n=$((n+1)); rclone copyto "$DEST/$f" "$work/f" 2>/dev/null || { log "não baixou: $f"; bad=$((bad+1)); continue; }
+    n=$((n+1)); rclone copyto "$DEST/$f" "$work/f" --s3-no-head-object 2>/dev/null || { log "não baixou: $f"; bad=$((bad+1)); continue; }
     if [ -f "$ATTACHMENTS_DIR/$f" ]; then cmp -s "$work/f" "$ATTACHMENTS_DIR/$f" || { log "DIFERE: $f"; bad=$((bad+1)); }; fi
   done
   [ "$bad" -eq 0 ] && log "restore-test OK: $n arquivos baixados e idênticos" || { log "restore-test FALHOU: $bad de $n"; return 1; }
