@@ -103,7 +103,7 @@ func Load() (Config, error) {
 		S3UseSSL:          getbool("S3_USE_SSL", true),
 		StorageDriver:     getenv("STORAGE_DRIVER", "fs"),
 		StorageDir:        getenv("STORAGE_DIR", "./data/attachments"),
-		ClamAVAddr:        os.Getenv("CLAMAV_ADDR"),
+		ClamAVAddr:        clamAVAddr(getenv("APP_ENV", "development"), os.Getenv("CLAMAV_ADDR")),
 		AllowSelfRegister: getbool("ALLOW_SELF_REGISTER", false),
 		MetricsToken:      os.Getenv("METRICS_TOKEN"),
 		SetupToken:        os.Getenv("SETUP_TOKEN"),
@@ -229,4 +229,18 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// clamAVAddr resolve o endereço do antivírus. Definido, vale o definido ("off" desliga). Vazio em produção
+// usa o clamd do próprio compose (serviço "clamav"); em desenvolvimento e testes fica desligado.
+func clamAVAddr(env, v string) string {
+	switch v {
+	case "off":
+		return ""
+	case "":
+		if env == "production" {
+			return "clamav:3310"
+		}
+	}
+	return v
 }

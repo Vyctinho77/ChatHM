@@ -1,9 +1,11 @@
-# Antivírus de anexos (ClamAV) — OPCIONAL e sem custo. Gasta ~1,2 GB de RAM (a VPS KVM 1 tem 4 GB e usa ~0,7 GB).
-# Como ligar (só com a aprovação do dono, junto de um deploy):
-#   1. acrescente este serviço ao projeto `chathm` (ou use `-f` com este arquivo);
-#   2. no serviço `app`, defina CLAMAV_ADDR=clamav:3310 e `depends_on: {clamav: {condition: service_healthy}}`.
-# Atenção: com CLAMAV_ADDR definido o app falha fechado — se o clamd cair, anexos são recusados até voltar.
-# O healthcheck só passa depois que as assinaturas carregam (1 a 3 min no primeiro start).
+# Antivírus de anexos (ClamAV) — gratuito. Projeto SEPARADO do `chathm`, para não mexer no compose de produção:
+# ele entra na rede `chathm_default` e responde pelo nome `clamav`, que é o endereço padrão do app em produção
+# (CLAMAV_ADDR vazio => clamav:3310; "off" desliga). Gasta ~1,2 GB de RAM (a VPS KVM 1 tem 4 GB e o app usa ~0,7 GB).
+# Para criar no Docker Manager da Hostinger: projeto `chathm-clamav` com este conteúdo (vps_docker_create).
+# O app falha fechado: com o clamd fora do ar, anexos são recusados até ele voltar. Depois de reiniciar o clamd
+# leva 1 a 3 min para carregar as assinaturas (o healthcheck só passa depois).
+name: chathm-clamav
+
 services:
   clamav:
     image: clamav/clamav:stable
@@ -13,6 +15,9 @@ services:
       CLAMD_CONF_StreamMaxLength: 30M
     expose: ["3310"]
     volumes: [clamav_db:/var/lib/clamav]
+    networks:
+      default:
+        aliases: [clamav]
     healthcheck:
       test: ["CMD", "clamdcheck.sh"]
       interval: 30s
@@ -23,6 +28,11 @@ services:
       resources:
         limits:
           memory: 1800M
+
+networks:
+  default:
+    name: chathm_default
+    external: true
 
 volumes:
   clamav_db:

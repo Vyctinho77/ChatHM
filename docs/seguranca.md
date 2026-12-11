@@ -177,3 +177,5 @@ Feito:
 3. Decidir o prazo de retenção (24 meses proposto) e se liga o ClamAV no próximo deploy.
 
 **Firewall (11/12/2026):** criado pelo pedido do dono. Regras: TCP 80, TCP 443 e UDP 443 de qualquer origem; SSH (22) **não** foi aberto. Depois de ativar: site, `readyz`/`alertz` e a listagem do Docker Manager continuaram respondendo; 22, 5432 e 8080 seguem sem resposta. Para desfazer: painel da Hostinger → VPS → Firewall → desativar. Se um dia precisar de SSH, abra a porta 22 só para o seu IP.
+
+**ClamAV (11/12/2026):** o container `clamav` roda como projeto separado `chathm-clamav` (arquivo `deploy/docker-compose.clamav.yml`), na rede `chathm_default`, para não mexer no compose do `chathm`. Subiu saudável usando ~1 GB de RAM. O app passa a usá-lo sozinho em produção (`CLAMAV_ADDR` vazio = `clamav:3310`; `off` desliga) a partir da próxima publicação; até lá os anexos seguem só com a validação de tipo e tamanho. Falha fechada: com o clamd fora do ar, o anexo é recusado (recebido do cliente: fica "não baixado", dá para tentar de novo). Como testar depois do deploy: enviar o arquivo de teste EICAR; deve ser bloqueado.
