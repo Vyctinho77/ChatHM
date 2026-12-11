@@ -86,7 +86,7 @@ e só vai para produção quando você mandar.
 - **A6**: tela "Meus aparelhos" (lista de sessões ativas, com "encerrar" individual e "encerrar todas") e aviso por e-mail/tela em login de aparelho novo. Manter a duração de 30 dias para o dia a dia; reduzir só para sessões sem MFA.
 - **A11**: registro de leitura de anexos e exportações no `audit_logs`, com encadeamento por hash (cada linha guarda o hash da anterior) para detectar adulteração.
 
-### Etapa 4 — Servidor e processo (precisa de você)
+### Etapa 4 — Servidor e processo — **auditoria feita em 11/12/2026** (veja a seção 8)
 
 - **A12**: auditar a VPS: SSH só por chave, `ufw` (80/443 e SSH), `unattended-upgrades`, `fail2ban`; mover `ENCRYPTION_KEY`, `DATABASE_URL` e tokens para segredos do Docker (arquivo, não variável de ambiente visível em `docker inspect`). Posso listar o estado atual pela API da Hostinger **só em leitura** e entregar o checklist.
 - **A10**: ligar o ClamAV (container extra de ~1 GB de RAM; **avaliar** se a VPS de 1 núcleo aguenta, senão filtrar por tipo/tamanho e bloquear executáveis e macros).
@@ -151,3 +151,27 @@ Feito:
 - **A6 — Meus aparelhos**: Configurações → "Meus aparelhos" (`GET /auth/devices`, `DELETE /auth/devices/{id}`, `POST /auth/devices/revoke-others`). Cada encerramento entra na auditoria (`session.revoke`, `session.revoke_others`).
 - **A11 — Auditoria encadeada**: migração 53 (`prev_hash`, `hash` em `audit_logs`). Um selador roda a cada minuto e liga cada linha à anterior (SHA-256 de anterior + conteúdo); adulterar ou apagar uma linha quebra a cadeia. `GET /admin/audit/verify` (admin) confere e informa onde quebrou. Abrir/baixar documento (não imagem inline) registra `attachment.download` com quem, qual anexo e tipo — sem conteúdo.
 - Testes: cadeia (adulteração e linha apagada), aparelhos (isolamento entre usuários), MFA obrigatório para atendente.
+
+## 8. Registro da Etapa 4 (11/12/2026)
+
+**Auditoria da VPS (só leitura, pela API da Hostinger e por teste de portas de fora):**
+
+| Item | Achado | Situação |
+|---|---|---|
+| Portas abertas (de fora) | Só 80 e 443. 22, 5432, 2375, 8080, 9090 sem resposta | Bom |
+| Firewall da Hostinger | **Nenhum ativo** (`firewall_group_id` nulo). Hoje só a configuração do Docker/Caddy segura as portas | Recomendo criar um (grátis): aceitar 80/443 e bloquear o resto |
+| Chaves SSH do root | Nenhuma cadastrada; acesso é pelo painel/senha | Aceitável com a 22 fechada; se for abrir SSH, só com chave |
+| Backups da Hostinger | Semanais (últimos: 27/11, 04/12, 11/12), ~8 MB, 3 guardados | Bom como rede de proteção; o backup diário do banco e dos anexos é o próprio (docs/backup.md) |
+| Snapshot | Nenhum | Criar um antes do deploy grande é grátis (um por vez) |
+| Monarx (antimalware da Hostinger) | **Não instalado** | Pode instalar pelo painel, sem custo extra no plano |
+| Recursos | CPU ~2–8%, RAM ~0,65 de 4 GB, disco 9 de 50 GB | Sobra para o ClamAV |
+| Atualizações do SO / fail2ban | Não dá para ver pela API | Ver abaixo (precisa do terminal da VPS) |
+
+**ClamAV (A10)**: o código já tem o suporte (`CLAMAV_ADDR`, falha fechada). Cabe na VPS (~1,2 GB de RAM). Preparei `deploy/docker-compose.clamav.yml`; **não liguei**, porque exige mexer no projeto `chathm` de produção e no deploy. Efeito para o usuário: anexo pode demorar alguns décimos de segundo a mais, e durante 1–3 min depois de reiniciar o clamd anexos são recusados.
+
+**LGPD (A13)**: `docs/lgpd.md` com a política de retenção proposta (a decidir), o fluxo do pedido do titular e o procedimento de incidente de uma página. Nenhuma exclusão automática foi implementada.
+
+**O que só você (ou o terminal da VPS) pode fazer — todos gratuitos:**
+1. Criar o firewall no painel da Hostinger (aceitar TCP 80 e 443 de qualquer lugar) e ativá-lo na VPS.
+2. No terminal da VPS: `apt list --upgradable` e `systemctl status unattended-upgrades` (ligar se estiver desligado) e `ufw status`.
+3. Decidir o prazo de retenção (24 meses proposto) e se liga o ClamAV no próximo deploy.
