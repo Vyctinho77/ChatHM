@@ -1,0 +1,104 @@
+# Segurança do ChatHM: mapa e plano
+
+Levantamento de **11/12/2026**, sobre o commit `5380fa0`. Baseado no código, nas migrações e em consultas somente de leitura ao banco de produção
+(estrutura e contagens, nenhum conteúdo). O que não foi conferido está marcado como **não conferido**.
+
+Meta: reforçar por dentro **sem mudar o uso**: nada de pedir senha extra, bloquear atalho ou deixar o app mais lento para a equipe.
+
+## 1. Sobre "criptografia de ponta a ponta"
+
+O que é possível, em três camadas:
+
+1. **Cliente ↔ WhatsApp (já é ponta a ponta).** O ChatHM é, para o WhatsApp, um aparelho conectado (whatsmeow): as mensagens chegam e saem
+   cifradas pelo protocolo Signal. Isso já existe e não dá para melhorar daqui.
+2. **Navegador ↔ servidor ChatHM.** Hoje é TLS (Caddy). Ponta a ponta de verdade aqui (o servidor não poder ler) é **inviável neste produto**:
+   o servidor precisa do texto para classificar, buscar, transcrever, mascarar para a IA, enviar pelo WhatsApp e mostrar para vários atendentes.
+   Prometer isso seria falso. O que dá para entregar é **criptografia de campo no servidor**: o banco e as cópias de segurança guardam só texto cifrado,
+   e a chave fica fora do banco. Isso protege contra vazamento do banco (Supabase, backup, acesso por SQL, conta de provedor), **não** contra
+   quem invadir o próprio servidor do app (ali a chave está em memória).
+3. **Anexos e sessão do WhatsApp em repouso.** Já cifrados (AES-256-GCM).
+
+Quem quiser outra decisão (por exemplo, abrir mão de busca por texto para ter mais sigilo) é escolha de produto; está na Etapa 3.
+
+## 2. Mapa: o que está protegido, o que não está
+
+### Seguro (conferido no código)
+
+| Área | Situação |
+|---|---|
+| Senhas | Argon2id (64 MiB, t=3, p=2), rehash automático no login, tempo constante, hash fictício para e-mail inexistente. Mínimo 12 caracteres. |
+| Sessão | Token aleatório; só o **hash** fica no banco; cookie HttpOnly, Secure, SameSite=Strict; revogação no logout; teto de vida; sessão nova a cada login. |
+| CSRF | Cabeçalho `X-CSRF-Token` por sessão + `CheckOrigin` nas rotas públicas. CORS com lista fechada de origens. |
+| Força bruta | Bloqueio por e-mail e por IP, com auditoria. |
+| MFA | TOTP; os 3 usuários de produção já têm. Obrigatório para admin fora de desenvolvimento (a subida falha se desligarem). |
+| Autorização | Sempre no Go; recurso alheio responde 404; WebSocket revalida a sessão e confere a origem. |
+| Segredos em repouso | `secretbox` AES-256-GCM com AAD (amarra o valor ao seu contexto): MFA, sessão do WhatsApp (sessões Signal, sender keys, pre-keys, buffer de eventos…), token do escritório, anexos em disco. |
+| Anexos | Entregues só com sessão e permissão; `nosniff`; `Content-Disposition` controlado; `private, no-store` nos documentos. |
+| URLs | **Nenhuma URL carrega token ou segredo**: só ids (UUID). Autenticação por cookie (app) ou cabeçalho `Authorization` (IA/MCP). A query só tem `size`/`format`. O log registra método, rota e status, **nunca** query, corpo ou cabeçalhos. |
+| Banco | RLS ligado em **todas** as tabelas do schema `public` (conferido em produção); sem nenhuma política, então o acesso anônimo/autenticado do Supabase é negado. O app conecta com credencial própria do banco (não pela API REST do Supabase); **não conferido** o papel exato da `DATABASE_URL`. |
+| IA (MCP) | Token Bearer com hash, limite por minuto, escopos, máscara única de saída (segredos e CPF/RG/CNH sempre ocultos). |
+| Frontend | CSP restrita (scripts só por hash/`self`), `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`. |
+
+### Vulnerável ou desprotegido (ordem de gravidade)
+
+| # | Achado | Risco |
+|---|---|---|
+| A1 | **Mensagens em texto puro no banco**: 21.848 mensagens com corpo legível (`messages.body`) em 32.649; 1.906 contatos (nome e telefone); payloads (legendas, localização, contatos compartilhados). Só a sessão do WhatsApp e os anexos são cifrados. | Quem lê o banco (conta Supabase, backup, `DATABASE_URL` vazada, SQL) lê **todas** as conversas. |
+| A2 | **Backups do banco sem cifra própria** (cópia no segundo projeto Supabase) e os anexos vão ao Backblaze já cifrados pelo app, mas a chave é a mesma da produção (**não conferido** onde a chave é guardada além do servidor). | Um vazamento do backup repete o do banco. Perder a `ENCRYPTION_KEY` perde sessão do WhatsApp, MFA e anexos. |
+| A3 | **Chave única, sem versão nem rotação.** O formato guarda um byte de versão, mas existe uma só chave (`ENCRYPTION_KEY`) e nenhum caminho de troca. | Qualquer suspeita de vazamento exige reconfigurar tudo à mão; não dá para trocar a chave sem parar. |
+| A4 | **Cabeçalhos de transporte ausentes**: não há `Strict-Transport-Security` (HSTS), nem `Permissions-Policy`, nem `Cross-Origin-Opener/Resource-Policy`. O Caddy só faz proxy. | Primeiro acesso por http pode ser interceptado; o navegador não é obrigado a usar https. |
+| A5 | **MFA só obrigatório para admin.** Hoje os 3 usuários são admin e têm MFA, mas gestor e atendente, quando existirem, poderão entrar só com senha. Sem códigos de recuperação de MFA. | Conta de atendente com senha vazada acessa as conversas do seu setor. |
+| A6 | **Sessões longas**: 30 dias de validade e de inatividade, renovação até 90 dias; 10 sessões ativas hoje. Não há lista "meus aparelhos" para revogar. | Aparelho perdido continua logado por semanas. |
+| A7 | **Mídia no cache do navegador**: imagens e áudios saem com `private, max-age=86400`. | Cópia decifrada fica no disco do computador por até 1 dia (documentos já são `no-store`). |
+| A8 | **Permissões de banco largas**: ~25 tabelas (inclui `messages`, `contacts`, `users`, `sessions`) têm `SELECT` concedido a `anon`/`authenticated`. Hoje só o RLS sem política impede o acesso. | Uma política de RLS criada por engano (ou RLS desligado numa migração) abre a tabela pela API REST pública do Supabase. É defesa de uma camada só. |
+| A9 | **Sem varredura de dependências no CI** (govulncheck, auditoria do pnpm, Dependabot): não achei no `ci.yml`. **Não conferido** o conteúdo completo do workflow. | Vulnerabilidade conhecida em biblioteca passa despercebida. |
+| A10 | **Antivírus (ClamAV) desligado por padrão.** | Anexo malicioso de cliente chega ao atendente. |
+| A11 | **Auditoria sem proteção contra adulteração** e sem registro de leitura (quem abriu qual conversa/anexo, exportações). | Em incidente, não há como provar quem viu o quê. |
+| A12 | **Servidor (VPS)**: portas 80/443 expostas pelo Caddy (ok); **não conferido**: SSH (senha ou chave), firewall, atualizações automáticas, fail2ban. | Acesso ao servidor = acesso à chave e a tudo. |
+| A13 | **LGPD**: sem política de retenção/exclusão e sem procedimento de incidente (já listado em `maturidade.md`). | Obrigação legal; também limita o estrago de um vazamento (menos dado guardado). |
+| A14 | Segredos que já passaram por conversa de chat (chave B2, chaves Bunny, senha do banco, `SETUP_TOKEN`) precisam ser trocados. Pendente: chave do B2. | Credencial exposta. |
+
+## 3. Plano
+
+Ordem pensada para dar o maior ganho com o menor impacto na equipe. **Nada abaixo custa dinheiro.** Cada etapa é um commit separado, testada,
+e só vai para produção quando você mandar.
+
+### Etapa 1 — Rápida, invisível para o usuário (1 sessão)
+
+- **A4**: HSTS, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy: same-origin`, `Referrer-Policy` mais estrita. Sem efeito visível.
+- **A7**: mídia do chat com `Cache-Control: private, no-store` (ou cache curto). Efeito: um pouco mais de download ao reabrir uma foto antiga; mitigar com cache em memória do react-query.
+- **A8**: migração que **revoga** `anon` e `authenticated` de todas as tabelas de `public` e define `ALTER DEFAULT PRIVILEGES` para as futuras. O app não usa esses papéis (não passa pela API REST), então não deve haver efeito; confirmar o papel da `DATABASE_URL` antes. Teste no CI que falha se uma tabela nova tiver grant para `anon`.
+- **A9**: `govulncheck`, `pnpm audit` e Dependabot no CI (gratuitos).
+- **A14**: você troca a chave do B2 (passo a passo em `backup.md`).
+
+### Etapa 2 — Chave e cifra dos dados em repouso (a maior parte do trabalho)
+
+- **A3**: chaveiro versionado: `ENCRYPTION_KEYS` (várias chaves, a mais nova cifra, todas decifram). Comando para **re-cifrar** em lote e depois aposentar a chave antiga.
+- **A1**: cifra de campo em `messages.body`, `messages.payload` (conteúdo), `contacts.name`/`phone` com chave por escritório derivada da chave-mestra (HKDF) e AAD com o id da linha. Migração em duas fases, **sem parar o sistema**: (1) coluna cifrada ao lado, o app grava nas duas e lê da cifrada; (2) preenchimento do histórico em lotes; (3) limpeza do texto puro. Perguntas de produto que afetam isto:
+  - **Busca** por texto em mensagens: hoje é SQL (`ILIKE`). Com cifra, a busca passa a ser feita no app sobre as últimas N mensagens ou por um **índice cego** (HMAC de palavras normalizadas): acha a palavra inteira, não parte dela. É a única mudança perceptível; vamos medir antes.
+  - Classificador, IA e transcrição já rodam no servidor, sem mudança.
+  - Desempenho: AES-GCM custa microssegundos; o custo real é o cache da lista (a prévia da última mensagem precisa ser decifrada ao listar; 300 linhas é trivial).
+- **A2**: backup do banco passa a sair **já cifrado** (as colunas sensíveis vão cifradas pela etapa acima; o restante vai por `age`/GPG com chave pública guardada fora do servidor). Guardar a `ENCRYPTION_KEY` em **dois lugares fora da VPS** (você decide: cofre de senhas, papel em cofre físico) e registrar um **teste de restauração com a chave**.
+
+### Etapa 3 — Acesso e sessão sem atrito (1 sessão)
+
+- **A5**: MFA obrigatório também para gestor e atendente, **com "confiar neste aparelho por 30 dias"** (cookie de aparelho assinado), para pedir o código só no aparelho novo. Códigos de recuperação de uso único gerados no cadastro do MFA.
+- **A6**: tela "Meus aparelhos" (lista de sessões ativas, com "encerrar" individual e "encerrar todas") e aviso por e-mail/tela em login de aparelho novo. Manter a duração de 30 dias para o dia a dia; reduzir só para sessões sem MFA.
+- **A11**: registro de leitura de anexos e exportações no `audit_logs`, com encadeamento por hash (cada linha guarda o hash da anterior) para detectar adulteração.
+
+### Etapa 4 — Servidor e processo (precisa de você)
+
+- **A12**: auditar a VPS: SSH só por chave, `ufw` (80/443 e SSH), `unattended-upgrades`, `fail2ban`; mover `ENCRYPTION_KEY`, `DATABASE_URL` e tokens para segredos do Docker (arquivo, não variável de ambiente visível em `docker inspect`). Posso listar o estado atual pela API da Hostinger **só em leitura** e entregar o checklist.
+- **A10**: ligar o ClamAV (container extra de ~1 GB de RAM; **avaliar** se a VPS de 1 núcleo aguenta, senão filtrar por tipo/tamanho e bloquear executáveis e macros).
+- **A13**: política de retenção (por exemplo, apagar mídia e texto de conversas encerradas após X meses, com opção por escritório), procedimento de incidente de uma página e registro de operações (RIPD simplificado).
+
+### Verificação contínua
+
+- Testes automatizados: cabeçalhos, grants do banco, "nenhuma rota sem sessão", "nenhuma URL com token", e um teste que lê o banco cru e falha se achar texto de mensagem legível.
+- Uma revisão de segurança rápida (`/security-review`) a cada entrega grande.
+
+## 4. O que preciso de você para começar
+
+1. Confirmar a **Etapa 1** (posso fazer agora, sem decisão de produto).
+2. Decidir a **busca** na Etapa 2: aceitar busca só por palavra inteira em mensagens (mais sigilo) ou manter a busca como está e cifrar só o que não é buscado (menos sigilo).
+3. Dizer **onde** a `ENCRYPTION_KEY` fica guardada hoje, além do servidor.
