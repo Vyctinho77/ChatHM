@@ -190,6 +190,7 @@ devolve o histórico de todos os atendimentos do mesmo contato que o usuário po
 `POST /conversations/{id}/messages` aceita, além de JSON de texto:
 
 - **Localização** (JSON): `{id?, kind: "location", lat, lng, name?, address?}`.
+- **Contatos** (JSON): `{id?, kind: "contact", contacts: [{name, phones: [...]}]}`: de 1 a 20 cartões, cada um com nome (até 100 caracteres) e 1 a 5 telefones (8 a 15 dígitos). No WhatsApp sai como cartão (vCard) ou, com vários, como "N contatos"; ao receber, a mensagem traz `contacts` no mesmo formato. Não leva legenda nem citação.
 - **Anexo** (`multipart/form-data`): campos `id?`, `kind` (`image` \| `audio` \| `document`), `text` (legenda; não vale para áudio),
   `hd` (`true`: imagem original), `waveform` (JSON, 0–1) e o arquivo em `file`. `422` com `fields.file` (tipo/conteúdo
   inválido, vazio, executável, antivírus), `413` acima do limite (`MAX_ATTACHMENT_MB`, padrão 25), `503` se o WhatsApp está desconectado.

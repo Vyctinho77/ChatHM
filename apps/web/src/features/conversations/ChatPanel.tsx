@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, Search, UserRoundPlus, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, Search, UserRound, UserRoundPlus, UsersRound, X } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { fold, matches } from "@/lib/search";
 import { ViewableAvatar } from "@/components/AvatarViewer";
@@ -31,6 +31,7 @@ import { useTransferFlow } from "./transferFlow";
 import { DeleteDialog, ForwardDialog, MessageInfoDialog, MessageMenu } from "./MessageActions";
 import { nextReaction } from "./reactions";
 import { pushNotice } from "@/lib/notices";
+import { ContactPickerModal } from "./ContactPicker";
 import { buildOutgoing, capabilities, useConversationActions, useMessages, useSendMessage, type OutgoingDraft } from "./store";
 import { statusLabel } from "./receipts";
 import { segmentClass, segmentLabel, type Conversation, type Message, type Quoted } from "./types";
@@ -190,6 +191,7 @@ export function ChatPanel({
   const [editing, setEditing] = useState<Message | null>(null);
   const [deleting, setDeleting] = useState<Message | null>(null);
   const [forwarding, setForwarding] = useState<Message | null>(null);
+  const [sharing, setSharing] = useState(false); // janela "Compartilhar contato"
   const [infoFor, setInfoFor] = useState<Message | null>(null);
   const menuMsg = menu ? messages?.find((m) => m.id === menu.id) : undefined;
   const openMenu = useCallback((m: Message, x: number, y: number, mode?: "react") => setMenu({ id: m.id, x, y, react: mode === "react" }), []);
@@ -715,7 +717,9 @@ export function ChatPanel({
         mediaDisabledReason={capabilities.media ? undefined : capabilities.mediaUnavailableReason}
         incoming={incoming}
         onSend={submit}
+        attachExtras={[{ label: "Contato", icon: <UserRound />, onClick: () => setSharing(true) }]}
       />
+      <ContactPickerModal open={sharing} onClose={() => setSharing(false)} onSend={(contacts) => submit({ kind: "contact", contacts })} />
       {menu && menuMsg && (
         <MessageMenu
           message={menuMsg}

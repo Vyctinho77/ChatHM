@@ -1,4 +1,4 @@
-import { Ban, Image, MapPin, Mic, Sticker } from "lucide-react";
+import { Ban, Image, MapPin, Mic, Sticker, UserRound } from "lucide-react";
 import { DocBadge } from "./DocBadge";
 import { docKind } from "./docKind";
 import { formatDuration } from "@/lib/format";
@@ -35,6 +35,12 @@ export function MessagePreview({ m }: { m: Message }) {
       return (
         <>
           <Ban className={icon} /> <span className="truncate">{m.label}</span>
+        </>
+      );
+    case "contact":
+      return (
+        <>
+          <UserRound className={icon} /> <span className="truncate">{m.contacts.length === 1 ? m.contacts[0]?.name || "Contato" : `${m.contacts.length} contatos`}</span>
         </>
       );
     case "location":

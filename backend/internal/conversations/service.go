@@ -89,6 +89,7 @@ type Sender interface {
 	SendText(ctx context.Context, chatJID, messageID, text string) error
 	SendMedia(ctx context.Context, chatJID, messageID string, m whatsapp.MediaSend) error
 	SendLocation(ctx context.Context, chatJID, messageID string, l whatsapp.Location) error
+	SendContacts(ctx context.Context, chatJID, messageID string, contacts []whatsapp.SharedContact) error
 	SendTextQuoted(ctx context.Context, chatJID, messageID, text string, q whatsapp.Quote) error
 	EditText(ctx context.Context, chatJID, targetID, text string) error
 	Revoke(ctx context.Context, chatJID, targetID string) error
@@ -932,7 +933,7 @@ func (s *Service) UpdateContact(ctx context.Context, v Viewer, contactID string,
 
 type SendInput struct {
 	ID   string // opcional; torna o envio idempotente (reenvio com o mesmo ID não duplica)
-	Kind string // text (padrão) | image | audio | document | location
+	Kind string // text (padrão) | image | audio | document | location | contact
 	Text string // texto, ou legenda quando há anexo
 
 	Att      *media.Processed // image | audio | document (já validado)
@@ -941,6 +942,8 @@ type SendInput struct {
 
 	Lat, Lng      float64 // location
 	Name, Address string
+
+	Contacts []whatsapp.SharedContact // contact: 1 a maxSharedContacts cartões
 
 	ReplyTo string // id da mensagem respondida (opcional)
 }
@@ -1012,6 +1015,13 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 		}
 		payload["lat"], payload["lng"], payload["name"], payload["address"] = in.Lat, in.Lng, in.Name, in.Address
 		text = ""
+	case "contact":
+		cleaned, err := cleanSharedContacts(in.Contacts)
+		if err != nil {
+			return nil, false, err
+		}
+		payload["contacts"] = cleaned
+		text = ""
 	default:
 		return nil, false, httpx.FieldErrors{"kind": "Tipo de mensagem inválido."}
 	}
@@ -1037,7 +1047,7 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 		storedNew           bool   // objeto gravado nesta chamada (apagar se a mensagem não for criada)
 	)
 	attID := uuid.NewString()
-	if in.Att != nil && kind != "text" && kind != "location" {
+	if in.Att != nil && kind != "text" && kind != "location" && kind != "contact" {
 		// Grava o binário antes da transação; se a mensagem não nascer, é apagado abaixo.
 		key := "attachments/" + attID
 		if err := s.store.Put(ctx, key, in.Att.Data); err != nil {
@@ -1156,7 +1166,7 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 				}
 			}
 			externalID = s.sender.NewMessageID()
-			if in.ReplyTo != "" && kind != "location" {
+			if in.ReplyTo != "" && kind != "location" && kind != "contact" {
 				q, err := s.resolveReply(ctx, tx, convID, in.ReplyTo)
 				if err != nil {
 					return err
@@ -1286,6 +1296,8 @@ func (s *Service) dispatch(ctx context.Context, kind, chatJID, externalID, text 
 			return s.sender.SendTextQuoted(ctx, chatJID, externalID, text, *q)
 		}
 		return s.sender.SendText(ctx, chatJID, externalID, text)
+	case "contact":
+		return s.sender.SendContacts(ctx, chatJID, externalID, sharedContactsFromPayload(payload))
 	case "location":
 		f := func(k string) float64 { v, _ := payload[k].(float64); return v }
 		str := func(k string) string { v, _ := payload[k].(string); return v }

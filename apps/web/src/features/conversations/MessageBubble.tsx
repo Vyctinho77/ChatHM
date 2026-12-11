@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { ProviderLogo } from "@/components/ProviderLogo";
 import { providerLabel } from "@/lib/providers";
 import { motion } from "motion/react";
-import { Ban, Download, FileText, Image as ImageIcon, LoaderCircle, MapPin, Mic, SmilePlus, Sticker } from "lucide-react";
+import { Ban, Download, FileText, Image as ImageIcon, LoaderCircle, MapPin, Mic, SmilePlus, Sticker, UserRound } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { previewUrl } from "@/lib/media";
 import { formatBytes, formatTime } from "@/lib/format";
@@ -14,13 +14,14 @@ import { Highlight } from "@/components/Highlight";
 import { RichText } from "@/components/RichText";
 import { FormattedText } from "@/components/FormattedText";
 import { Ticks } from "./Ticks";
+import { ContactCard } from "./ContactCard";
 import type { Message, Quoted } from "./types";
 import { ownsGesture } from "./menuGesture";
 import { ReactionChips } from "./Reactions";
 import { nextReaction } from "./reactions";
 
 /** Os tipos que esta versão sabe desenhar; os outros (de uma versão mais nova do servidor) ganham um aviso em vez de um balão vazio. */
-const KNOWN_KINDS = new Set(["text", "audio", "document", "image", "sticker", "unsupported", "location", "conversation"]);
+const KNOWN_KINDS = new Set(["text", "audio", "document", "image", "sticker", "unsupported", "location", "contact", "conversation"]);
 
 function Meta({ m }: { m: Message }) {
   return (
@@ -41,6 +42,7 @@ const quotedKind: Record<string, { label: string; icon: React.ReactNode }> = {
   audio: { label: "Mensagem de voz", icon: <Mic className="size-3.5" /> },
   document: { label: "Documento", icon: <FileText className="size-3.5" /> },
   location: { label: "Localização", icon: <MapPin className="size-3.5" /> },
+  contact: { label: "Contato", icon: <UserRound className="size-3.5" /> },
 };
 
 /** Prévia da mensagem respondida; clique leva até a original (quando ela está na conversa). */
@@ -594,6 +596,12 @@ export function MessageBubble({
               <Ban className="size-3.5" /> Mensagem de um tipo novo: atualize a página para ver
             </p>
             <Meta m={m} />
+          </div>
+        )}
+
+        {m.kind === "contact" && (
+          <div className="pt-1">
+            <ContactCard m={m} meta={<Meta m={m} />} />
           </div>
         )}
 

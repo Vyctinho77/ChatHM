@@ -252,6 +252,8 @@ export function useSendMessage(conversationId: string) {
           return post<Message>(path, { id: msg.id, text: msg.text, replyTo: msg.quoted?.id });
         case "location":
           return post<Message>(path, { id: msg.id, kind: "location", lat: msg.lat, lng: msg.lng, name: msg.name ?? "", address: msg.address ?? "" });
+        case "contact":
+          return post<Message>(path, { id: msg.id, kind: "contact", contacts: msg.contacts, replyTo: msg.quoted?.id });
         case "image":
         case "audio":
         case "document": {
