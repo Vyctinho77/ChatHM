@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { ChevronRight, Copy, MessageCircle, UserRound } from "lucide-react";
+import { ChevronRight, Copy, MessageCircle } from "lucide-react";
+import { Avatar } from "@/components/Avatar";
 import { Modal } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { errorMessage } from "@/lib/api";
@@ -13,15 +14,6 @@ type ContactMessage = Extract<Message, { kind: "contact" }>;
 function contactsTitle(list: SharedContact[]): string {
   if (list.length === 1) return list[0]!.name || "Contato";
   return `${list.length} contatos`;
-}
-
-/** Silhueta cinza dos cartões de contato do WhatsApp. */
-function Silhouette() {
-  return (
-    <span aria-hidden="true" className="flex size-12 shrink-0 items-end justify-center overflow-hidden rounded-full bg-black/15 text-black/30 [.bg-out_&]:bg-black/10">
-      <UserRound className="size-10 translate-y-1 fill-current" strokeWidth={0} />
-    </span>
-  );
 }
 
 /** O cartão dentro do balão: silhueta, título e um botão ("Ver todos" ou "Ver contato") que abre a lista. */
@@ -37,7 +29,7 @@ export function ContactCard({ m, meta }: { m: ContactMessage; meta: React.ReactN
         aria-label={`${contactsTitle(list)}: abrir`}
         className="flex w-full items-center gap-2.5 rounded-md px-1 py-1 text-left"
       >
-        <Silhouette />
+        <Avatar name={many ? contactsTitle(list) : list[0]?.name || "Contato"} group={many} size="md" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-medium">{contactsTitle(list)}</span>
           {!many && list[0]?.phones[0] && <span className="block truncate text-[12px] opacity-70">{list[0].phones[0]}</span>}
@@ -94,9 +86,7 @@ export function ContactListModal({ open, onClose, list }: { open: boolean; onClo
         {list.map((c, i) => (
           <li key={`${c.name}:${i}`} className="flex flex-col gap-1 px-1 py-2.5">
             <span className="flex items-center gap-2.5">
-              <span aria-hidden="true" className="flex size-9 shrink-0 items-end justify-center overflow-hidden rounded-full bg-elevated text-muted">
-                <UserRound className="size-7 translate-y-0.5 fill-current" strokeWidth={0} />
-              </span>
+              <Avatar name={c.name} size="list" />
               <span className="min-w-0 truncate text-sm font-medium">{c.name}</span>
             </span>
             {c.phones.map((p) => (
