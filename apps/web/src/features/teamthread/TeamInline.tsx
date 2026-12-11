@@ -122,6 +122,7 @@ export function TeamComposer({
   onClear,
   onSent,
   initialText = "",
+  leading,
 }: {
   conversationId: string;
   replyTo: TeamMessage | null;
@@ -129,6 +130,7 @@ export function TeamComposer({
   onClear: () => void;
   onSent: () => void;
   initialText?: string;
+  leading?: React.ReactNode;
 }) {
   const { data: people } = useTeamPeople(conversationId);
   const send = useSendTeam(conversationId);
@@ -208,10 +210,10 @@ export function TeamComposer({
   }
 
   return (
-    <div className="relative border-t border-amber-300/60 bg-amber-50 p-2.5 dark:border-amber-400/20 dark:bg-amber-400/10">
+    <div className="relative shrink-0 px-3 pb-3 pt-2 sm:px-4">
       {mentionOpen && <MentionPopup people={options} index={idx} onPick={pick} onHover={setActive} />}
       {(replyTo || editing) && (
-        <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-amber-100 px-2.5 py-1 text-[12px] text-amber-900 dark:bg-amber-400/20 dark:text-amber-100">
+        <div className="mb-1 flex items-center gap-2 rounded-2xl bg-amber-100 px-3 py-2 text-[12px] text-amber-900 dark:bg-amber-400/20 dark:text-amber-100">
           <span className="min-w-0 flex-1 truncate">{editing ? "Editando a mensagem interna" : `Respondendo a ${replyTo!.authorName}: ${replyTo!.text}`}</span>
           <button type="button" aria-label="Cancelar" onClick={() => (setText(editing ? "" : text), onClear())}>
             <X className="size-3.5" />
@@ -219,7 +221,8 @@ export function TeamComposer({
         </div>
       )}
       {error && <Alert>{error}</Alert>}
-      <div className="flex items-end gap-2">
+      <div className="flex items-end gap-1 rounded-2xl border border-dashed border-amber-400/70 bg-amber-100 px-2.5 py-2 shadow-lg shadow-black/5 dark:border-amber-400/40 dark:bg-[#3a3118]">
+        {leading}
         <textarea
           ref={field}
           value={text}
@@ -237,9 +240,9 @@ export function TeamComposer({
           }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
-          className="max-h-36 min-h-9 flex-1 resize-none rounded-xl border border-amber-400/60 bg-panel px-3 py-2 text-[13.5px] outline-none focus:border-amber-500"
+          className="max-h-36 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[14.2px] leading-[19px] text-amber-950 outline-none placeholder:text-amber-900/60 dark:text-amber-50 dark:placeholder:text-amber-200/60"
         />
-        <IconButton label={editing ? "Salvar edição" : "Enviar mensagem interna"} disabled={!text.trim() || send.isPending || edit.isPending} onClick={() => void submit()} className="size-9 bg-amber-500 text-white hover:bg-amber-500 hover:text-white">
+        <IconButton label={editing ? "Salvar edição" : "Enviar mensagem interna"} disabled={!text.trim() || send.isPending || edit.isPending} onClick={() => void submit()} className="text-amber-700 hover:text-amber-800 dark:text-amber-300">
           <SendHorizontal className="size-4" />
         </IconButton>
       </div>

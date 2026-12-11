@@ -72,7 +72,6 @@ export function ChatPanel({
   // Mensagens internas (só da equipe): entram no histórico do cliente como bolhas âmbar, quando o botão do cabeçalho está ligado.
   // Desligado, o histórico mostra só o que é do cliente e dos atendentes. O destino do campo de texto volta a ser o cliente.
   const [internalOn, setInternalOn] = useState(false);
-  const [dest, setDest] = useState<"client" | "team">("client");
   const [teamReply, setTeamReply] = useState<TeamMessage | null>(null);
   const [teamEdit, setTeamEdit] = useState<TeamMessage | null>(null);
   const [teamError, setTeamError] = useState("");
@@ -87,9 +86,26 @@ export function ChatPanel({
     setTeamReply(null);
     setTeamEdit(null);
   }
+  // Atalho dentro da caixa de texto: liga o modo equipe (mostra as mensagens internas e o campo passa a escrever para a equipe).
+  const teamToggle = (
+    <span className="relative inline-flex">
+      <IconButton
+        label={internalOn ? "Voltar a responder ao cliente" : "Mensagem interna para a equipe"}
+        aria-pressed={internalOn}
+        onClick={toggleInternal}
+        className={internalOn ? "!bg-amber-300/70 !text-amber-900 dark:!bg-amber-400/30 dark:!text-amber-100" : undefined}
+      >
+        <MessagesSquare className="size-5" />
+      </IconButton>
+      {!internalOn && teamBadge && (
+        <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-unread px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">
+          {teamBadge}
+        </span>
+      )}
+    </span>
+  );
   function toggleInternal() {
     setInternalOn((on) => !on);
-    setDest("client");
     clearTeam();
   }
   const [snoozeOpen, setSnoozeOpen] = useState(false);
@@ -497,21 +513,6 @@ export function ChatPanel({
               {c.aiMuted ? <BotOff className="size-5" /> : <Bot className="size-5" />}
             </IconButton>
           )}
-          <span className="relative inline-flex">
-            <IconButton
-              label={internalOn ? "Ocultar mensagens internas da equipe" : "Mostrar mensagens internas da equipe"}
-              active={internalOn}
-              aria-pressed={internalOn}
-              onClick={toggleInternal}
-            >
-              <MessagesSquare className="size-5" />
-            </IconButton>
-            {!internalOn && teamBadge && (
-              <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-unread px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">
-                {teamBadge}
-              </span>
-            )}
-          </span>
           <IconButton
             label="Pesquisar na conversa"
             active={search !== null}
@@ -653,8 +654,8 @@ export function ChatPanel({
                       myId={actions.me.id}
                       moderator={isAdmin}
                       showAuthor={first}
-                      onReply={(x) => (setTeamEdit(null), setTeamReply(x), setDest("team"))}
-                      onEdit={(x) => (setTeamReply(null), setTeamEdit(x), setDest("team"))}
+                      onReply={(x) => (setTeamEdit(null), setTeamReply(x))}
+                      onEdit={(x) => (setTeamReply(null), setTeamEdit(x))}
                       onError={setTeamError}
                     />
                   </div>
@@ -777,22 +778,11 @@ export function ChatPanel({
           </Alert>
         </div>
       )}
+      {internalOn && teamError && <p className="px-4 pt-1 text-xs text-danger">{teamError}</p>}
       {internalOn && (
-        <div role="radiogroup" aria-label="Enviar para" className="flex items-center gap-1.5 border-t border-line bg-panel px-3 pt-2 text-[12px]">
-          <span className="text-muted">Enviar para:</span>
-          <button type="button" role="radio" aria-checked={dest === "client"} onClick={() => (setDest("client"), clearTeam())} className={cn("h-6 rounded-full px-2.5 font-medium", dest === "client" ? "bg-hover text-fg" : "text-muted hover:text-fg")}>
-            Cliente
-          </button>
-          <button type="button" role="radio" aria-checked={dest === "team"} onClick={() => setDest("team")} className={cn("inline-flex h-6 items-center gap-1 rounded-full px-2.5 font-medium", dest === "team" ? "bg-amber-200 text-amber-950 dark:bg-amber-400/25 dark:text-amber-100" : "text-muted hover:text-fg")}>
-            <MessagesSquare className="size-3" aria-hidden /> Equipe (interna)
-          </button>
-          {teamError && <span className="ml-2 truncate text-danger">{teamError}</span>}
-        </div>
+        <TeamComposer key={teamEdit?.id ?? "new"} conversationId={c.id} replyTo={teamReply} editing={teamEdit} initialText={teamEdit?.text ?? ""} onClear={clearTeam} onSent={clearTeam} leading={teamToggle} />
       )}
-      {internalOn && dest === "team" && (
-        <TeamComposer key={teamEdit?.id ?? "new"} conversationId={c.id} replyTo={teamReply} editing={teamEdit} initialText={teamEdit?.text ?? ""} onClear={clearTeam} onSent={clearTeam} />
-      )}
-      <div className={internalOn && dest === "team" ? "hidden" : undefined}>
+      <div className={internalOn ? "hidden" : undefined}>
       <Composer
         key={`${c.id}:${composerKey}:${editing?.id ?? ""}`}
         conversationId={c.id}
@@ -817,6 +807,7 @@ export function ChatPanel({
         }
         mediaDisabledReason={capabilities.media ? undefined : capabilities.mediaUnavailableReason}
         incoming={incoming}
+        leading={teamToggle}
         onSend={submit}
         attachExtras={[{ label: "Contato", icon: <UserRound />, onClick: () => setSharing(true) }]}
       />

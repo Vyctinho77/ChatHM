@@ -57,6 +57,7 @@ export function Composer({
   mentionPeople,
   myId,
   attachExtras,
+  leading,
 }: {
   /** Mensagem sendo respondida: aparece como citação acima do campo e vai junto no envio. */
   reply?: { author: string; text: string } | null;
@@ -71,6 +72,8 @@ export function Composer({
   myId?: string;
   /** Itens a mais no menu de anexar (o chat interno acrescenta "Conversa de cliente"). */
   attachExtras?: { label: string; icon: React.ReactNode; onClick: () => void }[];
+  /** Botão a mais no começo da caixa de texto (o atendimento põe aqui o atalho das mensagens internas da equipe). */
+  leading?: React.ReactNode;
   conversationId: string;
   disabled?: boolean;
   disabledReason?: string;
@@ -305,8 +308,9 @@ export function Composer({
 
   if (disabled) {
     return (
-      <div className="shrink-0 px-3 pb-3 pt-2 sm:px-4">
-        <div className="rounded-2xl bg-panel px-4 py-3 text-center text-[12.5px] text-muted shadow-sm">{disabledReason}</div>
+      <div className="flex shrink-0 items-center gap-2 px-3 pb-3 pt-2 sm:px-4">
+        {leading && <div className="flex shrink-0 items-center rounded-2xl bg-panel px-1.5 py-2 shadow-sm">{leading}</div>}
+        <div className="min-w-0 flex-1 rounded-2xl bg-panel px-4 py-3 text-center text-[12.5px] text-muted shadow-sm">{disabledReason}</div>
       </div>
     );
   }
@@ -342,6 +346,7 @@ export function Composer({
         </div>
       ) : (
         <div className="flex items-end gap-1 rounded-2xl bg-panel px-2.5 py-2 shadow-lg shadow-black/5">
+          {leading}
           <Menu
             align="left"
             placement="top"
