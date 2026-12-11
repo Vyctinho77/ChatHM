@@ -18,7 +18,7 @@ function seeded(messages: TeamMessage[]) {
   qc.setQueryData(teamKeys.people("c1"), []);
   return qc;
 }
-const html = (qc: QueryClient) => renderToStaticMarkup(<QueryClientProvider client={qc}><MemoryRouter><TeamThreadPanel conversationId="c1" onClose={() => {}} /></MemoryRouter></QueryClientProvider>);
+const html = (qc: QueryClient) => renderToStaticMarkup(<QueryClientProvider client={qc}><MemoryRouter><TeamThreadPanel conversationId="c1" /></MemoryRouter></QueryClientProvider>);
 
 describe("TeamThreadPanel", () => {
   it("diz que só a equipe vê e mostra quem escreveu, uma vez por sequência", () => {
@@ -28,7 +28,7 @@ describe("TeamThreadPanel", () => {
       msg("3", ME, "Victor", "Pode sim.", "2026-12-11T13:02:00Z"),
     ]));
     expect(out).toContain("Conversa da equipe");
-    expect(out).toContain("O cliente não recebe nada daqui");
+    expect(out).toContain("o cliente não vê nada daqui");
     expect(out).toContain("Posso parcelar em 3x?");
     expect(out.match(/>Bia</g)).toHaveLength(1);
     expect(out).toContain("Pode sim.");

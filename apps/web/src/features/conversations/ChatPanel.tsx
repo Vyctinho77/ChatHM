@@ -10,6 +10,7 @@ import { ChatSkeleton } from "@/components/Skeleton";
 import { errorMessage, isRejection } from "@/lib/api";
 import { canSupervise, useMe } from "@/features/auth/api";
 import { useTeamUnread } from "@/features/teamthread/api";
+import { TeamThreadPanel } from "@/features/teamthread/TeamThreadPanel";
 import { badgeText } from "@/features/teamthread/text";
 import { AssigneeChip } from "./AssigneeChip";
 import { PersonName } from "@/features/team/PersonName";
@@ -51,15 +52,11 @@ export function ChatPanel({
   conversation: c,
   contactOpen,
   onToggleContact,
-  teamOpen = false,
-  onToggleTeam,
   onBack,
 }: {
   conversation: Conversation;
   contactOpen: boolean;
   onToggleContact: () => void;
-  teamOpen?: boolean;
-  onToggleTeam?: () => void;
   onBack?: () => void;
 }) {
   const { data: messages, isPending } = useMessages(c.id);
@@ -72,6 +69,9 @@ export function ChatPanel({
   const teamCounts = teamUnread?.get(c.id);
   const teamBadge = teamCounts ? badgeText(teamCounts.unread, teamCounts.mentions) : "";
   const isAdmin = canSupervise(me?.user.role); // administrador ou gestor
+  // Duas conversas no mesmo atendimento: o cliente e a equipe (interna). A do cliente continua montada por baixo.
+  const [view, setView] = useState<"client" | "team">("client");
+  const teamOpen = view === "team";
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [incoming, setIncoming] = useState<{ id: number; files: File[] } | null>(null);
   const [dropProblem, setDropProblem] = useState("");
@@ -463,18 +463,6 @@ export function ChatPanel({
               {c.aiMuted ? <BotOff className="size-5" /> : <Bot className="size-5" />}
             </IconButton>
           )}
-          {onToggleTeam && (
-            <span className="relative inline-flex">
-              <IconButton label="Conversa da equipe sobre este atendimento" active={teamOpen} aria-expanded={teamOpen} onClick={onToggleTeam}>
-                <MessagesSquare className="size-5" />
-              </IconButton>
-              {!teamOpen && teamBadge && (
-                <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-unread px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">
-                  {teamBadge}
-                </span>
-              )}
-            </span>
-          )}
           <IconButton
             label="Pesquisar na conversa"
             active={search !== null}
@@ -545,6 +533,22 @@ export function ChatPanel({
           )}
         </AnimatePresence>
       </header>
+
+      <div role="tablist" aria-label="Conversas deste atendimento" className="flex h-9 shrink-0 items-center gap-1 border-b border-line bg-panel px-3">
+        <button type="button" role="tab" aria-selected={!teamOpen} onClick={() => setView("client")} className={cn("h-7 rounded-full px-3 text-[12.5px] font-medium", !teamOpen ? "bg-hover text-fg" : "text-muted hover:text-fg")}>
+          Cliente
+        </button>
+        <button type="button" role="tab" aria-selected={teamOpen} onClick={() => setView("team")} className={cn("inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium", teamOpen ? "bg-amber-100 text-amber-900 dark:bg-amber-400/20 dark:text-amber-200" : "text-muted hover:text-fg")}>
+          <MessagesSquare className="size-3.5" aria-hidden /> Equipe
+          {!teamOpen && teamBadge && <span className="min-w-4 rounded-full bg-unread px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">{teamBadge}</span>}
+        </button>
+      </div>
+
+      {teamOpen && (
+        <div className="absolute inset-x-0 bottom-0 top-[5.75rem] z-[15] bg-chat">
+          <TeamThreadPanel conversationId={c.id} />
+        </div>
+      )}
 
       {c.snoozedUntil && <SnoozeNotice conversation={c} canManage={canClose} onEdit={() => setSnoozeOpen(true)} />}
       {snoozeOpen && <SnoozeDialog conversation={c} canSnoozeAll={canClose} onClose={() => setSnoozeOpen(false)} />}

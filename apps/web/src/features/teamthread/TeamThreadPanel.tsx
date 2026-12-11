@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowDown, Lock, MessagesSquare, Reply, SendHorizontal, X } from "lucide-react";
+import { ArrowDown, Lock, Reply, SendHorizontal, X } from "lucide-react";
 import { Alert, IconButton } from "@/components/ui";
 import { Spinner } from "@/components/ui";
 import { RichText } from "@/components/RichText";
@@ -32,9 +32,9 @@ function MessageText({ m, myId, mine }: { m: TeamMessage; myId: string; mine: bo
 
 /**
  * A conversa da equipe deste atendimento: só quem enxerga a conversa participa, o cliente nunca recebe nada daqui.
- * Abre ao lado do chat (como os dados do contato) e fica com o histórico junto da conversa.
+ * Aparece dentro do próprio chat, numa aba "Equipe" ao lado de "Cliente", e fica com o histórico junto da conversa.
  */
-export function TeamThreadPanel({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
+export function TeamThreadPanel({ conversationId }: { conversationId: string }) {
   const { data: me } = useMe();
   const myId = me?.user.id ?? "";
   const moderator = canSupervise(me?.user.role);
@@ -146,19 +146,10 @@ export function TeamThreadPanel({ conversationId, onClose }: { conversationId: s
   }
 
   return (
-    <section aria-label="Conversa da equipe" className="flex h-full min-w-0 flex-col bg-panel">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3">
-        <MessagesSquare className="size-5 text-muted" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <p className="text-[14.2px] font-semibold leading-tight">Conversa da equipe</p>
-          <p className="flex items-center gap-1 truncate text-[11.5px] text-muted">
-            <Lock className="size-3" aria-hidden /> Só a equipe vê. O cliente não recebe nada daqui.
-          </p>
-        </div>
-        <IconButton label="Fechar a conversa da equipe" onClick={onClose}>
-          <X className="size-5" />
-        </IconButton>
-      </header>
+    <section aria-label="Conversa da equipe" className="flex h-full min-w-0 flex-col bg-chat">
+      <p className="flex shrink-0 items-center justify-center gap-1.5 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-[12px] text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-200">
+        <Lock className="size-3 shrink-0" aria-hidden /> Conversa interna da equipe — o cliente não vê nada daqui.
+      </p>
 
       <div
         ref={scroller}
@@ -297,7 +288,7 @@ export function TeamThreadPanel({ conversationId, onClose }: { conversationId: s
             }}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             onKeyDown={onKeyDown}
-            className="max-h-36 min-h-9 flex-1 resize-none rounded-xl border border-line bg-bg px-3 py-2 text-[13.5px] outline-none focus:border-accent"
+            className="max-h-36 min-h-9 flex-1 resize-none rounded-xl border border-line bg-panel px-3 py-2 text-[13.5px] outline-none focus:border-accent"
           />
           <IconButton label={editing ? "Salvar edição" : "Enviar para a equipe"} disabled={!text.trim() || send.isPending || edit.isPending} onClick={() => void submit()} className="size-9 bg-accent text-accent-fg hover:bg-accent hover:text-accent-fg">
             <SendHorizontal className="size-4" />

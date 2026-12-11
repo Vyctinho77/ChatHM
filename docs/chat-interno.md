@@ -103,6 +103,82 @@ acesso passa pela API.
 Além do chat do escritório, **cada conversa de cliente tem a sua conversa da equipe**: um painel só dos atendentes para
 discutirem aquele caso sem sair da tela.
 
+- **Na tela:** dentro da própria conversa há duas abas logo abaixo do cabeçalho: **Cliente** e **Equipe**. A aba Equipe é um
+  chat paralelo que ocupa o lugar do chat do cliente (o do cliente continua montado por baixo: rascunho e rolagem ficam
+  como estavam). Um aviso âmbar fixa: "Conversa interna da equipe — o cliente não vê nada daqui."
+- **Escrever:** o mesmo campo do chat principal: texto, emojis, fotos, documentos (também arrastando ou colando),
+  mensagem de voz e localização, com o rascunho guardado. Clique direito (ou toque longo) numa mensagem abre
+  **Responder**, **Copiar**, **Baixar** (arquivos), **Editar** (as suas, até 24 horas) e **Apagar** (as suas; gestor e
+  administrador apagam qualquer uma). Não há tiques de entrega/leitura, encaminhar nem "dados da mensagem", que só fazem
+  sentido no WhatsApp. Mensagem não enviada mostra "Tentar de novo".
+- **Histórico:** abre nas 50 mensagens mais recentes; as anteriores carregam ao rolar para cima.
+- **Demonstração:** a versão de demonstração tem uma sala de exemplo só de texto (sem anexos).
+
+## Regras do servidor
+
+- **Quem usa:** toda pessoa autenticada (com a verificação em duas etapas concluída), de qualquer perfil.
+- **Uma sala só**, "Escritório". O banco já guarda o tipo da sala (`internal_rooms.kind`), então salas por equipe
+  podem vir depois sem mudar as mensagens.
+- **Quem escreveu:** cada mensagem traz `authorId`, `authorName`, `authorRole` (`admin`, `manager` ou `agent`) e
+  `authorActive`. Os dados são lidos na hora, não gravados na mensagem: se o perfil ou o nome mudar, a conversa toda
+  acompanha, e uma pessoa desativada aparece como inativa.
+- **Tipos:** texto (até 4000 caracteres), imagem, áudio, documento, localização e cartão de conversa de cliente, com
+  resposta citada (`replyTo`).
+  Anexos passam pelo mesmo processamento e limite de tamanho do chat principal (bloqueio de executáveis, verificação,
+  conversão de áudio) e ficam no mesmo armazenamento privado, sem URL pública. Não há sticker.
+- **Editar:** só a autora, só texto, até 24 horas depois do envio. A mensagem ganha `editedAt`.
+- **Apagar:** a autora apaga a própria; gestor e administrador apagam a de qualquer pessoa. O conteúdo e o anexo somem
+  (fica a marca `deleted`), e quem apaga a mensagem de outra pessoa gera um registro de auditoria
+  `internal_chat.message.moderate` com a autora, nunca com o texto. Uma mensagem citada que foi apagada aparece como apagada.
+- **Menções:** quem escreve manda `mentions: [{ id, name }]`. O servidor confere cada uma: pessoa ativa, `name` igual ao
+  nome atual dela e `@name` presente no texto (senão 422), no máximo 20 por mensagem; quem escreve nunca é mencionada
+  e repetidas contam uma vez. Ficam em `internal_mentions` e na mensagem (`mentions`), e alimentam `room.mentions`.
+- **Conversa compartilhada:** só compartilha quem já enxerga a conversa (senão 422, sem revelar se ela existe).
+  `GET /api/v1/internal-chat/shared-conversations/{id}` devolve contato e situação, ou 404 para quem não pode ver.
+- **Não lidas:** cada pessoa tem um marcador (`internal_reads.last_read_seq`). Só contam mensagens de outras pessoas
+  que não foram apagadas. Quem entra no escritório, ou abre o chat pela primeira vez, começa sem não lidas: o histórico
+  anterior não vira selo.
+
+## API
+
+Rotas autenticadas, com CSRF nas alterações.
+
+| Rota | O que faz |
+|---|---|
+| `GET /api/v1/internal-chat/room` | Sala e estado de leitura: `{ id, name, unread, mentions, lastReadSeq, lastSeq }` (`mentions` = não lidas que citam a pessoa) |
+| `GET /api/v1/internal-chat/messages?limit=&before=` | Até `limit` mensagens (padrão 50, máximo 100) em ordem cronológica; sem `before` as mais recentes, com `before=<seq>` as anteriores. `hasMore` indica mensagens mais antigas |
+| `POST /api/v1/internal-chat/messages` | JSON `{ id?, text, replyTo?, mentions? }`, `{ kind: "conversation", sharedConversationId, text? }` (o texto é um comentário) ou `{ kind: "location", lat, lng, name?, address? }`; anexo em `multipart/form-data` (`id`, `kind`, `text`, `hd`, `waveform`, `replyTo`, `file`). 201 nova, 200 repetição do mesmo `id` (idempotente), 409 se o `id` é de outra pessoa |
+| `PATCH /api/v1/internal-chat/messages/{id}` | `{ text, mentions? }` |
+| `DELETE /api/v1/internal-chat/messages/{id}` | Apaga para todos (204) |
+| `POST /api/v1/internal-chat/read` | Marca tudo como lido e devolve a sala |
+| `GET /api/v1/internal-chat/attachments/{id}` | Arquivo do anexo; sessão conferida a cada pedido |
+| `GET /api/v1/internal-chat/shared-conversations/{id}` | Contato e situação da conversa de um cartão; 404 para quem não pode vê-la |
+
+As mensagens vêm no mesmo formato "achatado" do chat principal (`id`, `kind`, `text`/`caption`, `url`, `quoted`,
+`sentAt`…), com `seq` (ordem e cursor) e sem `direction`: como o mesmo evento vai a todas as sessões, quem desenha
+decide se a mensagem é sua comparando `authorId`. `conversationId` é o id da sala.
+
+## Tempo real
+
+| Evento | Quem recebe | Conteúdo |
+|---|---|---|
+| `internal.message.created` | todas as sessões | a mensagem |
+| `internal.message.updated` | todas as sessões | a mensagem editada ou apagada |
+| `internal.read` | só as abas da pessoa que leu | `{ unread, mentions, lastReadSeq }` |
+
+## Dados
+
+Migração `backend/migrations/00034_internal_chat.sql`: `internal_rooms`, `internal_messages` (com `seq` único e
+crescente), `internal_attachments` e `internal_reads`. Migração `00035_internal_chat_mentions.sql`: `internal_mentions`
+e o tipo de mensagem `conversation`. Todas as tabelas com RLS ativado e acesso direto revogado dos papéis públicos; o
+acesso passa pela API.
+
+
+## Conversa da equipe dentro do atendimento
+
+Além do chat do escritório, **cada conversa de cliente tem a sua conversa da equipe**: um painel só dos atendentes para
+discutirem aquele caso sem sair da tela.
+
 - **Na tela:** botão **Conversa da equipe** (balões) no cabeçalho da conversa, ao lado de Pesquisar. Abre um painel ao lado do
   chat, no lugar dos dados do contato (um de cada vez; em telas pequenas ocupa a tela). O painel avisa: "Só a equipe vê. O
   cliente não recebe nada daqui."
@@ -110,7 +186,7 @@ discutirem aquele caso sem sair da tela.
   (as suas, até 24 horas) e **Apagar** (as suas; gestor e administrador apagam qualquer uma, com registro de auditoria sem o texto).
   Enter envia; Shift+Enter quebra linha. Anexos, voz e figurinhas não existem aqui (ainda).
 - **Avisos:** a lista de conversas mostra um selo de balões com o número de mensagens novas da equipe naquela conversa (com
-  "@" quando alguém citou você). O botão no cabeçalho tem o mesmo selo. O som segue o ajuste do chat interno
+  "@" quando alguém citou você). A aba Equipe tem o mesmo selo. O som segue o ajuste do chat interno
   (Configurações → Sons e notificações): por padrão, só quando você é mencionado.
 - **Histórico:** fica junto da conversa; quem abrir o atendimento depois vê o que a equipe combinou.
 
