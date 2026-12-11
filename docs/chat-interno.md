@@ -103,7 +103,7 @@ acesso passa pela API.
 Além do chat do escritório, **cada conversa de cliente tem a sua conversa da equipe**: um painel só dos atendentes para
 discutirem aquele caso sem sair da tela.
 
-- **Na tela:** um ícone de balões dentro da própria caixa de texto (o primeiro, à esquerda do emoji) liga o **modo equipe**. Ligado, as
+- **Na tela:** um botão de balões ao lado da caixa de texto (à esquerda, na mesma linha, com o tamanho de um botão grande) liga o **modo equipe**. Ligado, as
   mensagens internas aparecem no meio do histórico do cliente, por horário, como bolhas "fantasma" (âmbar, borda tracejada,
   cadeado e "Interna · nome"), e a caixa de texto fica âmbar: o que você escrever vai só para a equipe. Clicar de novo no ícone
   volta ao normal: o histórico mostra só o cliente e os atendentes, e o que você digita vai para o cliente (o rascunho do

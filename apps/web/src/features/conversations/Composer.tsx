@@ -309,7 +309,7 @@ export function Composer({
   if (disabled) {
     return (
       <div className="flex shrink-0 items-center gap-2 px-3 pb-3 pt-2 sm:px-4">
-        {leading && <div className="flex shrink-0 items-center rounded-2xl bg-panel px-1.5 py-2 shadow-sm">{leading}</div>}
+        {leading}
         <div className="min-w-0 flex-1 rounded-2xl bg-panel px-4 py-3 text-center text-[12.5px] text-muted shadow-sm">{disabledReason}</div>
       </div>
     );
@@ -319,7 +319,9 @@ export function Composer({
     <div className="shrink-0 px-3 pb-3 pt-2 sm:px-4">
       {attachments && <AttachmentPreview selection={attachments} onClose={() => setAttachments(null)} onSend={onSend} />}
       {error && <p className="px-2 pb-1 text-xs text-danger">{error}</p>}
-      <div className="relative">
+      <div className="flex items-end gap-2">
+      {leading}
+      <div className="relative min-w-0 flex-1">
       {mentionOpen && <MentionPopup people={mentionOptions} index={activeMention} onPick={pickMention} onHover={setMentionIdx} />}
       {(reply || edit) && !recorder.recording && (
         <div className="mb-1 flex items-start gap-2 rounded-2xl bg-panel px-3 py-2 shadow-sm">
@@ -346,7 +348,6 @@ export function Composer({
         </div>
       ) : (
         <div className="flex items-end gap-1 rounded-2xl bg-panel px-2.5 py-2 shadow-lg shadow-black/5">
-          {leading}
           <Menu
             align="left"
             placement="top"
@@ -472,6 +473,7 @@ export function Composer({
           {recorder.recording && <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex scale-90 items-center justify-center text-accent-fg opacity-0 transition-[opacity,scale] duration-150 group-hover/voice:scale-100 group-hover/voice:opacity-100 group-focus-visible/voice:scale-100 group-focus-visible/voice:opacity-100 motion-reduce:transition-none"><SendHorizontal className="size-5" /></span>}
         </button>
       )}
+      </div>
       </div>
     </div>
   );

@@ -88,15 +88,20 @@ export function ChatPanel({
   }
   // Atalho dentro da caixa de texto: liga o modo equipe (mostra as mensagens internas e o campo passa a escrever para a equipe).
   const teamToggle = (
-    <span className="relative inline-flex">
-      <IconButton
-        label={internalOn ? "Voltar a responder ao cliente" : "Mensagem interna para a equipe"}
+    <span className="relative inline-flex shrink-0 self-end">
+      <button
+        type="button"
+        title={internalOn ? "Voltar a responder ao cliente" : "Mensagem interna para a equipe"}
+        aria-label={internalOn ? "Voltar a responder ao cliente" : "Mensagem interna para a equipe"}
         aria-pressed={internalOn}
         onClick={toggleInternal}
-        className={internalOn ? "!bg-amber-300/70 !text-amber-900 dark:!bg-amber-400/30 dark:!text-amber-100" : undefined}
+        className={cn(
+          "flex size-[3.25rem] items-center justify-center rounded-2xl shadow-lg shadow-black/5 outline-none focus-visible:ring-2 focus-visible:ring-brand",
+          internalOn ? "border border-dashed border-amber-400/70 bg-amber-200 text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/25 dark:text-amber-100" : "bg-panel text-muted hover:text-fg",
+        )}
       >
-        <MessagesSquare className="size-5" />
-      </IconButton>
+        <MessagesSquare className="size-6" />
+      </button>
       {!internalOn && teamBadge && (
         <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-unread px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">
           {teamBadge}

@@ -221,8 +221,9 @@ export function TeamComposer({
         </div>
       )}
       {error && <Alert>{error}</Alert>}
-      <div className="flex items-end gap-1 rounded-2xl border border-dashed border-amber-400/70 bg-amber-100 px-2.5 py-2 shadow-lg shadow-black/5 dark:border-amber-400/40 dark:bg-[#3a3118]">
-        {leading}
+      <div className="flex items-end gap-2">
+      {leading}
+      <div className="flex min-w-0 flex-1 items-end gap-1 rounded-2xl border border-dashed border-amber-400/70 bg-amber-100 px-2.5 py-2 shadow-lg shadow-black/5 dark:border-amber-400/40 dark:bg-[#3a3118]">
         <textarea
           ref={field}
           value={text}
@@ -245,6 +246,7 @@ export function TeamComposer({
         <IconButton label={editing ? "Salvar edição" : "Enviar mensagem interna"} disabled={!text.trim() || send.isPending || edit.isPending} onClick={() => void submit()} className="text-amber-700 hover:text-amber-800 dark:text-amber-300">
           <SendHorizontal className="size-4" />
         </IconButton>
+      </div>
       </div>
     </div>
   );
