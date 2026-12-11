@@ -136,7 +136,7 @@ func (s *Service) ingestChange(ctx context.Context, m whatsapp.InboundMessage) e
 		err := database.InTx(ctx, s.db, func(tx pgx.Tx) error {
 			err := tx.QueryRow(ctx, `
 				UPDATE messages SET deleted_at = now(), body = '',
-				       payload = payload - 'quoted' - 'thumb' - 'lat' - 'lng' - 'name' - 'address' - 'fileName' - 'waveform' - 'label'
+				       payload = payload - 'quoted' - 'thumb' - 'lat' - 'lng' - 'name' - 'address' - 'fileName' - 'waveform' - 'label' - 'contacts'
 				 WHERE `+sameMessage("")+` AND deleted_at IS NULL
 				RETURNING id::text, conversation_id::text`, m.ChatJID, m.RevokeOf).Scan(&msgID, &convID)
 			if err != nil {

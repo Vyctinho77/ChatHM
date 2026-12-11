@@ -43,4 +43,14 @@ describe("contact cards", () => {
     expect(renderToStaticMarkup(<MessagePreview m={two} />)).toContain("2 contatos");
     expect(copyText(two)).toBe("Maria 1\nJoão 2 3");
   });
+
+  it("survives a contact message deleted for everyone (the server drops the content)", () => {
+    const gone = { id: "m2", conversationId: "c", direction: "out", status: "sent", sentAt: "2026-11-12T13:00:00Z", kind: "contact", deleted: true, text: "" } as unknown as Message;
+    expect(() => renderToStaticMarkup(<MessagePreview m={gone} />)).not.toThrow();
+    expect(() => bubble(gone)).not.toThrow();
+    expect(copyText(gone)).toBe("");
+    const bare = { ...gone, deleted: false } as unknown as Message; // sem a marca de apagada e sem contatos
+    expect(() => renderToStaticMarkup(<MessagePreview m={bare} />)).not.toThrow();
+    expect(copyText(bare)).toBe("");
+  });
 });

@@ -37,12 +37,15 @@ export function MessagePreview({ m }: { m: Message }) {
           <Ban className={icon} /> <span className="truncate">{m.label}</span>
         </>
       );
-    case "contact":
+    case "contact": {
+      // Apagada para todos: o servidor mantém o tipo e tira o conteúdo (sem `contacts`).
+      const list = m.contacts ?? [];
       return (
         <>
-          <UserRound className={icon} /> <span className="truncate">{m.contacts.length === 1 ? m.contacts[0]?.name || "Contato" : `${m.contacts.length} contatos`}</span>
+          <UserRound className={icon} /> <span className="truncate">{list.length === 1 ? list[0]?.name || "Contato" : list.length > 1 ? `${list.length} contatos` : "Contato"}</span>
         </>
       );
+    }
     case "location":
       return (
         <>
