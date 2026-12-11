@@ -30,6 +30,7 @@ type Config struct {
 	SessionIdle        time.Duration // expira após inatividade
 	CookieSecure       bool
 	RequireAdminMFA    bool
+	RequireMFA         bool // REQUIRE_MFA: vale para todos os perfis (padrão: ligado fora de desenvolvimento)
 
 	// Confiar em X-Forwarded-For/X-Real-IP (somente atrás de proxy reverso controlado).
 	TrustProxyHeaders bool
@@ -89,6 +90,7 @@ func Load() (Config, error) {
 		SessionCookieName: getenv("SESSION_COOKIE_NAME", "chathm_session"),
 		CookieSecure:      getbool("COOKIE_SECURE", true),
 		RequireAdminMFA:   getbool("REQUIRE_ADMIN_MFA", true),
+		RequireMFA:        getbool("REQUIRE_MFA", getenv("APP_ENV", "development") != "development"),
 		TrustProxyHeaders: getbool("TRUST_PROXY_HEADERS", false),
 		EncryptionKey:     os.Getenv("ENCRYPTION_KEY"),
 		EncryptionKeys:    os.Getenv("ENCRYPTION_KEYS"),

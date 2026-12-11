@@ -80,7 +80,7 @@ e só vai para produção quando você mandar.
   - Desempenho: AES-GCM custa microssegundos; o custo real é o cache da lista (a prévia da última mensagem precisa ser decifrada ao listar; 300 linhas é trivial).
 - **A2**: backup do banco passa a sair **já cifrado** (as colunas sensíveis vão cifradas pela etapa acima; o restante vai por `age`/GPG com chave pública guardada fora do servidor). Guardar a `ENCRYPTION_KEY` em **dois lugares fora da VPS** (você decide: cofre de senhas, papel em cofre físico) e registrar um **teste de restauração com a chave**.
 
-### Etapa 3 — Acesso e sessão sem atrito (1 sessão)
+### Etapa 3 — Acesso e sessão sem atrito — **feita em 11/12/2026, ainda não publicada** (veja a seção 7)
 
 - **A5**: MFA obrigatório também para gestor e atendente, **com "confiar neste aparelho por 30 dias"** (cookie de aparelho assinado), para pedir o código só no aparelho novo. Códigos de recuperação de uso único gerados no cadastro do MFA.
 - **A6**: tela "Meus aparelhos" (lista de sessões ativas, com "encerrar" individual e "encerrar todas") e aviso por e-mail/tela em login de aparelho novo. Manter a duração de 30 dias para o dia a dia; reduzir só para sessões sem MFA.
@@ -144,3 +144,10 @@ Feito:
 2. Defina `ENCRYPTION_KEYS=2:<nova>,1:<antiga>` (mantendo `ENCRYPTION_KEY=<antiga>`) e reinicie o app.
 3. Aguarde o log `texto das mensagens antigas cifrado` (o app recifra sozinho).
 4. Só aposente a antiga quando o recifrar dos demais segredos existir (2c); até lá ela continua no chaveiro.
+
+## 7. Registro da Etapa 3 (11/12/2026)
+
+- **A5 — MFA para todos**: `REQUIRE_MFA` (padrão `true` fora de desenvolvimento) exige o autenticador de qualquer papel; quem não tem é levado ao cadastro antes de usar. **"Confiar neste aparelho" não foi feito de propósito**: o login já é e-mail + código do autenticador (sem senha), a sessão dura 30 dias, convites e cadastro da equipe já criam o MFA e há códigos de recuperação; um cookie de aparelho só acrescentaria um segundo segredo de longa duração. Hoje os 3 usuários são admins com MFA, então nada muda para eles.
+- **A6 — Meus aparelhos**: Configurações → "Meus aparelhos" (`GET /auth/devices`, `DELETE /auth/devices/{id}`, `POST /auth/devices/revoke-others`). Cada encerramento entra na auditoria (`session.revoke`, `session.revoke_others`).
+- **A11 — Auditoria encadeada**: migração 53 (`prev_hash`, `hash` em `audit_logs`). Um selador roda a cada minuto e liga cada linha à anterior (SHA-256 de anterior + conteúdo); adulterar ou apagar uma linha quebra a cadeia. `GET /admin/audit/verify` (admin) confere e informa onde quebrou. Abrir/baixar documento (não imagem inline) registra `attachment.download` com quem, qual anexo e tipo — sem conteúdo.
+- Testes: cadeia (adulteração e linha apagada), aparelhos (isolamento entre usuários), MFA obrigatório para atendente.

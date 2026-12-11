@@ -3,6 +3,7 @@ package conversations
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/vyctinho77/chathm/backend/internal/audit"
@@ -35,4 +36,11 @@ func (s *Service) SetAIMuted(ctx context.Context, v Viewer, id string, muted boo
 		action = "conversation.ai_mute"
 	}
 	return audit.Record(ctx, s.db, audit.Entry{ActorID: v.ID, Action: action, TargetType: "conversation", TargetID: id})
+}
+
+// auditDocument registra que a pessoa abriu ou baixou um documento. Só o id do anexo e o tipo: nunca o nome nem o conteúdo.
+func (s *Service) auditDocument(ctx context.Context, v Viewer, attachmentID, mimeType string) {
+	if err := audit.Record(ctx, s.db, audit.Entry{ActorID: v.ID, Action: audit.AttachmentDownload, TargetType: "attachment", TargetID: attachmentID, Metadata: map[string]any{"mime": mimeType}}); err != nil {
+		slog.ErrorContext(ctx, "gravando auditoria de documento", "err", err)
+	}
 }

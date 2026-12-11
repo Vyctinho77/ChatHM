@@ -27,8 +27,8 @@ jobs:
       - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
       - run: go run ./cmd/migrate up
-      # Ciclo completo: desce todas as migrações (52, conferido localmente) e sobe de novo. Ao criar uma nova, aumente o limite.
-      - run: for i in $(seq 1 52); do go run ./cmd/migrate down; done && go run ./cmd/migrate up
+      # Ciclo completo: desce todas as migrações (53, conferido localmente) e sobe de novo. Ao criar uma nova, aumente o limite.
+      - run: for i in $(seq 1 53); do go run ./cmd/migrate down; done && go run ./cmd/migrate up
       - run: go test -race ./...
       # Vulnerabilidades conhecidas na biblioteca padrão e nas dependências (só as que o código realmente chama).
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

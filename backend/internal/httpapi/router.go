@@ -14,6 +14,7 @@ import (
 
 	"github.com/vyctinho77/chathm/backend/internal/agenda"
 	"github.com/vyctinho77/chathm/backend/internal/aiaccess"
+	"github.com/vyctinho77/chathm/backend/internal/audit"
 	"github.com/vyctinho77/chathm/backend/internal/auth"
 	"github.com/vyctinho77/chathm/backend/internal/automation"
 	"github.com/vyctinho77/chathm/backend/internal/config"
@@ -162,6 +163,15 @@ func NewRouter(d Deps) http.Handler {
 
 			r.Group(func(r chi.Router) {
 				r.Use(auth.RequireAdmin)
+				// Confere a trilha de auditoria encadeada: ok, ou onde a cadeia quebrou.
+				r.Get("/admin/audit/verify", func(w http.ResponseWriter, req *http.Request) {
+					v, err := audit.Verify(req.Context(), d.DB)
+					if err != nil {
+						httpx.Internal(w, req, err)
+						return
+					}
+					httpx.JSON(w, http.StatusOK, v)
+				})
 				usersH.AdminRoutes(r)
 				convsH.AdminRoutes(r)
 				d.Auth.AdminRoutes(r)

@@ -7,6 +7,7 @@ import { APP_VERSION } from "@/lib/version";
 import { DEMO } from "@/lib/env";
 import { regenerateRecoveryCodes, useMe } from "@/features/auth/api";
 import { ThemeSwitcher } from "@/features/shell/ThemeSwitcher";
+import { DevicesCard } from "./DevicesCard";
 import { DuplicatesCard } from "./DuplicatesCard";
 import { HandoverCard } from "./HandoverCard";
 import { MicrophoneSettings } from "./MicrophoneSettings";
@@ -49,7 +50,7 @@ export function SettingsPage() {
           </dl>
         </Card>
 
-        <Card title="Verificação em duas etapas" info="Pede um código do aplicativo autenticador além da senha. É exigida de administradores em produção e opcional para atendentes.">
+        <Card title="Verificação em duas etapas" info="Pede um código do aplicativo autenticador além da senha. Em produção é exigida de todos os usuários.">
           <p className="flex items-center gap-2 text-sm">
             {me.user.mfaEnabled ? (
               <>
@@ -65,6 +66,10 @@ export function SettingsPage() {
         </Card>
 
         {me.user.mfaEnabled && <RecoveryCodes />}
+
+        <Card title="Meus aparelhos" info="Onde a sua conta está aberta agora. Se não reconhecer um aparelho, encerre a sessão dele; para sair de todos os outros de uma vez, use o botão abaixo da lista.">
+          <DevicesCard />
+        </Card>
 
         <ChangePassword />
 

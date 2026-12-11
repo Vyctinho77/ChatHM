@@ -78,6 +78,7 @@ func NewServices(ctx context.Context, cfg config.Config, db *pgxpool.Pool, opt O
 		MaxLifetime:       cfg.SessionMaxLifetime,
 		IdleTimeout:       cfg.SessionIdle,
 		RequireAdminMFA:   cfg.RequireAdminMFA,
+		RequireMFA:        cfg.RequireMFA,
 		AllowedOrigins:    cfg.AllowedOrigins,
 		AllowSelfRegister: cfg.AllowSelfRegister,
 		SetupToken:        cfg.SetupToken,

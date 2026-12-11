@@ -47,6 +47,7 @@ type env struct {
 }
 
 type opts struct {
+	requireMFA      bool // exige a verificação em duas etapas de todos os perfis, não só do administrador
 	sessionTTL      time.Duration
 	sessionIdle     time.Duration
 	sessionMax      time.Duration // teto da renovação deslizante (0 = sem renovação)
@@ -88,6 +89,7 @@ func setup(t *testing.T, o ...opts) *env {
 	}
 	cfg.SessionMaxLifetime = op.sessionMax
 	cfg.RequireAdminMFA = op.requireAdminMFA
+	cfg.RequireMFA = op.requireMFA
 	cfg.AllowSelfRegister = op.selfRegister
 	cfg.SetupToken = op.setupToken
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

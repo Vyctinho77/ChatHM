@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/vyctinho77/chathm/backend/internal/app"
+	"github.com/vyctinho77/chathm/backend/internal/audit"
 	"github.com/vyctinho77/chathm/backend/internal/auth"
 	"github.com/vyctinho77/chathm/backend/internal/config"
 	"github.com/vyctinho77/chathm/backend/internal/httpapi"
@@ -66,6 +67,7 @@ func run() error {
 		return err
 	}
 	go svcs.Auth.RunJanitor(ctx, time.Hour)
+	go audit.RunSealer(ctx, pool) // sela a trilha de auditoria (encadeada por hash)
 	go svcs.Conversations.RunSnoozeWorker(ctx)
 	go svcs.Conversations.BackfillThumbs(ctx)       // miniaturas das fotos antigas (uma vez)
 	go svcs.Conversations.BackfillPDFPages(ctx)     // número de páginas dos PDFs antigos (uma vez, devagar)

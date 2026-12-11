@@ -54,6 +54,9 @@ Um escritório por servidor. Nada exige o terminal.
    `recoveryCodes`. `401 invalid_token`, `409 email_unavailable`, `422` (e-mail fora do domínio permitido), `429` após falhas (mesmo limite
    do login). O token só serve para criar a conta; depois a credencial é o autenticador. Quem entra por token não tem equipe: o gestor
    a define em Equipe, e até lá só vê a fila geral sem responsável.
+   Aparelhos: `GET /auth/devices` → `{devices:[{id,createdAt,lastSeenAt,ip,userAgent,current}]}`; `DELETE /auth/devices/{id}` encerra uma sessão (404 para id de outra pessoa); `POST /auth/devices/revoke-others` → `{revoked}`.
+   Administração: `GET /admin/audit/verify` confere a cadeia de hash do `audit_logs`.
+
 4. **Login**: `POST /auth/login {email, code}` — `code` é o TOTP de 6 dígitos (cada código vale uma vez) ou um código de recuperação
    (uso único). Senha continua para contas antigas.
    Entrar por cima de uma sessão aberta no mesmo navegador (troca de perfil, ver `troca-de-perfil.md`) guarda a sessão anterior em um segundo cookie

@@ -291,6 +291,9 @@ func (h *Handler) attachment(w http.ResponseWriter, r *http.Request) {
 		hd.Set("Cache-Control", "private, no-store")
 	}
 	hd.Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": downloadName(a.FileName, a.MimeType, chi.URLParam(r, "id"))}))
+	if !inline && r.Method == http.MethodGet && r.Header.Get("Range") == "" {
+		h.svc.auditDocument(r.Context(), viewer(r), chi.URLParam(r, "id"), a.MimeType) // quem abriu ou baixou o documento
+	}
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(a.Data))
 }
 

@@ -268,6 +268,7 @@ func (s *Service) SessionRoutes(r chi.Router) {
 func (s *Service) ProtectedRoutes(r chi.Router) {
 	r.Post("/auth/password", s.handleChangePassword)
 	r.Post("/auth/recovery-codes", s.handleRecoveryCodes)
+	s.deviceRoutes(r)
 }
 
 func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
