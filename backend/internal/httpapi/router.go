@@ -27,6 +27,7 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/segments"
 	"github.com/vyctinho77/chathm/backend/internal/tags"
 	"github.com/vyctinho77/chathm/backend/internal/teams"
+	"github.com/vyctinho77/chathm/backend/internal/teamthread"
 	"github.com/vyctinho77/chathm/backend/internal/users"
 	"github.com/vyctinho77/chathm/backend/internal/whatsapp"
 	"github.com/vyctinho77/chathm/backend/internal/writing"
@@ -49,6 +50,7 @@ type Deps struct {
 	AI            *aiaccess.Service
 	Automation    *automation.Service
 	InternalChat  *internalchat.Service
+	TeamThread    *teamthread.Service
 	// Simulate habilita POST /dev/whatsapp/inbound (provedor fake em development).
 	Simulate func(whatsapp.InboundMessage)
 }
@@ -113,6 +115,11 @@ func NewRouter(d Deps) http.Handler {
 		chatSvc.SetConversations(d.Conversations)
 	}
 	chatH := internalchat.NewHandler(chatSvc)
+	teamSvc := d.TeamThread
+	if teamSvc == nil {
+		teamSvc = teamthread.NewService(d.DB, d.Hub, d.Conversations)
+	}
+	teamH := teamthread.NewHandler(teamSvc)
 	writingH := writing.NewHandler(writing.NewService(d.DB))
 	mcpH := aiaccess.NewMCP(aiSvc, d.Conversations, d.Segments, d.Tags, agendaSvc, d.Teams, d.Users, autoSvc, d.Config.AllowedOrigins, d.Logger)
 
@@ -157,6 +164,7 @@ func NewRouter(d Deps) http.Handler {
 			aiH.Routes(r)
 			autoH.Routes(r)
 			chatH.Routes(r)
+			teamH.Routes(r)
 			writingH.Routes(r)
 			r.Get("/presence", d.Hub.PresenceHandler())
 			r.Get("/ws", d.Hub.Handler(validateWS))

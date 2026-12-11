@@ -6,6 +6,7 @@ import type { Conversation, Message } from "@/features/conversations/types";
 import { connectionKey, type Connection, type HistoryProgress } from "@/features/whatsapp/api";
 import { reminderKey } from "@/features/conversations/reminders";
 import { applyInternalEvent } from "@/features/internal/api";
+import { applyTeamEvent } from "@/features/teamthread/api";
 import { pushNotice } from "@/lib/notices";
 import { applyTyping, clearTyping, type TypingUpdate } from "@/features/conversations/typing";
 import { playIncomingSound } from "@/lib/sounds";
@@ -24,7 +25,8 @@ type ServerEvent =
   | { type: "presence"; data: { userId: string; online: boolean } };
 // History import progresses independently from the live connection.
 type HistoryEvent = { type: "whatsapp.sync"; data: HistoryProgress } | { type: "contact.avatar"; data: { contactId: string } }
-  | { type: "internal.message.created" | "internal.message.updated" | "internal.read"; data: unknown };
+  | { type: "internal.message.created" | "internal.message.updated" | "internal.read"; data: unknown }
+  | { type: "team.message.created" | "team.message.updated" | "team.read"; data: unknown };
 
 const sortByLast = (a: Conversation, b: Conversation) =>
   (b.lastMessage?.sentAt ?? "").localeCompare(a.lastMessage?.sentAt ?? "");
@@ -101,6 +103,11 @@ export function applyRealtimeEvent(qc: QueryClient, ev: ServerEvent | HistoryEve
     case "internal.message.updated":
     case "internal.read":
       applyInternalEvent(qc, ev);
+      break;
+    case "team.message.created":
+    case "team.message.updated":
+    case "team.read":
+      applyTeamEvent(qc, ev);
       break;
     case "whatsapp.sync":
       qc.setQueryData<Connection>(connectionKey, (old) => old ? { ...old, sync: ev.data } : old);

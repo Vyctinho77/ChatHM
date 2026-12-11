@@ -8,6 +8,7 @@ import { useMediaQuery } from "@/lib/theme";
 import { ResizeHandle } from "@/features/shell/AppShell";
 import { ChatPanel } from "./ChatPanel";
 import { ContactPanel } from "./ContactPanel";
+import { TeamThreadPanel } from "@/features/teamthread/TeamThreadPanel";
 import { ConversationList } from "./ConversationList";
 import { GettingStarted } from "./GettingStarted";
 import { InternalChatPanel } from "@/features/internal/InternalChatPanel";
@@ -39,10 +40,13 @@ export function ConversationsPage({ internal = false }: { internal?: boolean }) 
   const { id } = useParams();
   const navigate = useNavigate();
   const { data } = useConversations();
-  const [contactOpen, setContactOpen] = useState(false); // fechado por padrão
+  // Painel lateral da conversa: dados do contato ou conversa da equipe (um de cada vez); fechado por padrão.
+  const [side, setSide] = useState<"contact" | "team" | null>(null);
+  const contactOpen = side === "contact";
+  const teamOpen = side === "team";
   const wide = useMediaQuery("(min-width: 768px)");
   const roomy = useMediaQuery("(min-width: 1280px)");
-  const panelIds = contactOpen && roomy ? ["list", "chat", "contact"] : ["list", "chat"];
+  const panelIds = side && roomy ? ["list", "chat", "contact"] : ["list", "chat"];
   const layout = useDefaultLayout({ id: "chathm-conversations", storage: safeStorage, panelIds });
 
   // Atendimento encerrado deixa de existir para a lista: volta para a tela de conversas.
@@ -54,7 +58,10 @@ export function ConversationsPage({ internal = false }: { internal?: boolean }) 
   useEffect(() => {
     if (stale) navigate({ pathname: "/conversas", search }, { replace: true });
   }, [stale, navigate, search]);
-  const toggleContact = () => setContactOpen((o) => !o);
+  const toggleContact = () => setSide((o) => (o === "contact" ? null : "contact"));
+  const toggleTeam = () => setSide((o) => (o === "team" ? null : "team"));
+  const closeSide = () => setSide(null);
+  const sidePanel = (cv: NonNullable<typeof conversation>) => (teamOpen ? <TeamThreadPanel key={cv.id} conversationId={cv.id} onClose={closeSide} /> : <ContactPanel key={cv.id} conversation={cv} onClose={closeSide} />);
 
   // Telas pequenas: uma coluna por vez (lista → chat → contato).
   if (!wide) {
@@ -73,13 +80,15 @@ export function ConversationsPage({ internal = false }: { internal?: boolean }) 
             conversation={conversation}
             contactOpen={contactOpen}
             onToggleContact={toggleContact}
+            teamOpen={teamOpen}
+            onToggleTeam={toggleTeam}
             onBack={() => navigate({ pathname: "/conversas", search })}
           />
         </motion.div>
         <AnimatePresence>
-          {contactOpen && (
+          {side && (
             <motion.div key="contact" className="absolute inset-0 z-20" {...slideIn}>
-              <ContactPanel key={conversation.id} conversation={conversation} onClose={() => setContactOpen(false)} />
+              {sidePanel(conversation)}
             </motion.div>
           )}
         </AnimatePresence>
@@ -97,7 +106,7 @@ export function ConversationsPage({ internal = false }: { internal?: boolean }) 
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: "easeOut" }}
     >
-      <ChatPanel conversation={conversation} contactOpen={contactOpen} onToggleContact={toggleContact} />
+      <ChatPanel conversation={conversation} contactOpen={contactOpen} onToggleContact={toggleContact} teamOpen={teamOpen} onToggleTeam={toggleTeam} />
     </motion.div>
   ) : (
     <EmptyChat />
@@ -114,19 +123,19 @@ export function ConversationsPage({ internal = false }: { internal?: boolean }) 
         <div className="relative h-full overflow-hidden">
           {chat}
           <AnimatePresence>
-            {conversation && contactOpen && !roomy && (
+            {conversation && side && !roomy && (
               <motion.div
                 key="contact"
                 className="absolute inset-y-0 right-0 z-20 w-80 border-l border-line shadow-2xl"
                 {...slideIn}
               >
-                <ContactPanel key={conversation.id} conversation={conversation} onClose={() => setContactOpen(false)} />
+                {sidePanel(conversation)}
               </motion.div>
             )}
           </AnimatePresence>
         </div>
       </Panel>
-      {conversation && contactOpen && roomy && (
+      {conversation && side && roomy && (
         <>
           <ResizeHandle />
           <Panel id="contact" defaultSize={340} minSize={280} maxSize={480} groupResizeBehavior="preserve-pixel-size">
@@ -136,7 +145,7 @@ export function ConversationsPage({ internal = false }: { internal?: boolean }) 
               animate={{ opacity: 1, x: 0 }}
               transition={{ type: "spring", stiffness: 420, damping: 38 }}
             >
-              <ContactPanel key={conversation.id} conversation={conversation} onClose={() => setContactOpen(false)} />
+              {sidePanel(conversation)}
             </motion.div>
           </Panel>
         </>

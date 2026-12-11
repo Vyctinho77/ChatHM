@@ -96,3 +96,35 @@ Migração `backend/migrations/00034_internal_chat.sql`: `internal_rooms`, `inte
 crescente), `internal_attachments` e `internal_reads`. Migração `00035_internal_chat_mentions.sql`: `internal_mentions`
 e o tipo de mensagem `conversation`. Todas as tabelas com RLS ativado e acesso direto revogado dos papéis públicos; o
 acesso passa pela API.
+
+
+## Conversa da equipe dentro do atendimento
+
+Além do chat do escritório, **cada conversa de cliente tem a sua conversa da equipe**: um painel só dos atendentes para
+discutirem aquele caso sem sair da tela.
+
+- **Na tela:** botão **Conversa da equipe** (balões) no cabeçalho da conversa, ao lado de Pesquisar. Abre um painel ao lado do
+  chat, no lugar dos dados do contato (um de cada vez; em telas pequenas ocupa a tela). O painel avisa: "Só a equipe vê. O
+  cliente não recebe nada daqui."
+- **Escrever:** texto de até 4000 caracteres, **@menção** (a lista só traz quem enxerga a conversa), **Responder**, **Editar**
+  (as suas, até 24 horas) e **Apagar** (as suas; gestor e administrador apagam qualquer uma, com registro de auditoria sem o texto).
+  Enter envia; Shift+Enter quebra linha. Anexos, voz e figurinhas não existem aqui (ainda).
+- **Avisos:** a lista de conversas mostra um selo de balões com o número de mensagens novas da equipe naquela conversa (com
+  "@" quando alguém citou você). O botão no cabeçalho tem o mesmo selo. O som segue o ajuste do chat interno
+  (Configurações → Sons e notificações): por padrão, só quando você é mencionado.
+- **Histórico:** fica junto da conversa; quem abrir o atendimento depois vê o que a equipe combinou.
+
+### Regras do servidor
+- **Quem vê:** só quem já enxerga a conversa (a mesma regra da lista: responsável, participantes, equipe do segmento, gestor e
+  administrador). Quem não enxerga recebe 404, sem revelar que a conversa existe. Se a conversa mudar de mãos, o acesso acompanha.
+- **Separação total do cliente:** tabelas próprias (`conversation_team_messages`, `_mentions`, `_reads`). Nada daqui entra na
+  conversa do cliente, no WhatsApp, no MCP nem nas sugestões da IA. O texto é cifrado em repouso (AES-256-GCM, como as demais
+  mensagens; AAD `conversation_team_messages.body`).
+- **Menções:** a pessoa citada precisa estar ativa, enxergar a conversa, ter o nome atual e aparecer como `@Nome` no texto (senão 422).
+- **Tempo real:** os eventos `team.message.created`, `team.message.updated` (edição e exclusão) e `team.read` (só as abas da própria
+  pessoa) chegam apenas a quem enxerga a conversa naquele momento.
+
+### Rotas
+`GET /conversations/{id}/team/messages?before=&limit=` → `{messages, hasMore, summary}` · `POST /conversations/{id}/team/messages {id?, text, replyTo?, mentions}` ·
+`GET /conversations/{id}/team/people` · `POST /conversations/{id}/team/read` · `GET /team-thread/unread` → `{unread:[{conversationId, unread, mentions}]}` ·
+`PATCH /team-thread/messages/{id} {text, mentions}` · `DELETE /team-thread/messages/{id}`.

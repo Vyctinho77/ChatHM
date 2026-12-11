@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, Search, UserRound, UserRoundPlus, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, MessagesSquare, Search, UserRound, UserRoundPlus, UsersRound, X } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { fold, matches } from "@/lib/search";
 import { ViewableAvatar } from "@/components/AvatarViewer";
@@ -9,6 +9,8 @@ import { Alert, IconButton } from "@/components/ui";
 import { ChatSkeleton } from "@/components/Skeleton";
 import { errorMessage, isRejection } from "@/lib/api";
 import { canSupervise, useMe } from "@/features/auth/api";
+import { useTeamUnread } from "@/features/teamthread/api";
+import { badgeText } from "@/features/teamthread/text";
 import { AssigneeChip } from "./AssigneeChip";
 import { PersonName } from "@/features/team/PersonName";
 import { DropOverlay } from "./DropOverlay";
@@ -49,11 +51,15 @@ export function ChatPanel({
   conversation: c,
   contactOpen,
   onToggleContact,
+  teamOpen = false,
+  onToggleTeam,
   onBack,
 }: {
   conversation: Conversation;
   contactOpen: boolean;
   onToggleContact: () => void;
+  teamOpen?: boolean;
+  onToggleTeam?: () => void;
   onBack?: () => void;
 }) {
   const { data: messages, isPending } = useMessages(c.id);
@@ -62,6 +68,9 @@ export function ChatPanel({
   const contactTitle = c.contact.kind === "group" || c.contact.saved ? c.contact.name : c.contact.phone || c.contact.name;
   const send = useSendMessage(c.id);
   const { data: me } = useMe();
+  const { data: teamUnread } = useTeamUnread();
+  const teamCounts = teamUnread?.get(c.id);
+  const teamBadge = teamCounts ? badgeText(teamCounts.unread, teamCounts.mentions) : "";
   const isAdmin = canSupervise(me?.user.role); // administrador ou gestor
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [incoming, setIncoming] = useState<{ id: number; files: File[] } | null>(null);
@@ -453,6 +462,18 @@ export function ChatPanel({
             >
               {c.aiMuted ? <BotOff className="size-5" /> : <Bot className="size-5" />}
             </IconButton>
+          )}
+          {onToggleTeam && (
+            <span className="relative inline-flex">
+              <IconButton label="Conversa da equipe sobre este atendimento" active={teamOpen} aria-expanded={teamOpen} onClick={onToggleTeam}>
+                <MessagesSquare className="size-5" />
+              </IconButton>
+              {!teamOpen && teamBadge && (
+                <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-unread px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">
+                  {teamBadge}
+                </span>
+              )}
+            </span>
           )}
           <IconButton
             label="Pesquisar na conversa"

@@ -297,6 +297,7 @@ Sob `/api/v1` e com sessão completa (CSRF nas escritas), salvo `/mcp`, `/health
 | Área | Rotas | Observação |
 |---|---|---|
 | Agenda ([`agenda.md`](agenda.md)) | `GET /agenda` · `PUT/DELETE /agenda/{id}` · `PATCH /agenda/{id}/done` | visibilidade por equipe |
+| Conversa da equipe no atendimento ([`chat-interno.md`](chat-interno.md#conversa-da-equipe-dentro-do-atendimento)) | `GET/POST /conversations/{id}/team/messages` · `GET /conversations/{id}/team/people` · `POST /conversations/{id}/team/read` · `GET /team-thread/unread` · `PATCH/DELETE /team-thread/messages/{id}` | só quem enxerga a conversa; nada passa pelo WhatsApp nem pelo MCP |
 | Chat interno ([`chat-interno.md`](chat-interno.md)) | `GET /internal-chat/room` · `GET/POST /internal-chat/messages` · `PATCH/DELETE /internal-chat/messages/{id}` · `POST /internal-chat/read` · `GET /internal-chat/attachments/{id}` · `GET /internal-chat/shared-conversations/{id}` | nada passa pelo WhatsApp nem pelo MCP |
 | Presença e pessoas | `GET /presence` · `GET /people` | online = ao menos uma aba aberta ([`presenca.md`](presenca.md)) |
 | Corretor ([`corretor.md`](corretor.md)) | `GET/POST /writing/stats` | só contagens, sem texto |
