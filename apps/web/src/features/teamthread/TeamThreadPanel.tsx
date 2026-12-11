@@ -14,12 +14,12 @@ import type { Role } from "@/features/auth/api";
 import { useDeleteTeam, useEditTeam, useMarkTeamRead, useSendTeam, useTeamMessages, useTeamPeople, type TeamMessage } from "./api";
 import { segments, startsGroup } from "./text";
 
-function MessageText({ m, myId }: { m: TeamMessage; myId: string }) {
+function MessageText({ m, myId, mine }: { m: TeamMessage; myId: string; mine: boolean }) {
   return (
     <>
       {segments(m.text, m.mentions).map((s, i) =>
         s.mention ? (
-          <span key={i} className={cn("text-[#027eb5]", s.mention.id === myId ? "font-semibold" : "font-medium")}>
+          <span key={i} className={cn(mine ? "text-sky-200" : "text-[#027eb5]", s.mention.id === myId ? "font-semibold" : "font-medium")}>
             {s.text}
           </span>
         ) : (
@@ -209,14 +209,14 @@ export function TeamThreadPanel({ conversationId, onClose }: { conversationId: s
                   ) : (
                     <>
                       {m.quoted && (
-                        <p className="mb-1 truncate rounded border-l-2 border-line bg-black/5 px-2 py-0.5 text-[11.5px] text-muted">
+                        <p className={cn("mb-1 truncate rounded border-l-2 px-2 py-0.5 text-[11.5px]", mine ? "border-out-fg/50 bg-black/15 text-out-fg/80" : "border-line bg-black/5 text-muted")}>
                           {m.quoted.deleted ? "Mensagem apagada" : `${m.quoted.author ?? ""}: ${m.quoted.text ?? ""}`}
                         </p>
                       )}
                       <p className="whitespace-pre-wrap break-words">
-                        <MessageText m={m} myId={myId} />
+                        <MessageText m={m} myId={myId} mine={mine} />
                       </p>
-                      <p className="mt-0.5 text-right text-[10.5px] text-muted">
+                      <p className={cn("mt-0.5 text-right text-[10.5px]", mine ? "text-out-fg/70" : "text-muted")}>
                         {m.editedAt && "editada · "}
                         {formatTime(m.sentAt)}
                       </p>

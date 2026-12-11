@@ -131,6 +131,7 @@ export async function demoApi(method: string, path: string, body: Body = {}): Pr
   const id = seg[1];
   const sub = seg[3];
   if (seg[0] === "internal-chat") return demoInternalChat(method, path.split("?")[0]!.split("/").filter(Boolean), body);
+  if ((seg[0] === "conversations" && seg[2] === "team") || seg[0] === "team-thread") return demoTeamThread(method, path.split("?")[0]!.split("/").filter(Boolean), body);
 
   switch (route) {
     case "POST /auth/register": {
@@ -580,4 +581,44 @@ function demoInternalChat(method: string, seg: string[], body: Body | FormData) 
       return chatRoomFor(u);
   }
   throw new DemoError(404, "not_found", "Rota não encontrada.");
+}
+
+
+// Conversa da equipe de cada atendimento (demonstração): fica na memória e começa com um exemplo.
+type DemoTeamMsg = Record<string, unknown> & { id: string; conversationId: string; seq: number; text: string; deleted?: boolean };
+const teamThreads = new Map<string, DemoTeamMsg[]>();
+let teamSeq = 0;
+function demoTeamThread(method: string, seg: string[], body: Body): unknown {
+  const me = users[0]!;
+  const convId = seg[0] === "conversations" ? seg[1]! : "";
+  const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  const mk = (conversationId: string, authorId: string, authorName: string, text: string, min: number, extra: Record<string, unknown> = {}): DemoTeamMsg => ({
+    id: uid(), conversationId, seq: ++teamSeq, text, sentAt: at(min), authorId, authorName, authorRole: "agent", authorActive: true, ...extra,
+  });
+  const thread = (id: string) => {
+    if (!teamThreads.has(id)) {
+      teamThreads.set(id, [
+        mk(id, "demo-bia", "Bia Nogueira", "Esse cliente quer parcelar o débito em 3x. Posso aceitar?", 42),
+        mk(id, "demo-bia", "Bia Nogueira", `Vou ver com o financeiro. @${me.name} você lembra se ele já parcelou em outubro?`, 40, { mentions: [{ id: me.id, name: me.name }] }),
+      ]);
+    }
+    return teamThreads.get(id)!;
+  };
+  if (seg[0] === "team-thread" && seg[1] === "unread") return { unread: [] };
+  if (seg[0] === "team-thread" && seg[1] === "messages") {
+    const msg = [...teamThreads.values()].flat().find((m) => m.id === seg[2]);
+    if (!msg) throw new DemoError(404, "not_found", "Registro não encontrado.");
+    if (method === "DELETE") return void Object.assign(msg, { deleted: true, text: "" });
+    return Object.assign(msg, { text: String(body.text ?? msg.text), editedAt: now() });
+  }
+  if (seg[3] === "people") return { people: [{ id: "demo-bia", name: "Bia Nogueira", role: "agent" }, { id: "demo-caio", name: "Caio Mendes", role: "agent" }] };
+  if (seg[3] === "read") return { unread: 0, mentions: 0, lastReadSeq: teamSeq, lastSeq: teamSeq };
+  const list = thread(convId);
+  if (method === "POST") {
+    const quoted = list.find((m) => m.id === body.replyTo);
+    const m = mk(convId, me.id, me.name, String(body.text ?? ""), 0, { mentions: body.mentions, quoted: quoted && { id: quoted.id, author: quoted.authorName, text: quoted.text } });
+    list.push(m);
+    return m;
+  }
+  return { messages: list, hasMore: false, summary: { unread: 0, mentions: 0, lastReadSeq: teamSeq, lastSeq: teamSeq } };
 }
