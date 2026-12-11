@@ -47,9 +47,10 @@ export function upsertTeamMessage(page: TeamPage | undefined, m: TeamMessage): T
   return { ...page, messages: [...page.messages, m] };
 }
 
-export function useTeamMessages(convId: string) {
+export function useTeamMessages(convId: string, enabled = true) {
   return useQuery({
     queryKey: teamKeys.messages(convId),
+    enabled,
     queryFn: () => get<TeamPage>(`/conversations/${convId}/team/messages`),
     staleTime: 30_000,
   });

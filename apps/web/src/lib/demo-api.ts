@@ -620,5 +620,5 @@ function demoTeamThread(method: string, seg: string[], body: Body): unknown {
     list.push(m);
     return m;
   }
-  return { messages: list, hasMore: false, summary: { unread: 0, mentions: 0, lastReadSeq: teamSeq, lastSeq: teamSeq } };
+  return { messages: list.map((m) => ({ ...m })), hasMore: false, summary: { unread: 0, mentions: 0, lastReadSeq: teamSeq, lastSeq: teamSeq } };
 }
