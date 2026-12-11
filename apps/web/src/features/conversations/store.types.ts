@@ -19,7 +19,8 @@ export type OutgoingDraft =
   | { kind: "audio"; durationSec: number; waveform: number[]; url: string; file?: Blob }
   | { kind: "document"; fileName: string; mimeType: string; sizeBytes: number; url: string; caption?: string; file?: Blob }
   | { kind: "image"; url: string; width: number; height: number; caption?: string; hd?: boolean; file?: Blob }
-  | { kind: "location"; lat: number; lng: number; name?: string; address?: string };
+  | { kind: "location"; lat: number; lng: number; name?: string; address?: string }
+  | { kind: "contact"; contacts: { name: string; phones: string[] }[] };
 
 /** Arquivos de mensagens ainda não confirmadas (para "tentar de novo" sem pedir o arquivo outra vez). */
 export const pendingFiles = new Map<string, Blob>();
@@ -27,7 +28,7 @@ export const pendingFiles = new Map<string, Blob>();
 export function buildOutgoing(conversationId: string, authorName: string, d: OutgoingDraft, quoted?: Quoted): Message {
   const id = crypto.randomUUID();
   const rest = { ...d } as OutgoingDraft & { file?: Blob };
-  if (rest.kind !== "text" && rest.kind !== "location" && rest.file) pendingFiles.set(id, rest.file);
+  if (rest.kind !== "text" && rest.kind !== "location" && rest.kind !== "contact" && rest.file) pendingFiles.set(id, rest.file);
   delete (rest as { file?: Blob }).file;
   return {
     ...rest,

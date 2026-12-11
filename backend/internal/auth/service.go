@@ -38,7 +38,9 @@ type Config struct {
 	MaxLifetime     time.Duration // teto desde o login; <= SessionTTL desliga a renovação
 	IdleTimeout     time.Duration // expira sem atividade
 	RequireAdminMFA bool
-	AllowedOrigins  []string
+	// RequireMFA: toda pessoa precisa ter a verificação em duas etapas ativa, não só o administrador.
+	RequireMFA     bool
+	AllowedOrigins []string
 	// AllowSelfRegister habilita POST /auth/register (contas nascem inativas, aguardando o administrador).
 	AllowSelfRegister bool
 	// SetupToken (opcional): código de instalação exigido na configuração inicial do primeiro administrador.
@@ -131,7 +133,7 @@ func (s *Service) Hasher() Hasher { return s.hasher }
 
 // MFASetupRequired: admin sem MFA quando a política exige.
 func (s *Service) MFASetupRequired(sess *Session) bool {
-	return s.cfg.RequireAdminMFA && sess.IsAdmin() && !sess.MFAEnabled
+	return (s.cfg.RequireMFA || (s.cfg.RequireAdminMFA && sess.IsAdmin())) && !sess.MFAEnabled
 }
 
 // ---------------------------------------------------------------------------

@@ -19,6 +19,7 @@ services:
       TRUST_PROXY_HEADERS: "true"
       WHATSAPP_PROVIDER: whatsmeow
       SETUP_TOKEN: ${SETUP_TOKEN:?defina SETUP_TOKEN}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}   # opcional: libera GET /metrics (docs/observabilidade.md)
       LOG_LEVEL: info
     volumes: [attachments:/data]
     expose: ["8080"]

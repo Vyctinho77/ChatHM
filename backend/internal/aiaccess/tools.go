@@ -513,6 +513,8 @@ func msgView(m conversations.Message, p Principal, contactID string) any {
 		}
 	case "location":
 		v["location"] = map[string]any{"lat": m["lat"], "lng": m["lng"], "name": str(m["name"]), "address": str(m["address"])}
+	case "contact":
+		v["note"] = "Contato compartilhado" // os telefones não saem para o agente
 	case "unsupported":
 		if l := str(m["label"]); l != "" {
 			v["note"] = l

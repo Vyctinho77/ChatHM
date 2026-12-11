@@ -44,6 +44,8 @@ export function buildMock(myId: string, myName: string) {
         { direction: "out", sentAt: at(2, 15, 46), status: "read", authorName: ME, kind: "text", text: "já tenho o documento" },
         { direction: "out", sentAt: at(2, 15, 47), status: "read", authorName: ME, kind: "document", fileName: "PROCESSO_2026_0458-NFSe.pdf", mimeType: "application/pdf", sizeBytes: 2_100_000 },
         { direction: "out", sentAt: at(2, 16, 0), status: "read", authorName: ME, kind: "location", lat: -3.1019, lng: -60.025, name: "Certificadora Exemplo", address: "Av. Exemplo, 100 — Centro, Manaus/AM" },
+        { direction: "in", sentAt: at(2, 16, 30), kind: "contact", contacts: [{ name: "Marcos Lima (contador)", phones: ["+55 92 99123-4567"] }] },
+        { direction: "out", sentAt: at(2, 16, 40), status: "read", authorName: ME, kind: "contact", contacts: Array.from({ length: 17 }, (_, i) => ({ name: `Contato ${i + 1}`, phones: ["+55 92 99999-0000"] })) },
         { direction: "out", sentAt: at(2, 16, 54), status: "read", authorName: ME, kind: "audio", durationSec: 22, waveform: wave(2) },
         { direction: "in", sentAt: at(0, 8, 47), kind: "image", url: svgImage("#0f766e", "#1e3a8a", "Foto do documento"), width: 640, height: 420, caption: "Segue a foto do cartão CNPJ" },
         { direction: "out", sentAt: at(0, 8, 48), status: "read", authorName: ME, kind: "document", fileName: "PGDAS-RECIBO-10.2026.pdf", mimeType: "application/pdf", sizeBytes: 5_200 },

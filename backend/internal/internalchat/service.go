@@ -35,6 +35,7 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/media"
 	"github.com/vyctinho77/chathm/backend/internal/platform/database"
 	"github.com/vyctinho77/chathm/backend/internal/platform/httpx"
+	"github.com/vyctinho77/chathm/backend/internal/platform/secretbox"
 	"github.com/vyctinho77/chathm/backend/internal/realtime"
 	"github.com/vyctinho77/chathm/backend/internal/storage"
 )
@@ -83,12 +84,16 @@ type Service struct {
 	store storage.Store
 	media *media.Service
 	convs *conversations.Service
+	box   *secretbox.Box
 
 	roomMu sync.Mutex
 	room   *Room
 }
 
 func NewService(db *pgxpool.Pool, pub Publisher) *Service { return &Service{db: db, pub: pub} }
+
+// SetBox liga a cifra do texto das mensagens (AES-256-GCM, chave fora do banco). Sem ela, grava e lê em claro.
+func (s *Service) SetBox(b *secretbox.Box) { s.box = b }
 
 // SetMedia liga o armazenamento privado e o processamento de anexos.
 func (s *Service) SetMedia(st storage.Store, m *media.Service) { s.store, s.media = st, m }
@@ -166,7 +171,7 @@ const messageFrom = `
 	LEFT JOIN internal_messages q ON q.id = m.quoted_id
 	LEFT JOIN users qu ON qu.id = q.author_id`
 
-func scanMessage(row pgx.Row) (Message, error) {
+func (s *Service) scanMessage(row pgx.Row) (Message, error) {
 	var (
 		id, roomID, kind, body, authorID, authorName, authorRole string
 		seq                                                      int64
@@ -182,6 +187,11 @@ func scanMessage(row pgx.Row) (Message, error) {
 		&authorID, &authorName, &authorRole, &active, &attachmentID,
 		&qID, &qKind, &qBody, &qDeletedAt, &qAuthorID, &qAuthorName); err != nil {
 		return nil, err
+	}
+	body = s.openBody(body)
+	if qBody != nil {
+		q := s.openBody(*qBody)
+		qBody = &q
 	}
 	m := Message{}
 	_ = json.Unmarshal(payload, &m)
@@ -228,7 +238,7 @@ func scanMessage(row pgx.Row) (Message, error) {
 }
 
 func (s *Service) message(ctx context.Context, db database.DBTX, id string) (Message, error) {
-	m, err := scanMessage(db.QueryRow(ctx, `SELECT `+messageCols+messageFrom+` WHERE m.id = $1`, id))
+	m, err := s.scanMessage(db.QueryRow(ctx, `SELECT `+messageCols+messageFrom+` WHERE m.id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -257,7 +267,7 @@ func (s *Service) Messages(ctx context.Context, before int64, limit int) ([]Mess
 	defer rows.Close()
 	var desc []Message
 	for rows.Next() {
-		m, err := scanMessage(rows)
+		m, err := s.scanMessage(rows)
 		if err != nil {
 			return nil, false, err
 		}
@@ -484,9 +494,13 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SendInput) (Message, bo
 			}
 			quoted = &in.ReplyTo
 		}
+		sealedText, err := s.sealBody(text)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO internal_messages (id, room_id, author_id, kind, body, payload, quoted_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`, msgID, room.ID, v.ID, kind, text, pj, quoted); err != nil {
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`, msgID, room.ID, v.ID, kind, sealedText, pj, quoted); err != nil {
 			return err
 		}
 		if storedNew {
@@ -544,6 +558,7 @@ func (s *Service) Edit(ctx context.Context, v Viewer, id, text string, mentions 
 	if err != nil {
 		return nil, err
 	}
+	body = s.openBody(body)
 	switch {
 	case author != v.ID:
 		return nil, ErrForbidden
@@ -566,8 +581,12 @@ func (s *Service) Edit(ctx context.Context, v Viewer, id, text string, mentions 
 		if err != nil {
 			return nil, err
 		}
+		sealedText, err := s.sealBody(text)
+		if err != nil {
+			return nil, err
+		}
 		err = database.InTx(ctx, s.db, func(tx pgx.Tx) error {
-			tag, err := tx.Exec(ctx, `UPDATE internal_messages SET body = $2, payload = $3, edited_at = now() WHERE id = $1 AND deleted_at IS NULL`, id, text, pj)
+			tag, err := tx.Exec(ctx, `UPDATE internal_messages SET body = $2, payload = $3, edited_at = now() WHERE id = $1 AND deleted_at IS NULL`, id, sealedText, pj)
 			if err != nil {
 				return err
 			}

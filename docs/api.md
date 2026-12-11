@@ -54,6 +54,9 @@ Um escritório por servidor. Nada exige o terminal.
    `recoveryCodes`. `401 invalid_token`, `409 email_unavailable`, `422` (e-mail fora do domínio permitido), `429` após falhas (mesmo limite
    do login). O token só serve para criar a conta; depois a credencial é o autenticador. Quem entra por token não tem equipe: o gestor
    a define em Equipe, e até lá só vê a fila geral sem responsável.
+   Aparelhos: `GET /auth/devices` → `{devices:[{id,createdAt,lastSeenAt,ip,userAgent,current}]}`; `DELETE /auth/devices/{id}` encerra uma sessão (404 para id de outra pessoa); `POST /auth/devices/revoke-others` → `{revoked}`.
+   Administração: `GET /admin/audit/verify` confere a cadeia de hash do `audit_logs`.
+
 4. **Login**: `POST /auth/login {email, code}` — `code` é o TOTP de 6 dígitos (cada código vale uma vez) ou um código de recuperação
    (uso único). Senha continua para contas antigas.
    Entrar por cima de uma sessão aberta no mesmo navegador (troca de perfil, ver `troca-de-perfil.md`) guarda a sessão anterior em um segundo cookie
@@ -190,6 +193,7 @@ devolve o histórico de todos os atendimentos do mesmo contato que o usuário po
 `POST /conversations/{id}/messages` aceita, além de JSON de texto:
 
 - **Localização** (JSON): `{id?, kind: "location", lat, lng, name?, address?}`.
+- **Contatos** (JSON): `{id?, kind: "contact", contacts: [{name, phones: [...]}]}`: de 1 a 20 cartões, cada um com nome (até 100 caracteres) e 1 a 5 telefones (8 a 15 dígitos). No WhatsApp sai como cartão (vCard) ou, com vários, como "N contatos"; ao receber, a mensagem traz `contacts` no mesmo formato. Não leva legenda nem citação.
 - **Anexo** (`multipart/form-data`): campos `id?`, `kind` (`image` \| `audio` \| `document`), `text` (legenda; não vale para áudio),
   `hd` (`true`: imagem original), `waveform` (JSON, 0–1) e o arquivo em `file`. `422` com `fields.file` (tipo/conteúdo
   inválido, vazio, executável, antivírus), `413` acima do limite (`MAX_ATTACHMENT_MB`, padrão 25), `503` se o WhatsApp está desconectado.
@@ -288,11 +292,12 @@ O cliente reconecta com espera exponencial e, ao reconectar, recarrega a lista.
 
 ## Rotas posteriores (resumo; detalhes nos documentos de cada área)
 
-Sob `/api/v1` e com sessão completa (CSRF nas escritas), salvo `/mcp`, `/healthz` e `/readyz`, que ficam na raiz. O acesso segue os perfis de [`perfis.md`](perfis.md).
+Sob `/api/v1` e com sessão completa (CSRF nas escritas), salvo `/mcp`, `/healthz`, `/readyz`, `/alertz` e `/metrics`, que ficam na raiz. O acesso segue os perfis de [`perfis.md`](perfis.md).
 
 | Área | Rotas | Observação |
 |---|---|---|
 | Agenda ([`agenda.md`](agenda.md)) | `GET /agenda` · `PUT/DELETE /agenda/{id}` · `PATCH /agenda/{id}/done` | visibilidade por equipe |
+| Conversa da equipe no atendimento ([`chat-interno.md`](chat-interno.md#conversa-da-equipe-dentro-do-atendimento)) | `GET/POST /conversations/{id}/team/messages` · `GET /conversations/{id}/team/people` · `POST /conversations/{id}/team/read` · `GET /team-thread/unread` · `PATCH/DELETE /team-thread/messages/{id}` | só quem enxerga a conversa; nada passa pelo WhatsApp nem pelo MCP |
 | Chat interno ([`chat-interno.md`](chat-interno.md)) | `GET /internal-chat/room` · `GET/POST /internal-chat/messages` · `PATCH/DELETE /internal-chat/messages/{id}` · `POST /internal-chat/read` · `GET /internal-chat/attachments/{id}` · `GET /internal-chat/shared-conversations/{id}` | nada passa pelo WhatsApp nem pelo MCP |
 | Presença e pessoas | `GET /presence` · `GET /people` | online = ao menos uma aba aberta ([`presenca.md`](presenca.md)) |
 | Corretor ([`corretor.md`](corretor.md)) | `GET/POST /writing/stats` | só contagens, sem texto |
@@ -301,6 +306,6 @@ Sob `/api/v1` e com sessão completa (CSRF nas escritas), salvo `/mcp`, `/health
 | Agentes de IA ([`mcp-blueprint-v2.md`](mcp-blueprint-v2.md)) | `GET/PUT /ai/settings` (admin) · `GET/POST /ai/tokens` · `DELETE /ai/tokens/{id}` · `PUT /ai/tokens/{id}/lane` e `/presence` (admin) · `PUT /conversations/{id}/ai-mute` | `PUT` do silêncio vale na hora e sempre vence a IA |
 | MCP | `POST /mcp` (Streamable HTTP, `Authorization: Bearer chm_…`) · `GET /mcp/replies` (espera longa) | **fora** de `/api/v1`; sem cookie de sessão |
 | Automação ([`mcp-blueprint-v2.md`](mcp-blueprint-v2.md)) | `GET /automation/overview` · `GET/PUT /automation/settings` · `POST /automation/pause` · `GET/PUT /automation/categories[/{key}]` · `GET/PUT /automation/lanes[/{key}]` · `GET /automation/handoffs` · `GET /automation/sends` · `POST /automation/sends/cancel` · `POST /automation/sends/{id}/retry` · `GET/PUT /automation/gateways…` · `GET /automation/charges` · `POST /automation/charges/import` · `PUT /automation/charges/{id}/contact` · `GET /automation/contacts/{id}` · `PUT /automation/contacts/{id}/opt-out` | **não existe** aprovar/rejeitar envio (removido na Fase 5: devolve 404); contatos: supervisor |
-| Saúde | `GET /healthz` · `GET /readyz` | `readyz` confere o banco |
+| Saúde | `GET /healthz` · `GET /readyz` · `GET /alertz` · `GET /metrics` | `readyz` confere o banco; `alertz` dá 503 com a lista de problemas; `metrics` (Bearer `METRICS_TOKEN`) em formato Prometheus. Veja [`observabilidade.md`](observabilidade.md) |
 
 Removidos na v2 dos agentes de IA (07/12/2026): `/ai/suggestions*`, `/ai/webhook`, as rotas de OAuth, `/automation/documents*`, `/automation/lane-drafts*` e `/automation/sends/approve|reject`.

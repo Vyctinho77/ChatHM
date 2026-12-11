@@ -2,7 +2,7 @@ import { PersonName } from "@/features/team/PersonName";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { CheckCheck, Clock3, EllipsisVertical, ListFilter, Search, SquarePen, StickyNote } from "lucide-react";
+import { CheckCheck, Clock3, EllipsisVertical, ListFilter, MessagesSquare, Search, SquarePen, StickyNote } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { Logo } from "@/components/Logo";
 import { Menu, MenuItem } from "@/components/Menu";
@@ -24,6 +24,8 @@ import { reminderColors, useReminders, type Reminder } from "./reminders";
 import { ReminderEditor } from "./ReminderEditor";
 import { useTransferFlow } from "./transferFlow";
 import { useTyping } from "./typing";
+import { useTeamUnreadFor } from "@/features/teamthread/api";
+import { badgeText } from "@/features/teamthread/text";
 import { TypingIndicator } from "./TypingIndicator";
 import type { ContactRecord, Conversation, MessageHit, SegmentKey, SegmentOption } from "./types";
 
@@ -325,6 +327,7 @@ const ConversationRow = memo(function ConversationRow({
 }) {
   const unread = c.unreadCount > 0;
   const typing = useTyping(c.id);
+  const team = useTeamUnreadFor(c.id);
   const last = c.lastMessage;
   return (
     // Sem animação de entrada/saída por linha: trocar de aba monta centenas de linhas e as molas travavam a tela.
@@ -364,7 +367,7 @@ const ConversationRow = memo(function ConversationRow({
             )}
           </div>
           <div className="mt-px flex items-center gap-1 text-[12.5px] text-muted">
-            {!typing && last?.direction === "out" && <Ticks status={last.status} />}
+            {!typing && last?.direction === "out" && !last.deleted && <Ticks status={last.status} />}
             <span className="flex min-w-0 items-center gap-1">
               {typing ? <TypingIndicator /> : last ? <MessagePreview m={last} /> : <span className="italic">Nova conversa — escreva a primeira mensagem</span>}
             </span>
@@ -402,6 +405,15 @@ const ConversationRow = memo(function ConversationRow({
                 </motion.span>
               )}
             </AnimatePresence>
+            {team && (
+              <span
+                title={team.mentions > 0 ? "A equipe chamou você nesta conversa" : "Mensagens novas da equipe nesta conversa"}
+                className={cn("inline-flex items-center gap-0.5 rounded-full bg-unread/15 px-1.5 text-[10.5px] font-semibold leading-4 text-unread", !unread && (!c.assignee || c.status === "closed") && "ml-auto")}
+              >
+                <MessagesSquare className="size-3" aria-hidden />
+                {badgeText(team.unread, team.mentions)}
+              </span>
+            )}
           </div>
           {c.status === "closed" && (
             <div className="mt-1 flex flex-wrap gap-1">

@@ -31,6 +31,8 @@ export function copyText(m: Message): string {
       return m.caption ?? "";
     case "document":
       return m.caption ?? "";
+    case "contact":
+      return (m.contacts ?? []).map((c) => [c.name, ...c.phones].join(" ")).join("\n");
     case "location":
       return `https://www.google.com/maps?q=${m.lat},${m.lng}`;
     default:

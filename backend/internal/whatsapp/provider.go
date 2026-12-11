@@ -38,6 +38,7 @@ const (
 	KindSticker     Kind = "sticker"
 	KindDocument    Kind = "document"
 	KindLocation    Kind = "location"
+	KindContact     Kind = "contact"
 	KindUnsupported Kind = "unsupported"
 )
 
@@ -112,6 +113,12 @@ type Location struct {
 	Name, Address string
 }
 
+// SharedContact é um cartão de contato (nome e telefones) compartilhado numa conversa.
+type SharedContact struct {
+	Name   string   `json:"name"`
+	Phones []string `json:"phones"`
+}
+
 // ReceiptStatus é o avanço de uma mensagem enviada, informado pelo WhatsApp.
 type ReceiptStatus string
 
@@ -179,6 +186,8 @@ type Provider interface {
 	SendMedia(ctx context.Context, chatJID, messageID string, m MediaSend) error
 	// SendLocation envia uma localização estática.
 	SendLocation(ctx context.Context, chatJID, messageID string, l Location) error
+	// SendContacts envia um ou mais cartões de contato.
+	SendContacts(ctx context.Context, chatJID, messageID string, contacts []SharedContact) error
 	// SendTextQuoted envia texto como resposta (citação) a outra mensagem.
 	SendTextQuoted(ctx context.Context, chatJID, messageID, text string, q Quote) error
 	// EditText edita um texto já enviado pelo escritório (janela de 20 minutos do WhatsApp).

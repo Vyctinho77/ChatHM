@@ -140,7 +140,7 @@ tela Conexão WhatsApp.
 - **Recebimento**: a mensagem é gravada na hora; o arquivo é baixado, verificado e guardado em segundo plano (no máx. 4 por vez).
 - **HD**: sem HD a imagem vai reduzida (1600 px, como o WhatsApp comum); "Foto em HD (original)" envia o arquivo original.
   Para preservar 100% (ex.: scans) use **Documento**.
-- **Limitações**: vídeo, figurinhas, contatos e localização em tempo real aparecem como "não exibido"; o adaptador S3 e o envio/recebimento de
+- **Limitações**: vídeo e localização em tempo real aparecem como "não exibido"; o adaptador S3 e o envio/recebimento de
   mídia por um celular real ainda não foram validados em campo.
 
 ## Grupos e fotos de perfil
@@ -172,7 +172,7 @@ Botão direito numa mensagem (no celular e no tablet: clicar e segurar): **Dados
 - **Apagar para todos:** só mensagens enviadas pelo escritório, até **2 dias** (`DELETE /messages/{id}?scope=everyone`). O conteúdo e o
   anexo são removidos do ChatHM e a bolha vira "Você apagou esta mensagem". "Apagar para todos" feito no WhatsApp também chega.
 - **Apagar para mim:** esconde a mensagem só para quem apagou (`scope=me`, tabela `message_hidden`); o restante da equipe continua vendo.
-- **Encaminhar:** reenvia texto, imagem, documento, áudio ou localização para até 5 conversas (`POST /messages/{id}/forward`), cada uma
+- **Encaminhar:** reenvia texto, imagem, documento, áudio, localização ou contatos para até 5 conversas (`POST /messages/{id}/forward`), cada uma
   seguindo as regras normais de envio (assume o atendimento, bloqueia se outra pessoa atende etc.). O resultado vem por conversa.
 - Quem pode editar/apagar para todos: quem enviou a mensagem, o administrador ou, para mensagens enviadas pelo celular, o responsável.
 

@@ -56,6 +56,9 @@ type Base = {
   mediaState?: "failed" | "blocked" | "skipped" | "retrying" | "expired";
 };
 
+/** Cartão de contato compartilhado numa mensagem. */
+export type SharedContact = { name: string; phones: string[] };
+
 // `url` ausente = mídia recebida cujo arquivo ainda não é baixado (download chega na Fase 4).
 export type Message = Base &
   (
@@ -65,6 +68,7 @@ export type Message = Base &
     | { kind: "image"; url?: string; caption?: string; width?: number; height?: number; hd?: boolean; thumb?: string }
     | { kind: "sticker"; url?: string; width?: number; height?: number; animated?: boolean }
     | { kind: "location"; lat: number; lng: number; name?: string; address?: string; thumb?: string }
+    | { kind: "contact"; contacts: SharedContact[] }
     | { kind: "unsupported"; label: string; text?: string }
     | { kind: "conversation"; sharedConversationId: string; caption?: string } // chat interno: cartão de uma conversa de cliente
   );

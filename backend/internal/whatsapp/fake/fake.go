@@ -35,6 +35,7 @@ type Sent struct {
 	ChatJID, MessageID, Text string
 	Media                    *whatsapp.MediaSend
 	Location                 *whatsapp.Location
+	Contacts                 []whatsapp.SharedContact
 	Quote                    *whatsapp.Quote
 	EditOf, RevokeOf         string
 	ReactTo, Reaction        string
@@ -186,6 +187,10 @@ func (p *Provider) SendReaction(_ context.Context, chatJID, targetID string, _ b
 
 func (p *Provider) SendMedia(_ context.Context, chatJID, messageID string, m whatsapp.MediaSend) error {
 	return p.record(Sent{ChatJID: chatJID, MessageID: messageID, Text: m.Caption, Media: &m})
+}
+
+func (p *Provider) SendContacts(_ context.Context, chatJID, messageID string, contacts []whatsapp.SharedContact) error {
+	return p.record(Sent{ChatJID: chatJID, MessageID: messageID, Contacts: contacts})
 }
 
 func (p *Provider) SendLocation(_ context.Context, chatJID, messageID string, l whatsapp.Location) error {

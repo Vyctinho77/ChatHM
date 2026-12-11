@@ -169,7 +169,12 @@ func convertMessage(ctx context.Context, cli *whatsmeow.Client, e *events.Messag
 		out.Download = func(ctx context.Context) ([]byte, error) { return cli.Download(ctx, st) }
 		out.MediaRef = mediaRef(whatsapp.KindSticker, &waE2E.Message{StickerMessage: st})
 	case m.GetContactMessage() != nil || m.GetContactsArrayMessage() != nil:
-		out.Kind, out.Payload["label"] = whatsapp.KindUnsupported, "Contato"
+		if list := sharedContactsOf(m); len(list) > 0 {
+			out.Kind = whatsapp.KindContact
+			out.Payload["contacts"] = list
+		} else {
+			out.Kind, out.Payload["label"] = whatsapp.KindUnsupported, "Contato"
+		}
 	case m.GetLiveLocationMessage() != nil:
 		out.Kind, out.Payload["label"] = whatsapp.KindUnsupported, "Localização em tempo real"
 	case m.GetPollCreationMessage() != nil || m.GetPollCreationMessageV3() != nil:
@@ -197,6 +202,10 @@ func contextOf(m *waE2E.Message) *waE2E.ContextInfo {
 		return m.GetDocumentMessage().GetContextInfo()
 	case m.GetLocationMessage() != nil:
 		return m.GetLocationMessage().GetContextInfo()
+	case m.GetContactMessage() != nil:
+		return m.GetContactMessage().GetContextInfo()
+	case m.GetContactsArrayMessage() != nil:
+		return m.GetContactsArrayMessage().GetContextInfo()
 	case m.GetVideoMessage() != nil:
 		return m.GetVideoMessage().GetContextInfo()
 	}

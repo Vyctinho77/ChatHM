@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, Search, UserRoundPlus, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, MessagesSquare, Search, UserRound, UserRoundPlus, UsersRound, X } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { fold, matches } from "@/lib/search";
 import { ViewableAvatar } from "@/components/AvatarViewer";
@@ -9,6 +9,9 @@ import { Alert, IconButton } from "@/components/ui";
 import { ChatSkeleton } from "@/components/Skeleton";
 import { errorMessage, isRejection } from "@/lib/api";
 import { canSupervise, useMe } from "@/features/auth/api";
+import { useMarkTeamRead, useTeamMessages, useTeamUnread, type TeamMessage } from "@/features/teamthread/api";
+import { TeamBubble, TeamComposer } from "@/features/teamthread/TeamInline";
+import { badgeText } from "@/features/teamthread/text";
 import { AssigneeChip } from "./AssigneeChip";
 import { PersonName } from "@/features/team/PersonName";
 import { DropOverlay } from "./DropOverlay";
@@ -31,6 +34,7 @@ import { useTransferFlow } from "./transferFlow";
 import { DeleteDialog, ForwardDialog, MessageInfoDialog, MessageMenu } from "./MessageActions";
 import { nextReaction } from "./reactions";
 import { pushNotice } from "@/lib/notices";
+import { ContactPickerModal } from "./ContactPicker";
 import { buildOutgoing, capabilities, useConversationActions, useMessages, useSendMessage, type OutgoingDraft } from "./store";
 import { statusLabel } from "./receipts";
 import { segmentClass, segmentLabel, type Conversation, type Message, type Quoted } from "./types";
@@ -61,7 +65,54 @@ export function ChatPanel({
   const contactTitle = c.contact.kind === "group" || c.contact.saved ? c.contact.name : c.contact.phone || c.contact.name;
   const send = useSendMessage(c.id);
   const { data: me } = useMe();
+  const { data: teamUnread } = useTeamUnread();
+  const teamCounts = teamUnread?.get(c.id);
+  const teamBadge = teamCounts ? badgeText(teamCounts.unread, teamCounts.mentions) : "";
   const isAdmin = canSupervise(me?.user.role); // administrador ou gestor
+  // Mensagens internas (só da equipe): entram no histórico do cliente como bolhas âmbar, quando o botão do cabeçalho está ligado.
+  // Desligado, o histórico mostra só o que é do cliente e dos atendentes. O destino do campo de texto volta a ser o cliente.
+  const [internalOn, setInternalOn] = useState(false);
+  const [teamReply, setTeamReply] = useState<TeamMessage | null>(null);
+  const [teamEdit, setTeamEdit] = useState<TeamMessage | null>(null);
+  const [teamError, setTeamError] = useState("");
+  const { data: teamPage } = useTeamMessages(c.id, internalOn);
+  const { mutate: markTeamRead } = useMarkTeamRead(c.id);
+  const teamUnreadNow = teamPage?.summary.unread ?? 0;
+  useEffect(() => {
+    if (internalOn && teamUnreadNow > 0) markTeamRead();
+  }, [internalOn, teamUnreadNow, markTeamRead]);
+  const teamMessages = internalOn ? teamPage?.messages : undefined;
+  function clearTeam() {
+    setTeamReply(null);
+    setTeamEdit(null);
+  }
+  // Atalho dentro da caixa de texto: liga o modo equipe (mostra as mensagens internas e o campo passa a escrever para a equipe).
+  const teamToggle = (
+    <span className="relative inline-flex shrink-0 self-end">
+      <button
+        type="button"
+        title={internalOn ? "Voltar a responder ao cliente" : "Mensagem interna para a equipe"}
+        aria-label={internalOn ? "Voltar a responder ao cliente" : "Mensagem interna para a equipe"}
+        aria-pressed={internalOn}
+        onClick={toggleInternal}
+        className={cn(
+          "flex size-[3.25rem] items-center justify-center rounded-2xl shadow-lg shadow-black/5 outline-none focus-visible:ring-2 focus-visible:ring-brand",
+          internalOn ? "border border-dashed border-amber-400/70 bg-amber-200 text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/25 dark:text-amber-100" : "bg-panel text-muted hover:text-fg",
+        )}
+      >
+        <MessagesSquare className="size-6" />
+      </button>
+      {!internalOn && teamBadge && (
+        <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-unread px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">
+          {teamBadge}
+        </span>
+      )}
+    </span>
+  );
+  function toggleInternal() {
+    setInternalOn((on) => !on);
+    clearTeam();
+  }
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [incoming, setIncoming] = useState<{ id: number; files: File[] } | null>(null);
   const [dropProblem, setDropProblem] = useState("");
@@ -117,6 +168,12 @@ export function ChatPanel({
     }
   }, [messages]);
 
+  // Mensagem interna nova (ou minha): acompanha o fim da conversa como as do cliente.
+  const teamCount = teamMessages?.length ?? 0;
+  useLayoutEffect(() => {
+    if (teamCount && atBottom.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
+  }, [teamCount]);
+
   // A bolha de "digitando" aparece no fim: acompanha se a pessoa já está lendo o fim da conversa.
   useEffect(() => {
     if (typing && atBottom.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
@@ -161,6 +218,14 @@ export function ChatPanel({
   const startIdx = renderAll ? 0 : Math.max(0, all.length - windowSize);
   const shown = startIdx > 0 ? all.slice(startIdx) : all;
   const repeatedCaptions = useMemo(() => repeatedCaptionIds(shown), [shown]);
+  // Linha do tempo: mensagens do cliente + (se ligado) as internas, por horário. As internas mais antigas que a janela exibida ficam de fora.
+  const items = useMemo(() => {
+    const base = shown.map((m) => ({ id: m.id, at: Date.parse(m.sentAt), m, team: undefined as TeamMessage | undefined }));
+    if (!teamMessages?.length) return base;
+    const from = base[0]?.at ?? 0;
+    const extra = teamMessages.filter((t) => Date.parse(t.sentAt) >= from).map((t) => ({ id: `t-${t.id}`, at: Date.parse(t.sentAt), m: undefined, team: t }));
+    return [...base, ...extra].sort((a, b) => a.at - b.at);
+  }, [shown, teamMessages]);
   const anchorHeight = useRef(0);
   useLayoutEffect(() => {
     startIdxRef.current = startIdx;
@@ -190,6 +255,7 @@ export function ChatPanel({
   const [editing, setEditing] = useState<Message | null>(null);
   const [deleting, setDeleting] = useState<Message | null>(null);
   const [forwarding, setForwarding] = useState<Message | null>(null);
+  const [sharing, setSharing] = useState(false); // janela "Compartilhar contato"
   const [infoFor, setInfoFor] = useState<Message | null>(null);
   const menuMsg = menu ? messages?.find((m) => m.id === menu.id) : undefined;
   const openMenu = useCallback((m: Message, x: number, y: number, mode?: "react") => setMenu({ id: m.id, x, y, react: mode === "react" }), []);
@@ -574,11 +640,38 @@ export function ChatPanel({
           animate={{ opacity: messages ? 1 : 0, y: messages ? 0 : 8 }}
           transition={{ duration: 0.25, ease: "easeOut" }}
         >
-          {shown.map((m, i) => {
-            const prev = shown[i - 1];
-            const newDay = !prev || !sameDay(prev.sentAt, m.sentAt);
+          {items.map((it, i) => {
+            const prevAll = items[i - 1];
+            if (it.team) {
+              const t = it.team;
+              const newDayT = !prevAll || !sameDay(new Date(prevAll.at).toISOString(), t.sentAt);
+              const first = !prevAll?.team || prevAll.team.authorId !== t.authorId || newDayT;
+              return (
+                <Fragment key={it.id}>
+                  {newDayT && (
+                    <div className="my-3 flex justify-center">
+                      <span className="rounded-md bg-elevated px-2.5 py-0.5 text-[11px] text-fg/75 shadow-sm">{formatDayDivider(t.sentAt)}</span>
+                    </div>
+                  )}
+                  <div className={cn(first && "mt-2")}>
+                    <TeamBubble
+                      m={t}
+                      myId={actions.me.id}
+                      moderator={isAdmin}
+                      showAuthor={first}
+                      onReply={(x) => (setTeamEdit(null), setTeamReply(x))}
+                      onEdit={(x) => (setTeamReply(null), setTeamEdit(x))}
+                      onError={setTeamError}
+                    />
+                  </div>
+                </Fragment>
+              );
+            }
+            const m = it.m!;
+            const prev = prevAll?.m;
+            const newDay = !prevAll || !sameDay(new Date(prevAll.at).toISOString(), m.sentAt);
             const newAttendance = !!prev && prev.conversationId !== m.conversationId;
-            const afterPause = !!prev && Date.parse(m.sentAt) - Date.parse(prev.sentAt) >= MESSAGE_PAUSE_MS;
+            const afterPause = !!prevAll && Date.parse(m.sentAt) - prevAll.at >= MESSAGE_PAUSE_MS;
             const startsGroup = !prev || newDay || newAttendance || afterPause || prev.direction !== m.direction || prev.authorName !== m.authorName || prev.kind === "sticker" || m.kind === "sticker";
             const showAuthor = (m.direction === "out" || !!m.group) && startsGroup;
             return (
@@ -690,6 +783,11 @@ export function ChatPanel({
           </Alert>
         </div>
       )}
+      {internalOn && teamError && <p className="px-4 pt-1 text-xs text-danger">{teamError}</p>}
+      {internalOn && (
+        <TeamComposer key={teamEdit?.id ?? "new"} conversationId={c.id} replyTo={teamReply} editing={teamEdit} initialText={teamEdit?.text ?? ""} onClear={clearTeam} onSent={clearTeam} leading={teamToggle} />
+      )}
+      <div className={internalOn ? "hidden" : undefined}>
       <Composer
         key={`${c.id}:${composerKey}:${editing?.id ?? ""}`}
         conversationId={c.id}
@@ -714,8 +812,12 @@ export function ChatPanel({
         }
         mediaDisabledReason={capabilities.media ? undefined : capabilities.mediaUnavailableReason}
         incoming={incoming}
+        leading={teamToggle}
         onSend={submit}
+        attachExtras={[{ label: "Contato", icon: <UserRound />, onClick: () => setSharing(true) }]}
       />
+      </div>
+      <ContactPickerModal open={sharing} onClose={() => setSharing(false)} onSend={(contacts) => submit({ kind: "contact", contacts })} />
       {menu && menuMsg && (
         <MessageMenu
           message={menuMsg}

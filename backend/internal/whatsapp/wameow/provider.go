@@ -352,6 +352,22 @@ func (p *Provider) SendMedia(ctx context.Context, chatJID, messageID string, m w
 	return err
 }
 
+func (p *Provider) SendContacts(ctx context.Context, chatJID, messageID string, contacts []whatsapp.SharedContact) error {
+	if len(contacts) == 0 {
+		return fmt.Errorf("nenhum contato para enviar")
+	}
+	cli, err := p.client()
+	if err != nil {
+		return err
+	}
+	to, err := types.ParseJID(chatJID)
+	if err != nil {
+		return fmt.Errorf("conversa inválida: %w", err)
+	}
+	_, err = cli.SendMessage(ctx, to, contactsMessage(contacts), whatsmeow.SendRequestExtra{ID: types.MessageID(messageID)})
+	return err
+}
+
 func (p *Provider) SendLocation(ctx context.Context, chatJID, messageID string, l whatsapp.Location) error {
 	cli, err := p.client()
 	if err != nil {

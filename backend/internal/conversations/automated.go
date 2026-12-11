@@ -174,10 +174,14 @@ func (s *Service) SendAutomated(ctx context.Context, in AutomatedSend) (Message,
 		if err != nil {
 			return err
 		}
+		sealedText, err := s.sealBody(text)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO messages (id, conversation_id, chat_jid, external_id, direction, kind, body, payload, sender_name, sender_user_id, status, sent_at)
 			VALUES ($1, $2, $3, $4, 'out', $5, $6, $7, $8, NULL, 'pending', now())`,
-			in.ID, convID, chatJID, externalID, kind, text, pj, in.Author); err != nil {
+			in.ID, convID, chatJID, externalID, kind, sealedText, pj, in.Author); err != nil {
 			return err
 		}
 		if storedNew {

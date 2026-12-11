@@ -346,6 +346,10 @@ func (m *Manager) SendMedia(ctx context.Context, chatJID, messageID string, md M
 	return m.p.SendMedia(ctx, chatJID, messageID, md)
 }
 
+func (m *Manager) SendContacts(ctx context.Context, chatJID, messageID string, contacts []SharedContact) error {
+	return m.p.SendContacts(ctx, chatJID, messageID, contacts)
+}
+
 func (m *Manager) SendLocation(ctx context.Context, chatJID, messageID string, l Location) error {
 	return m.p.SendLocation(ctx, chatJID, messageID, l)
 }

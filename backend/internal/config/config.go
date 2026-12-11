@@ -30,6 +30,7 @@ type Config struct {
 	SessionIdle        time.Duration // expira após inatividade
 	CookieSecure       bool
 	RequireAdminMFA    bool
+	RequireMFA         bool // REQUIRE_MFA: vale para todos os perfis (padrão: ligado fora de desenvolvimento)
 
 	// Confiar em X-Forwarded-For/X-Real-IP (somente atrás de proxy reverso controlado).
 	TrustProxyHeaders bool
@@ -37,6 +38,9 @@ type Config struct {
 	// Chave AES-256 (base64, 32 bytes) para segredos em repouso (MFA, sessão do WhatsApp).
 	// Guardada fora do banco.
 	EncryptionKey string
+	// Chaveiro opcional para trocar a chave sem parar o sistema: "id:base64,id:base64" (a primeira cifra, todas decifram;
+	// a ENCRYPTION_KEY original deve ter o id 1). Vazio = só a ENCRYPTION_KEY.
+	EncryptionKeys string
 
 	// Provedor do WhatsApp: "whatsmeow" (QR Code) ou "fake" (simulado, testes/dev).
 	WhatsAppProvider string
@@ -60,6 +64,7 @@ type Config struct {
 	AllowSelfRegister bool
 	WebDir            string // WEB_DIR: pasta do frontend compilado (servido pela própria API, mesma origem)
 	SeedExampleData   bool   // SEED_EXAMPLE_DATA: cria segmentos de exemplo na primeira subida (só desenvolvimento)
+	MetricsToken      string // METRICS_TOKEN: libera GET /metrics (vazio = desligado)
 	SetupToken        string // SETUP_TOKEN: exigido na tela de configuração inicial (opcional)
 	FFmpegBin         string // FFMPEG_BIN: caminho do ffmpeg (vazio = PATH)
 	// Transcrição de mensagens de voz (whisper.cpp, local e gratuita). Desligada sem WHISPER_BIN e WHISPER_MODEL.
@@ -85,8 +90,10 @@ func Load() (Config, error) {
 		SessionCookieName: getenv("SESSION_COOKIE_NAME", "chathm_session"),
 		CookieSecure:      getbool("COOKIE_SECURE", true),
 		RequireAdminMFA:   getbool("REQUIRE_ADMIN_MFA", true),
+		RequireMFA:        getbool("REQUIRE_MFA", getenv("APP_ENV", "development") != "development"),
 		TrustProxyHeaders: getbool("TRUST_PROXY_HEADERS", false),
 		EncryptionKey:     os.Getenv("ENCRYPTION_KEY"),
+		EncryptionKeys:    os.Getenv("ENCRYPTION_KEYS"),
 		WhatsAppProvider:  getenv("WHATSAPP_PROVIDER", "whatsmeow"),
 		S3Endpoint:        os.Getenv("S3_ENDPOINT"),
 		S3Region:          getenv("S3_REGION", "us-east-1"),
@@ -96,8 +103,9 @@ func Load() (Config, error) {
 		S3UseSSL:          getbool("S3_USE_SSL", true),
 		StorageDriver:     getenv("STORAGE_DRIVER", "fs"),
 		StorageDir:        getenv("STORAGE_DIR", "./data/attachments"),
-		ClamAVAddr:        os.Getenv("CLAMAV_ADDR"),
+		ClamAVAddr:        clamAVAddr(getenv("APP_ENV", "development"), os.Getenv("CLAMAV_ADDR")),
 		AllowSelfRegister: getbool("ALLOW_SELF_REGISTER", false),
+		MetricsToken:      os.Getenv("METRICS_TOKEN"),
 		SetupToken:        os.Getenv("SETUP_TOKEN"),
 		SeedExampleData:   getbool("SEED_EXAMPLE_DATA", false),
 		WebDir:            os.Getenv("WEB_DIR"),
@@ -221,4 +229,18 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// clamAVAddr resolve o endereço do antivírus. Definido, vale o definido ("off" desliga). Vazio em produção
+// usa o clamd do próprio compose (serviço "clamav"); em desenvolvimento e testes fica desligado.
+func clamAVAddr(env, v string) string {
+	switch v {
+	case "off":
+		return ""
+	case "":
+		if env == "production" {
+			return "clamav:3310"
+		}
+	}
+	return v
 }

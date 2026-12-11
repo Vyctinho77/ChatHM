@@ -55,8 +55,8 @@ Na produção, a migração 50 não encontrou envios pendentes de aprovação ne
 
 ## Próximos passos para subir de nível
 
-1. Backup agendado do banco e dos anexos, com **um teste de restauração** registrado.
-2. Métricas básicas e alerta de `readyz`, de fila parada e de erro de envio.
+1. ~~Backup agendado do banco e dos anexos, com **um teste de restauração** registrado.~~ **Feito** (banco com restauração ensaiada; anexos copiados, teste de restauração dos anexos pendente; veja [`backup.md`](backup.md)).
+2. ~~Métricas básicas e alerta de `readyz`, de fila parada e de erro de envio.~~ **Feito** (`/metrics`, `/alertz`; falta ligar o monitor gratuito, veja [`observabilidade.md`](observabilidade.md)).
 3. E2E mínimo (login → mensagem → classificação → resposta → encerramento) rodando no CI, como pede a fase 5 do [blueprint](blueprint.md).
 4. Política de retenção e procedimento de incidente (LGPD).
 5. Duas a quatro semanas de uso dos agentes de IA, lendo a telemetria da aba Atividade, antes de abrir outro provedor.

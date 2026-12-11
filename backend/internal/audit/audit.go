@@ -20,14 +20,19 @@ type Entry struct {
 
 // Ações registradas.
 const (
-	LoginSuccess       = "auth.login.success"
-	LoginFailure       = "auth.login.failure"
-	LoginThrottled     = "auth.login.throttled"
-	Logout             = "auth.logout"
-	PasswordChange     = "auth.password.change"
-	MFAEnable          = "auth.mfa.enable"
-	MFAVerifyFailure   = "auth.mfa.verify.failure"
-	MFAReset           = "auth.mfa.reset"
+	LoginSuccess     = "auth.login.success"
+	LoginFailure     = "auth.login.failure"
+	LoginThrottled   = "auth.login.throttled"
+	Logout           = "auth.logout"
+	PasswordChange   = "auth.password.change"
+	MFAEnable        = "auth.mfa.enable"
+	MFAVerifyFailure = "auth.mfa.verify.failure"
+	MFAReset         = "auth.mfa.reset"
+	// A pessoa encerrou um aparelho (sessão) dela, ou todos os outros.
+	SessionRevoke       = "auth.session.revoke"
+	SessionRevokeOthers = "auth.session.revoke_others"
+	// Download de um documento (PDF, planilha…) de uma conversa; imagens e áudios abertos na tela não entram (seria ruído).
+	AttachmentDownload = "attachment.download"
 	UserCreate         = "user.create"
 	UserUpdate         = "user.update"
 	UserPasswordReset  = "user.password.reset"

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/vyctinho77/chathm/backend/internal/audit"
+	"github.com/vyctinho77/chathm/backend/internal/conversations"
 	"github.com/vyctinho77/chathm/backend/internal/platform/database"
 	"github.com/vyctinho77/chathm/backend/internal/platform/httpx"
 )
@@ -246,6 +247,7 @@ func (s *Service) laneFacts(ctx context.Context, convID string) (laneFacts, erro
 		if err := rows.Scan(&m.Kind, &m.Body, &m.At); err != nil {
 			return f, err
 		}
+		m.Body = conversations.OpenBody(s.box, m.Body)
 		f.Inbound = append(f.Inbound, m)
 	}
 	return f, rows.Err()

@@ -24,6 +24,7 @@
 | MFA | TOTP (RFC 6238) próprio, segredo cifrado, anti-replay por `mfa_last_step`, token rotacionado após verificação | obrigatório para admin fora de dev |
 | Senhas | Argon2id | recomendação OWASP |
 | Segredos WhatsApp | AES-256-GCM, chave em `ENCRYPTION_KEY` (fora do banco) | material de sessão protegido em repouso |
+| Texto das mensagens | AES-256-GCM por campo (`messages.body`, `internal_messages.body`), mesmo chaveiro | o banco e as cópias de segurança guardam só texto cifrado; a busca decifra no servidor |
 | WhatsApp | interface `WhatsAppProvider`; 1º adaptador whatsmeow | desacopla do provedor; migração futura para a API oficial |
 | Tempo real | WebSocket a partir da API | filas e atribuições refletidas sem polling |
 
@@ -69,7 +70,7 @@ Recursos fora do alcance do usuário respondem `404` (não revelam existência).
   Mitigação futura: CAPTCHA ou atraso progressivo em vez de bloqueio.
 - Não há códigos de recuperação de MFA; a recuperação é pela CLI (`reset-mfa`), com acesso ao servidor.
 - Uma instância por banco: a sessão do WhatsApp fica no banco e duas instâncias a disputariam.
-- Sem backup automático, métricas/alertas e E2E em navegador (lista completa em [`maturidade.md`](maturidade.md)).
+- Métricas e alertas básicos em [`observabilidade.md`](observabilidade.md); sem rastreamento de erro nem E2E em navegador (lista completa em [`maturidade.md`](maturidade.md)).
 
 ## Convenções
 

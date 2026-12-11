@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/vyctinho77/chathm/backend/internal/app"
+	"github.com/vyctinho77/chathm/backend/internal/audit"
 	"github.com/vyctinho77/chathm/backend/internal/auth"
 	"github.com/vyctinho77/chathm/backend/internal/config"
 	"github.com/vyctinho77/chathm/backend/internal/httpapi"
@@ -66,10 +67,13 @@ func run() error {
 		return err
 	}
 	go svcs.Auth.RunJanitor(ctx, time.Hour)
+	go audit.RunSealer(ctx, pool) // sela a trilha de auditoria (encadeada por hash)
 	go svcs.Conversations.RunSnoozeWorker(ctx)
 	go svcs.Conversations.BackfillThumbs(ctx)       // miniaturas das fotos antigas (uma vez)
 	go svcs.Conversations.BackfillPDFPages(ctx)     // número de páginas dos PDFs antigos (uma vez, devagar)
 	go svcs.Conversations.RunMediaImporter(ctx)     // baixa, devagar, a mídia do histórico guardada por referência
+	go svcs.Conversations.BackfillBodies(ctx)       // cifra o texto das mensagens antigas (6 min depois da subida, em lotes pequenos)
+	go svcs.InternalChat.BackfillBodies(ctx)        // idem, para o chat interno
 	go svcs.Conversations.BackfillTranscripts(ctx)  // texto dos áudios dos últimos 7 dias, um por vez (só com a transcrição ligada)
 	go svcs.Conversations.RunTranscriptJanitor(ctx) // apaga o texto transcrito vencido (efêmero)
 	go svcs.Automation.Run(ctx)                     // fila persistente: aprovação humana ou autonomia do assunto, no ritmo do escritório
@@ -83,7 +87,7 @@ func run() error {
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Config: cfg, Logger: logger, DB: pool,
 			Auth: svcs.Auth, Users: svcs.Users, Teams: svcs.Teams,
-			Hub: svcs.Hub, Conversations: svcs.Conversations, Segments: svcs.Segments, Tags: svcs.Tags, AI: svcs.AI, Automation: svcs.Automation, InternalChat: svcs.InternalChat,
+			Hub: svcs.Hub, Conversations: svcs.Conversations, Segments: svcs.Segments, Tags: svcs.Tags, AI: svcs.AI, Automation: svcs.Automation, InternalChat: svcs.InternalChat, TeamThread: svcs.TeamThread,
 			WhatsApp: svcs.WhatsApp, Instance: svcs.Instance, Simulate: svcs.Simulate,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,

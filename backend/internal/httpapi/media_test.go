@@ -307,6 +307,34 @@ func TestSendLocation(t *testing.T) {
 	}
 }
 
+func TestSendContacts(t *testing.T) {
+	w := setupWorld(t)
+	w.receive("Cliente Contato", "folha de pagamento")
+	id := mustConv(t, w.ana, "Cliente Contato")["id"].(string)
+	path := "/api/v1/conversations/" + id + "/messages"
+	r := w.ana.do("POST", path, map[string]any{"id": uuid.NewString(), "kind": "contact", "contacts": []map[string]any{
+		{"name": "  Maria   Souza ", "phones": []string{"(92) 99999-1234"}},
+		{"name": "João", "phones": []string{"+55 92 98888-7777", "92 98888-7777"}},
+	}})
+	expect(t, r, 201)
+	s := lastSent(t, w)
+	if len(s.Contacts) != 2 || s.Contacts[0].Name != "Maria Souza" || len(s.Contacts[1].Phones) != 2 {
+		t.Fatalf("contatos enviados: %+v", s.Contacts)
+	}
+	if r.body["kind"] != "contact" || r.body["contacts"] == nil {
+		t.Fatalf("mensagem: %v", r.body)
+	}
+	for _, bad := range []map[string]any{
+		{"contacts": []map[string]any{}},
+		{"contacts": []map[string]any{{"name": "", "phones": []string{"92999991234"}}}},
+		{"contacts": []map[string]any{{"name": "Sem telefone", "phones": []string{}}}},
+		{"contacts": []map[string]any{{"name": "Curto", "phones": []string{"123"}}}},
+	} {
+		bad["id"], bad["kind"] = uuid.NewString(), "contact"
+		expect(t, w.ana.do("POST", path, bad), 422)
+	}
+}
+
 func TestMediaSendFailureKeepsMessageAndRetryDoesNotDuplicate(t *testing.T) {
 	w := setupWorld(t)
 	w.receive("Cliente Falha", "folha de pagamento")

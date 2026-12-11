@@ -15,8 +15,9 @@ import { TopBar } from "./TopBar";
 
 export function ResizeHandle() {
   return (
-    <Separator className="group relative w-px bg-line outline-none">
-      <span className="absolute inset-y-0 -left-1 -right-1 transition-colors group-hover:bg-accent/40 group-data-[separator=active]:bg-accent/60" />
+    <Separator className="relative w-px bg-line outline-none">
+      {/* Área de arrasto um pouco maior que a linha; sem destaque colorido ao passar o mouse ou arrastar. */}
+      <span className="absolute inset-y-0 -left-1 -right-1" />
     </Separator>
   );
 }

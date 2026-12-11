@@ -20,6 +20,7 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/auth"
 	"github.com/vyctinho77/chathm/backend/internal/media"
 	"github.com/vyctinho77/chathm/backend/internal/platform/httpx"
+	"github.com/vyctinho77/chathm/backend/internal/whatsapp"
 )
 
 type Handler struct{ svc *Service }
@@ -105,7 +106,8 @@ func (h *Handler) messages(w http.ResponseWriter, r *http.Request) {
 // A mensagem devolvida pode estar com status "failed" se o WhatsApp recusou o envio:
 // reenviar com o mesmo id tenta de novo sem duplicar.
 //
-// JSON: texto ({id, text}) ou localização ({id, kind:"location", lat, lng, name?, address?}).
+// JSON: texto ({id, text}), localização ({id, kind:"location", lat, lng, name?, address?}) ou
+// contatos ({id, kind:"contact", contacts:[{name, phones:[…]}]}).
 // multipart/form-data: anexo — campos id, kind (image|audio|document), text (legenda), hd,
 // waveform (JSON, 0–1) e o arquivo em "file".
 func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
@@ -126,15 +128,17 @@ func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
 			Name    string  `json:"name"`
 			Address string  `json:"address"`
 			ReplyTo string  `json:"replyTo"`
+
+			Contacts []whatsapp.SharedContact `json:"contacts"`
 		}
 		if !httpx.Decode(w, r, &body) {
 			return
 		}
-		if body.Kind != "" && body.Kind != "text" && body.Kind != "location" {
+		if body.Kind != "" && body.Kind != "text" && body.Kind != "location" && body.Kind != "contact" {
 			httpx.Validation(w, httpx.FieldErrors{"kind": "Anexos são enviados como multipart/form-data."})
 			return
 		}
-		in = SendInput{ID: body.ID, Kind: body.Kind, Text: body.Text, Lat: body.Lat, Lng: body.Lng, Name: body.Name, Address: body.Address, ReplyTo: body.ReplyTo}
+		in = SendInput{ID: body.ID, Kind: body.Kind, Text: body.Text, Lat: body.Lat, Lng: body.Lng, Name: body.Name, Address: body.Address, Contacts: body.Contacts, ReplyTo: body.ReplyTo}
 	}
 	m, created, err := h.svc.Send(r.Context(), viewer(r), chi.URLParam(r, "id"), in)
 	if err != nil {
@@ -287,6 +291,9 @@ func (h *Handler) attachment(w http.ResponseWriter, r *http.Request) {
 		hd.Set("Cache-Control", "private, no-store")
 	}
 	hd.Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": downloadName(a.FileName, a.MimeType, chi.URLParam(r, "id"))}))
+	if !inline && r.Method == http.MethodGet && r.Header.Get("Range") == "" {
+		h.svc.auditDocument(r.Context(), viewer(r), chi.URLParam(r, "id"), a.MimeType) // quem abriu ou baixou o documento
+	}
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(a.Data))
 }
 
