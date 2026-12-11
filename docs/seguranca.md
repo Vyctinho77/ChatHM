@@ -159,7 +159,7 @@ Feito:
 | Item | Achado | Situação |
 |---|---|---|
 | Portas abertas (de fora) | Só 80 e 443. 22, 5432, 2375, 8080, 9090 sem resposta | Bom |
-| Firewall da Hostinger | **Nenhum ativo** (`firewall_group_id` nulo). Hoje só a configuração do Docker/Caddy segura as portas | Recomendo criar um (grátis): aceitar 80/443 e bloquear o resto |
+| Firewall da Hostinger | **Nenhum ativo** (`firewall_group_id` nulo). Hoje só a configuração do Docker/Caddy segura as portas | **Criado e ativado em 11/12/2026** (`chathm-web`, id 423974): aceita só TCP 80, TCP 443 e UDP 443 (HTTP/3); todo o resto que entra é bloqueado |
 | Chaves SSH do root | Nenhuma cadastrada; acesso é pelo painel/senha | Aceitável com a 22 fechada; se for abrir SSH, só com chave |
 | Backups da Hostinger | Semanais (últimos: 27/11, 04/12, 11/12), ~8 MB, 3 guardados | Bom como rede de proteção; o backup diário do banco e dos anexos é o próprio (docs/backup.md) |
 | Snapshot | Nenhum | Criar um antes do deploy grande é grátis (um por vez) |
@@ -175,3 +175,5 @@ Feito:
 1. Criar o firewall no painel da Hostinger (aceitar TCP 80 e 443 de qualquer lugar) e ativá-lo na VPS.
 2. No terminal da VPS: `apt list --upgradable` e `systemctl status unattended-upgrades` (ligar se estiver desligado) e `ufw status`.
 3. Decidir o prazo de retenção (24 meses proposto) e se liga o ClamAV no próximo deploy.
+
+**Firewall (11/12/2026):** criado pelo pedido do dono. Regras: TCP 80, TCP 443 e UDP 443 de qualquer origem; SSH (22) **não** foi aberto. Depois de ativar: site, `readyz`/`alertz` e a listagem do Docker Manager continuaram respondendo; 22, 5432 e 8080 seguem sem resposta. Para desfazer: painel da Hostinger → VPS → Firewall → desativar. Se um dia precisar de SSH, abra a porta 22 só para o seu IP.
