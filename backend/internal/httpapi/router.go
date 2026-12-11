@@ -61,7 +61,7 @@ func NewRouter(d Deps) http.Handler {
 	}
 	r.Use(requestLogger(d.Logger))
 	r.Use(middleware.Recoverer)
-	r.Use(securityHeaders)
+	r.Use(securityHeaders(!d.Config.IsDevelopment()))
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   d.Config.AllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
@@ -188,15 +188,27 @@ func NewRouter(d Deps) http.Handler {
 	return r
 }
 
-func securityHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
-		next.ServeHTTP(w, r)
-	})
+// securityHeaders põe os cabeçalhos de proteção em toda resposta. prod liga os que só fazem sentido com https e mesma origem
+// (HSTS e CORP); em desenvolvimento o front roda em outra porta e carregaria imagens da API.
+func securityHeaders(prod bool) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := w.Header()
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Referrer-Policy", "same-origin")
+			h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+			// O app só usa microfone (mensagem de voz) e localização (enviar posição); o resto do aparelho fica fechado.
+			h.Set("Permissions-Policy", "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), serial=(), bluetooth=(), interest-cohort=()")
+			h.Set("Cross-Origin-Opener-Policy", "same-origin")
+			if prod {
+				// Dois anos; sem includeSubDomains/preload de propósito (não decidimos pelos outros subdomínios do domínio).
+				h.Set("Strict-Transport-Security", "max-age=63072000")
+				h.Set("Cross-Origin-Resource-Policy", "same-origin")
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // requestLogger registra método, rota, status e duração — nunca corpo, query ou cabeçalhos.

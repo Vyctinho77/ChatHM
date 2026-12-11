@@ -49,7 +49,7 @@ Quem quiser outra decisão (por exemplo, abrir mão de busca por texto para ter 
 | A4 | **Cabeçalhos de transporte ausentes**: não há `Strict-Transport-Security` (HSTS), nem `Permissions-Policy`, nem `Cross-Origin-Opener/Resource-Policy`. O Caddy só faz proxy. | Primeiro acesso por http pode ser interceptado; o navegador não é obrigado a usar https. |
 | A5 | **MFA só obrigatório para admin.** Hoje os 3 usuários são admin e têm MFA, mas gestor e atendente, quando existirem, poderão entrar só com senha. Sem códigos de recuperação de MFA. | Conta de atendente com senha vazada acessa as conversas do seu setor. |
 | A6 | **Sessões longas**: 30 dias de validade e de inatividade, renovação até 90 dias; 10 sessões ativas hoje. Não há lista "meus aparelhos" para revogar. | Aparelho perdido continua logado por semanas. |
-| A7 | **Mídia no cache do navegador**: imagens e áudios saem com `private, max-age=86400`. | Cópia decifrada fica no disco do computador por até 1 dia (documentos já são `no-store`). |
+| A7 | **Mídia no cache do navegador**: imagens e áudios saem com `private, max-age=86400` (documentos já são `no-store`). **Correção do levantamento:** o logout já envia `Clear-Site-Data: "cache"`, então o cache é limpo ao sair. Resta o caso de a sessão expirar sem logout. | Cópia fica no disco por até 1 dia num computador compartilhado, se a pessoa não sair. |
 | A8 | **Permissões de banco largas**: ~25 tabelas (inclui `messages`, `contacts`, `users`, `sessions`) têm `SELECT` concedido a `anon`/`authenticated`. Hoje só o RLS sem política impede o acesso. | Uma política de RLS criada por engano (ou RLS desligado numa migração) abre a tabela pela API REST pública do Supabase. É defesa de uma camada só. |
 | A9 | **Sem varredura de dependências no CI** (govulncheck, auditoria do pnpm, Dependabot): não achei no `ci.yml`. **Não conferido** o conteúdo completo do workflow. | Vulnerabilidade conhecida em biblioteca passa despercebida. |
 | A10 | **Antivírus (ClamAV) desligado por padrão.** | Anexo malicioso de cliente chega ao atendente. |
@@ -63,10 +63,10 @@ Quem quiser outra decisão (por exemplo, abrir mão de busca por texto para ter 
 Ordem pensada para dar o maior ganho com o menor impacto na equipe. **Nada abaixo custa dinheiro.** Cada etapa é um commit separado, testada,
 e só vai para produção quando você mandar.
 
-### Etapa 1 — Rápida, invisível para o usuário (1 sessão)
+### Etapa 1 — Rápida, invisível para o usuário — **feita em 11/12/2026, ainda não publicada**
 
 - **A4**: HSTS, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy: same-origin`, `Referrer-Policy` mais estrita. Sem efeito visível.
-- **A7**: mídia do chat com `Cache-Control: private, no-store` (ou cache curto). Efeito: um pouco mais de download ao reabrir uma foto antiga; mitigar com cache em memória do react-query.
+- **A7**: **não alterado de propósito.** `no-store` em fotos e áudios obrigaria a baixar de novo a cada rolagem (piora a experiência); como o logout já limpa o cache, o risco restante é pequeno. Reavaliar com o aviso de "sair em computador compartilhado" na Etapa 3.
 - **A8**: migração que **revoga** `anon` e `authenticated` de todas as tabelas de `public` e define `ALTER DEFAULT PRIVILEGES` para as futuras. O app não usa esses papéis (não passa pela API REST), então não deve haver efeito; confirmar o papel da `DATABASE_URL` antes. Teste no CI que falha se uma tabela nova tiver grant para `anon`.
 - **A9**: `govulncheck`, `pnpm audit` e Dependabot no CI (gratuitos).
 - **A14**: você troca a chave do B2 (passo a passo em `backup.md`).
@@ -102,3 +102,11 @@ e só vai para produção quando você mandar.
 1. Confirmar a **Etapa 1** (posso fazer agora, sem decisão de produto).
 2. Decidir a **busca** na Etapa 2: aceitar busca só por palavra inteira em mensagens (mais sigilo) ou manter a busca como está e cifrar só o que não é buscado (menos sigilo).
 3. Dizer **onde** a `ENCRYPTION_KEY` fica guardada hoje, além do servidor.
+
+## 5. Registro da Etapa 1 (11/12/2026)
+
+- **A4:** `Strict-Transport-Security` (2 anos, sem `includeSubDomains`/`preload`), `Permissions-Policy` (microfone e localização liberados, o resto fechado), `Cross-Origin-Opener-Policy` e `Cross-Origin-Resource-Policy: same-origin` (esses dois últimos de HSTS/CORP só fora de desenvolvimento), `Referrer-Policy: same-origin`. Teste em `httpapi/security_headers_test.go`.
+- **A8:** migração `00052_revoke_public_api_grants` tira todo acesso de `anon` e `authenticated` às tabelas, sequências e funções de `public` e fecha o padrão das futuras. Sem volta de propósito. Teste `migrations/grants_test.go` recria o cenário do Supabase (papéis com acesso) e falha se sobrar permissão ou se uma tabela nova nascer aberta. O limite do ciclo de migrações no CI subiu para 52.
+- **A9:** `govulncheck` e `pnpm audit --prod` no CI e `dependabot.yml` semanal. O primeiro `govulncheck` achou **38 vulnerabilidades da biblioteca padrão do Go** que o código chama (`net/http`, `crypto/x509`, `net/url`, `crypto/tls`…), todas corrigidas até o Go 1.26.12, e dependências desatualizadas (`x/net`, `x/crypto`, `klauspost/compress`). Corrigido: `go 1.26.12` no `go.mod` e dependências atualizadas; agora o `govulncheck` acusa **0** vulnerabilidades chamadas. O `pnpm audit` do front não achou nada.
+- **Atenção no próximo deploy:** a imagem `golang:1.26-alpine` precisa já ser a 1.26.12 (é a última publicada). Se for mais antiga, o build do candidato falha antes de tocar na produção (sem risco).
+- **A14:** continua com você (trocar a chave do B2).
