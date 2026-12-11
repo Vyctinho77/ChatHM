@@ -61,6 +61,7 @@ func (s *Service) incomingQuote(ctx context.Context, tx pgx.Tx, m whatsapp.Inbou
 		WHERE chat_jid = $1 AND external_id = $2 AND deleted_at IS NULL`, m.ChatJID, m.Quote.ExternalID).
 		Scan(&id, &dir, &kind, &body, &sender, &payload)
 	if err == nil {
+		body = s.openBody(body)
 		return quoteSnapshot(id, m.Quote.ExternalID, dir, kind, body, sender, "", payload)
 	}
 	dir = "in"
@@ -102,7 +103,7 @@ func (s *Service) resolveReply(ctx context.Context, tx pgx.Tx, convID, replyTo s
 	if err != nil {
 		return nil, err
 	}
-	return quoteSnapshot(replyTo, ext, dir, kind, body, sender, senderJID, payload), nil
+	return quoteSnapshot(replyTo, ext, dir, kind, s.openBody(body), sender, senderJID, payload), nil
 }
 
 // ingestChange aplica uma edição ou um "apagar para todos" vindo do WhatsApp.
@@ -120,15 +121,26 @@ func (s *Service) ingestChange(ctx context.Context, m whatsapp.InboundMessage) e
 		if author != "" {
 			m.Body = strings.TrimPrefix(m.Body, signedText(author, ""))
 		}
+		// O texto fica cifrado no banco (cada cifra é diferente), então "texto igual" se confere aqui, não no SQL.
+		var current string
 		err = s.db.QueryRow(ctx, `
-			UPDATE messages SET body = $3, edited_at = now()
-			 WHERE `+sameMessage("")+` AND deleted_at IS NULL AND kind IN ('text', 'image', 'document')
-			   AND body <> $3
-			RETURNING id::text, conversation_id::text`, m.ChatJID, m.EditOf, m.Body).Scan(&msgID, &convID)
+			SELECT id::text, conversation_id::text, body FROM messages
+			 WHERE `+sameMessage("")+` AND deleted_at IS NULL AND kind IN ('text', 'image', 'document')`,
+			m.ChatJID, m.EditOf).Scan(&msgID, &convID, &current)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil // mensagem desconhecida ou texto igual
+			return nil // mensagem desconhecida
 		}
 		if err != nil {
+			return err
+		}
+		if s.openBody(current) == m.Body {
+			return nil // texto igual
+		}
+		sealed, err := s.sealBody(m.Body)
+		if err != nil {
+			return err
+		}
+		if _, err := s.db.Exec(ctx, `UPDATE messages SET body = $2, edited_at = now() WHERE id = $1`, msgID, sealed); err != nil {
 			return err
 		}
 	} else {
@@ -237,7 +249,7 @@ func (s *Service) EditMessage(ctx context.Context, v Viewer, msgID, text string)
 	if s.sender == nil || !s.sender.Connected() {
 		return nil, ErrUnavailable
 	}
-	if text == r.body {
+	if text == s.openBody(r.body) {
 		return s.message(ctx, msgID)
 	}
 	wireText := text
@@ -247,7 +259,11 @@ func (s *Service) EditMessage(ctx context.Context, v Viewer, msgID, text string)
 	if err := s.sender.EditText(ctx, r.chatJID, r.ext, wireText); err != nil {
 		return nil, httpx.FieldErrors{"text": "Não foi possível editar pelo WhatsApp."}
 	}
-	if _, err := s.db.Exec(ctx, `UPDATE messages SET body = $2, edited_at = now() WHERE id = $1`, msgID, text); err != nil {
+	sealed, err := s.sealBody(text)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE messages SET body = $2, edited_at = now() WHERE id = $1`, msgID, sealed); err != nil {
 		return nil, err
 	}
 	after := s.publishState(ctx, r.convID, nil)
@@ -329,7 +345,7 @@ func (s *Service) ForwardMessage(ctx context.Context, v Viewer, msgID string, ta
 			continue
 		}
 		seen[t] = true
-		in := SendInput{Kind: r.kind, Text: r.body}
+		in := SendInput{Kind: r.kind, Text: s.openBody(r.body)}
 		switch r.kind {
 		case "text":
 		case "location":

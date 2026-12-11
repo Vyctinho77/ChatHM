@@ -37,6 +37,9 @@ type Config struct {
 	// Chave AES-256 (base64, 32 bytes) para segredos em repouso (MFA, sessão do WhatsApp).
 	// Guardada fora do banco.
 	EncryptionKey string
+	// Chaveiro opcional para trocar a chave sem parar o sistema: "id:base64,id:base64" (a primeira cifra, todas decifram;
+	// a ENCRYPTION_KEY original deve ter o id 1). Vazio = só a ENCRYPTION_KEY.
+	EncryptionKeys string
 
 	// Provedor do WhatsApp: "whatsmeow" (QR Code) ou "fake" (simulado, testes/dev).
 	WhatsAppProvider string
@@ -88,6 +91,7 @@ func Load() (Config, error) {
 		RequireAdminMFA:   getbool("REQUIRE_ADMIN_MFA", true),
 		TrustProxyHeaders: getbool("TRUST_PROXY_HEADERS", false),
 		EncryptionKey:     os.Getenv("ENCRYPTION_KEY"),
+		EncryptionKeys:    os.Getenv("ENCRYPTION_KEYS"),
 		WhatsAppProvider:  getenv("WHATSAPP_PROVIDER", "whatsmeow"),
 		S3Endpoint:        os.Getenv("S3_ENDPOINT"),
 		S3Region:          getenv("S3_REGION", "us-east-1"),

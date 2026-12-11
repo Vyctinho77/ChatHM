@@ -71,7 +71,7 @@ e só vai para produção quando você mandar.
 - **A9**: `govulncheck`, `pnpm audit` e Dependabot no CI (gratuitos).
 - **A14**: você troca a chave do B2 (passo a passo em `backup.md`).
 
-### Etapa 2 — Chave e cifra dos dados em repouso (a maior parte do trabalho)
+### Etapa 2 — Chave e cifra dos dados em repouso — **parcialmente feita em 11/12/2026, ainda não publicada** (veja a seção 6)
 
 - **A3**: chaveiro versionado: `ENCRYPTION_KEYS` (várias chaves, a mais nova cifra, todas decifram). Comando para **re-cifrar** em lote e depois aposentar a chave antiga.
 - **A1**: cifra de campo em `messages.body`, `messages.payload` (conteúdo), `contacts.name`/`phone` com chave por escritório derivada da chave-mestra (HKDF) e AAD com o id da linha. Migração em duas fases, **sem parar o sistema**: (1) coluna cifrada ao lado, o app grava nas duas e lê da cifrada; (2) preenchimento do histórico em lotes; (3) limpeza do texto puro. Perguntas de produto que afetam isto:
@@ -110,3 +110,37 @@ e só vai para produção quando você mandar.
 - **A9:** `govulncheck` e `pnpm audit --prod` no CI e `dependabot.yml` semanal. O primeiro `govulncheck` achou **38 vulnerabilidades da biblioteca padrão do Go** que o código chama (`net/http`, `crypto/x509`, `net/url`, `crypto/tls`…), todas corrigidas até o Go 1.26.12, e dependências desatualizadas (`x/net`, `x/crypto`, `klauspost/compress`). Corrigido: `go 1.26.12` no `go.mod` e dependências atualizadas; agora o `govulncheck` acusa **0** vulnerabilidades chamadas. O `pnpm audit` do front não achou nada.
 - **Atenção no próximo deploy:** a imagem `golang:1.26-alpine` precisa já ser a 1.26.12 (é a última publicada). Se for mais antiga, o build do candidato falha antes de tocar na produção (sem risco).
 - **A14:** continua com você (trocar a chave do B2).
+
+## 6. Registro da Etapa 2 (11/12/2026)
+
+Decisões tomadas (você pediu para eu decidir):
+
+- **Busca por texto: continua igual** (parte de palavra, sem acento, sem maiúscula). Em vez de um índice cego, que só acharia palavra inteira, a busca varre as mensagens visíveis da mais nova para a mais antiga, decifra e compara no servidor; para ao achar 40 resultados. Para um termo raro varre tudo (até 200 mil mensagens); com ~33 mil mensagens deve levar uma fração de segundo, **a medir em produção**. Passando de umas centenas de milhares de mensagens, trocar por índice cego ou busca por período.
+- **Chave:** chaveiro com id (`ENCRYPTION_KEYS`, opcional). Com só a `ENCRYPTION_KEY`, tudo continua exatamente como antes (formato v1). Nenhuma variável nova é obrigatória.
+
+Feito:
+
+- **A3 (rotação):** `secretbox` aceita várias chaves (`id:chave`); a primeira cifra, todas decifram. O app recifra sozinho o texto das mensagens e do chat interno quando a chave da frente muda. Os outros segredos (MFA, sessão do WhatsApp, anexos, token do escritório) continuam lendo normalmente com a chave antiga e ainda **não** são recifrados em lote: **não aposente a chave antiga** enquanto isso não for feito (Etapa 2c).
+- **A1 (parcial):** `messages.body` (texto e legendas) e `internal_messages.body` (chat interno) passam a ser gravados cifrados (AES-256-GCM, formato `chathm-enc1:…`). A leitura decifra na hora; linhas antigas continuam legíveis até serem cifradas. Mensagens novas já nascem cifradas. O histórico é cifrado pelo próprio app em segundo plano, **6 minutos depois da subida** (lotes de 300, com pausa), para que um rollback automático do deploy nunca encontre texto já reescrito. `BODY_BACKFILL=off` desliga. O backup do banco passa a levar texto cifrado, sem mudança no processo.
+- Testes: texto ilegível no banco, histórico, lista, busca, citação, edição, chat interno, preenchimento do histórico e troca de chave.
+
+**Ainda NÃO cifrado** (o levantamento A1 continua parcialmente aberto):
+
+- `contacts` (nome, telefone, empresa, CPF/CNPJ): usados em várias buscas e junções por SQL; exigem índice cego do telefone. Próximo passo (2b).
+- `messages.payload` (legendas citadas, nome de arquivo, localização, contatos compartilhados): é JSON consultado por SQL em vários pontos. 2b.
+- Rascunhos da IA (`ai_lane_drafts.body`), anotações e demais textos livres.
+- Recifrar em lote os segredos não-texto ao trocar a chave (2c).
+
+**Atenção ao publicar:**
+
+1. Faça um backup do banco antes do deploy (`select * from backup.verify();` mostra o último; rode o backup manual se passar de 1 dia).
+2. Depois que o histórico for cifrado (cerca de 10 minutos após a subida), **voltar para a versão anterior do app deixaria o texto ilegível** (`chathm-enc1:…`). Se for preciso desfazer depois disso, restaurar o backup é o caminho. Antes dos 6 minutos o rollback é seguro.
+3. **Guardar a `ENCRYPTION_KEY` fora do servidor deixou de ser recomendação e virou obrigação**: sem ela o texto das mensagens não abre.
+4. Primeira consulta de busca depois do deploy: conferir o tempo.
+
+### Trocar a chave (procedimento)
+
+1. Gere uma chave nova (`openssl rand -base64 32`) e guarde-a fora do servidor.
+2. Defina `ENCRYPTION_KEYS=2:<nova>,1:<antiga>` (mantendo `ENCRYPTION_KEY=<antiga>`) e reinicie o app.
+3. Aguarde o log `texto das mensagens antigas cifrado` (o app recifra sozinho).
+4. Só aposente a antiga quando o recifrar dos demais segredos existir (2c); até lá ela continua no chaveiro.

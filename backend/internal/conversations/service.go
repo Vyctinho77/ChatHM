@@ -362,12 +362,16 @@ func (s *Service) Ingest(ctx context.Context, m whatsapp.InboundMessage) (bool, 
 		if err != nil {
 			return err
 		}
+		sealedBody, err := s.sealBody(m.Body)
+		if err != nil {
+			return err
+		}
 		err = tx.QueryRow(ctx, `
 			INSERT INTO messages (conversation_id, chat_jid, external_id, direction, kind, body, payload, sender_name, status, sent_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 			ON CONFLICT (chat_jid, external_id) DO NOTHING
 			RETURNING id`,
-			convID, m.ChatJID, m.ExternalID, dir, string(m.Kind), m.Body, pj,
+			convID, m.ChatJID, m.ExternalID, dir, string(m.Kind), sealedBody, pj,
 			senderLabel(m), status, m.Timestamp,
 		).Scan(&msgID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -656,7 +660,7 @@ const listQuery = `
 	       SELECT m.* FROM messages m WHERE m.conversation_id = c.id
 	        ORDER BY m.sent_at DESC, m.created_at DESC LIMIT 1) lm ON true`
 
-func scanConversation(row pgx.Row) (Conversation, error) {
+func (s *Service) scanConversation(row pgx.Row) (Conversation, error) {
 	var (
 		c                 Conversation
 		name, phone, waID string
@@ -702,7 +706,7 @@ func scanConversation(row pgx.Row) (Conversation, error) {
 	}
 	if lm.id != nil {
 		c.LastMessage = msgRow{
-			id: *lm.id, convID: *lm.convID, dir: *lm.dir, kind: *lm.kind, body: *lm.body, sender: *lm.sender,
+			id: *lm.id, convID: *lm.convID, dir: *lm.dir, kind: *lm.kind, body: s.openBody(*lm.body), sender: *lm.sender,
 			payload: lm.payload, status: lm.status, sentAt: *lm.sentAt, deliveredAt: lm.deliveredAt, readAt: lm.readAt,
 			editedAt: lm.editedAt, deletedAt: lm.deletedAt, senderID: lm.senderID,
 		}.message()
@@ -712,7 +716,7 @@ func scanConversation(row pgx.Row) (Conversation, error) {
 
 // fetch lê uma conversa sem checar visibilidade (uso interno, p.ex. para publicar eventos).
 func (s *Service) fetch(ctx context.Context, db database.DBTX, id string) (Conversation, error) {
-	c, err := scanConversation(db.QueryRow(ctx, listQuery+` WHERE c.id = $1`, id))
+	c, err := s.scanConversation(db.QueryRow(ctx, listQuery+` WHERE c.id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Conversation{}, ErrNotFound
 	}
@@ -737,7 +741,7 @@ func (s *Service) List(ctx context.Context, v Viewer) ([]Conversation, error) {
 	defer rows.Close()
 	out := []Conversation{}
 	for rows.Next() {
-		c, err := scanConversation(rows)
+		c, err := s.scanConversation(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -759,7 +763,7 @@ func (s *Service) Get(ctx context.Context, v Viewer, id string) (Conversation, e
 	if !httpx.ValidUUID(id) {
 		return Conversation{}, ErrNotFound
 	}
-	c, err := scanConversation(s.db.QueryRow(ctx, listQuery+` WHERE c.id = $3 AND `+forViewer, v.ID, v.Admin, id))
+	c, err := s.scanConversation(s.db.QueryRow(ctx, listQuery+` WHERE c.id = $3 AND `+forViewer, v.ID, v.Admin, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Conversation{}, ErrNotFound
 	}
@@ -812,6 +816,7 @@ func (s *Service) Messages(ctx context.Context, v Viewer, conversationID string,
 		if err := rows.Scan(append(r.dest(), &createdAt)...); err != nil {
 			return nil, err
 		}
+		r.body = s.openBody(r.body)
 		out = append(out, r.message())
 	}
 	return out, rows.Err()
@@ -822,6 +827,7 @@ func (s *Service) message(ctx context.Context, id string) (Message, error) {
 	if err := s.db.QueryRow(ctx, `SELECT `+messageCols+` FROM messages m WHERE m.id = $1`, id).Scan(r.dest()...); err != nil {
 		return nil, err
 	}
+	r.body = s.openBody(r.body)
 	return r.message(), nil
 }
 
@@ -1122,6 +1128,7 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 			if err := tx.QueryRow(ctx, `SELECT kind, body, payload FROM messages WHERE id = $1`, msgID).Scan(&kind, &text, &raw); err != nil {
 				return err
 			}
+			text = s.openBody(text)
 			payload = map[string]any{}
 			_ = json.Unmarshal(raw, &payload)
 			var key *string
@@ -1177,10 +1184,14 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 			if err != nil {
 				return err
 			}
+			sealedText, err := s.sealBody(text)
+			if err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO messages (id, conversation_id, chat_jid, external_id, direction, kind, body, payload, sender_name, sender_user_id, status, sent_at)
 				VALUES ($1, $2, $3, $4, 'out', $8, $5, $9, $6, $7, 'pending', now())`,
-				msgID, convID, chatJID, externalID, text, v.Name, v.ID, kind, pj); err != nil {
+				msgID, convID, chatJID, externalID, sealedText, v.Name, v.ID, kind, pj); err != nil {
 				return err
 			}
 			if storedNew {

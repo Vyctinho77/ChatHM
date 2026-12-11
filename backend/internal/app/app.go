@@ -61,7 +61,13 @@ func NewServices(ctx context.Context, cfg config.Config, db *pgxpool.Pool, opt O
 	if opt.Hasher.Params.Memory == 0 {
 		opt.Hasher = auth.NewHasher()
 	}
-	box, err := secretbox.New(cfg.EncryptionKey)
+	var box *secretbox.Box
+	var err error
+	if cfg.EncryptionKeys != "" {
+		box, err = secretbox.NewRing(cfg.EncryptionKeys)
+	} else {
+		box, err = secretbox.New(cfg.EncryptionKey)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -124,6 +130,7 @@ func NewServices(ctx context.Context, cfg config.Config, db *pgxpool.Pool, opt O
 		AI:            aiaccess.NewService(db),
 	}
 	s.InternalChat = internalchat.NewService(db, hub)
+	s.InternalChat.SetBox(box)
 	s.InternalChat.SetMedia(store, mediaSvc)
 	s.InternalChat.SetConversations(convs)
 	s.AI.Attach(convs, hub)

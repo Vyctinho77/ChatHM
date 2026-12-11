@@ -259,9 +259,11 @@ func (s *Service) Search(ctx context.Context, v Viewer, q string) (SearchResult,
 		return res, err
 	}
 
+	// O texto das mensagens é cifrado no banco: a busca percorre, da mais nova para a mais antiga, as mensagens que a pessoa pode ver,
+	// decifra e compara aqui (sem acento e sem maiúscula, como antes). Para quando acha 40 ou ao varrer searchScanLimit linhas.
 	mrows, err := s.db.Query(ctx, `
 		SELECT m.id, m.conversation_id, ct.id::text, oc.id::text, ct.name, ct.phone, ct.wa_id, m.direction, m.kind,
-		       coalesce(nullif(m.body, ''), m.payload->>'fileName', ''), m.sent_at, c.status = 'closed'
+		       m.body, coalesce(m.payload->>'fileName', ''), m.sent_at, c.status = 'closed'
 		  FROM messages m
 		  JOIN conversations c ON c.id = m.conversation_id
 		  JOIN contacts ct ON ct.id = c.contact_id
@@ -270,21 +272,41 @@ func (s *Service) Search(ctx context.Context, v Viewer, q string) (SearchResult,
 		       SELECT c.id FROM conversations c LEFT JOIN segments s ON s.id = c.segment_id
 		        WHERE c.contact_id = ct.id AND c.status <> 'closed' AND `+forViewer+`
 		        LIMIT 1) oc ON true
-		 WHERE `+forViewer+` AND m.kind <> 'location'
-		   AND unaccent(lower(m.body || ' ' || coalesce(m.payload->>'fileName', ''))) LIKE $3 ESCAPE '\'
-		 ORDER BY m.sent_at DESC LIMIT 40`, v.ID, v.Admin, pattern)
+		 WHERE `+forViewer+` AND m.kind <> 'location' AND m.deleted_at IS NULL
+		 ORDER BY m.sent_at DESC`, v.ID, v.Admin)
 	if err != nil {
 		return res, err
 	}
 	defer mrows.Close()
+	needle := string(fold(q))
+	scanned := 0
 	for mrows.Next() {
 		var h MessageHit
-		var name, phone, waID, text string
-		if err := mrows.Scan(&h.ID, &h.ConversationID, &h.ContactID, &h.OpenConversationID, &name, &phone, &waID, &h.Direction, &h.Kind, &text, &h.SentAt, &h.Closed); err != nil {
+		var name, phone, waID, body, fileName string
+		if err := mrows.Scan(&h.ID, &h.ConversationID, &h.ContactID, &h.OpenConversationID, &name, &phone, &waID, &h.Direction, &h.Kind, &body, &fileName, &h.SentAt, &h.Closed); err != nil {
 			return res, err
+		}
+		if scanned++; scanned > searchScanLimit {
+			break
+		}
+		text := s.openBody(body)
+		if text == "" && fileName == "" {
+			continue
+		}
+		if !strings.Contains(string(fold(text+" "+fileName)), needle) {
+			continue
+		}
+		if text == "" {
+			text = fileName
 		}
 		h.ContactName, h.Snippet = displayName(name, phone, waID), snippet(text, q)
 		res.Messages = append(res.Messages, h)
+		if len(res.Messages) >= 40 {
+			break
+		}
 	}
 	return res, mrows.Err()
 }
+
+// searchScanLimit: quantas mensagens a busca varre no máximo (da mais nova para a mais antiga).
+const searchScanLimit = 200000

@@ -70,6 +70,8 @@ func run() error {
 	go svcs.Conversations.BackfillThumbs(ctx)       // miniaturas das fotos antigas (uma vez)
 	go svcs.Conversations.BackfillPDFPages(ctx)     // número de páginas dos PDFs antigos (uma vez, devagar)
 	go svcs.Conversations.RunMediaImporter(ctx)     // baixa, devagar, a mídia do histórico guardada por referência
+	go svcs.Conversations.BackfillBodies(ctx)       // cifra o texto das mensagens antigas (6 min depois da subida, em lotes pequenos)
+	go svcs.InternalChat.BackfillBodies(ctx)        // idem, para o chat interno
 	go svcs.Conversations.BackfillTranscripts(ctx)  // texto dos áudios dos últimos 7 dias, um por vez (só com a transcrição ligada)
 	go svcs.Conversations.RunTranscriptJanitor(ctx) // apaga o texto transcrito vencido (efêmero)
 	go svcs.Automation.Run(ctx)                     // fila persistente: aprovação humana ou autonomia do assunto, no ritmo do escritório

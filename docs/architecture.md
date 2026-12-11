@@ -24,6 +24,7 @@
 | MFA | TOTP (RFC 6238) próprio, segredo cifrado, anti-replay por `mfa_last_step`, token rotacionado após verificação | obrigatório para admin fora de dev |
 | Senhas | Argon2id | recomendação OWASP |
 | Segredos WhatsApp | AES-256-GCM, chave em `ENCRYPTION_KEY` (fora do banco) | material de sessão protegido em repouso |
+| Texto das mensagens | AES-256-GCM por campo (`messages.body`, `internal_messages.body`), mesmo chaveiro | o banco e as cópias de segurança guardam só texto cifrado; a busca decifra no servidor |
 | WhatsApp | interface `WhatsAppProvider`; 1º adaptador whatsmeow | desacopla do provedor; migração futura para a API oficial |
 | Tempo real | WebSocket a partir da API | filas e atribuições refletidas sem polling |
 
