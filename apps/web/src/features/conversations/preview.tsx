@@ -8,6 +8,14 @@ import type { Message } from "./types";
 /** Resumo de uma mensagem para a lista de conversas. */
 export function MessagePreview({ m }: { m: Message }) {
   const icon = "size-3.5 shrink-0";
+  // Apagada para todos: o servidor mantém o tipo e esvazia o conteúdo; a lista mostra o aviso, como no chat.
+  if (m.deleted) {
+    return (
+      <>
+        <Ban className={icon} /> <span className="truncate italic">{m.direction === "out" && !m.noReceipts ? "Você apagou esta mensagem" : "Esta mensagem foi apagada"}</span>
+      </>
+    );
+  }
   switch (m.kind) {
     case "sticker":
       return <><Sticker className={icon} /> <span className="truncate">Figurinha</span></>;

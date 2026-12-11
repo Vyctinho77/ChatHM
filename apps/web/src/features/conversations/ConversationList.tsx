@@ -364,7 +364,7 @@ const ConversationRow = memo(function ConversationRow({
             )}
           </div>
           <div className="mt-px flex items-center gap-1 text-[12.5px] text-muted">
-            {!typing && last?.direction === "out" && <Ticks status={last.status} />}
+            {!typing && last?.direction === "out" && !last.deleted && <Ticks status={last.status} />}
             <span className="flex min-w-0 items-center gap-1">
               {typing ? <TypingIndicator /> : last ? <MessagePreview m={last} /> : <span className="italic">Nova conversa — escreva a primeira mensagem</span>}
             </span>
