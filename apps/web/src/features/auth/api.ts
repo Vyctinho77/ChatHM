@@ -91,3 +91,8 @@ export const verifyMfa = (code: string) => post<Me>("/auth/mfa/verify", { code }
 export const setupMfa = () => post<{ secret: string; otpauthUrl: string }>("/auth/mfa/setup");
 export const enableMfa = (code: string) => post<Me>("/auth/mfa/enable", { code });
 export const logout = () => post<void>("/auth/logout");
+
+/** Troca para um perfil guardado neste navegador (sem código). 401 `no_profile` = precisa entrar com o código. */
+export const switchProfile = (email: string) => post<Me>("/auth/switch", { email });
+/** Encerra e remove a sessão guardada deste e-mail. */
+export const forgetProfileSession = (email: string) => post<void>("/auth/profiles/forget", { email });

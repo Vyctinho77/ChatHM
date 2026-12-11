@@ -4,6 +4,7 @@ import { Avatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
 import { formatDuration, formatTime } from "@/lib/format";
 import { markHeard, useHeard } from "./audioHeard";
+import { playableUrl, seekTrack, toggleTrack, useAudioView } from "./audioEngine";
 import { decodeWave, shapeWave, speechWave } from "./waveform";
 
 const DEMO = import.meta.env.VITE_DEMO === "1";
@@ -17,6 +18,8 @@ const DEMO = import.meta.env.VITE_DEMO === "1";
  */
 export function AudioPlayer({
   id,
+  conversationId,
+  label,
   durationSec,
   waveform,
   url,
@@ -29,6 +32,9 @@ export function AudioPlayer({
 }: {
   /** Id da mensagem: é por ele que o ChatHM lembra que o áudio já foi ouvido. */
   id: string;
+  /** Conversa e nome do contato: o controle em segundo plano (AudioBar) mostra de quem é o áudio e volta para ele. */
+  conversationId: string;
+  label: string;
   durationSec: number;
   waveform?: number[];
   url?: string;
@@ -41,9 +47,12 @@ export function AudioPlayer({
   avatarSrc?: string;
   group?: boolean;
 }) {
-  const audio = useRef<HTMLAudioElement>(null);
   const waveBox = useRef<HTMLDivElement>(null);
   const heard = useHeard(id);
+
+  // O <audio> não fica aqui (ver audioEngine.ts): o som segue ao sair da conversa. O balão só mostra e comanda.
+  const view = useAudioView(id);
+  const src = url ? playableUrl(url) : undefined;
 
   // Onda: a do provedor (realçada) → a decodificada do arquivo quando o áudio aparece na tela → uma parecida com fala.
   const [decoded, setDecoded] = useState<number[] | null>(null);
@@ -55,7 +64,7 @@ export function AudioPlayer({
     const io = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       io.disconnect();
-      void decodeWave(url).then((w) => {
+      void decodeWave(src ?? url).then((w) => {
         if (!cancelled && w) setDecoded(w);
       });
     });
@@ -64,61 +73,58 @@ export function AudioPlayer({
       cancelled = true;
       io.disconnect();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- decodifica uma vez, quando o áudio aparece na tela
   }, [needsDecode, url]);
   const bars = useMemo(() => (waveform?.length ? shapeWave(waveform) : (decoded ?? speechWave(id))), [waveform, decoded, id]);
 
   const unavailable = !url && !DEMO;
-  const [playing, setPlaying] = useState(false);
-  const [pos, setPos] = useState(0); // segundos
+  // Sem arquivo (só na demonstração) a reprodução é simulada aqui; com arquivo, vem do audioEngine.
+  const [simPlaying, setSimPlaying] = useState(false);
+  const [simPos, setSimPos] = useState(0); // segundos
+  const playing = url ? view.playing : simPlaying;
+  const pos = url ? view.pos : simPos;
+  const failed = url ? view.failed : false;
 
   // Enviado: branco até o cliente ouvir; depois azul claro. Recebido: verde até eu ouvir; depois azul.
   const tone = outgoing
     ? playedAt
       ? { text: "text-audio-played-out", on: "bg-audio-played-out", off: "bg-audio-played-out/60", ring: "ring-out" }
       : { text: "text-out-fg", on: "bg-out-fg", off: "bg-out-fg/40", ring: "ring-out" }
-    : heard
-      ? { text: "text-audio-heard", on: "bg-audio-heard", off: "bg-audio-heard/35", ring: "ring-in" }
-      : { text: "text-audio-new", on: "bg-audio-new", off: "bg-audio-new/35", ring: "ring-in" };
+    : // Recebido: play e barras cinza como no WhatsApp; só o microfone da foto indica ouvido (azul) ou novo (verde).
+      { text: heard ? "text-audio-heard" : "text-audio-new", play: "text-audio-wave", on: "bg-audio-wave", off: "bg-audio-wave-off", ring: "ring-in" };
 
   useEffect(() => {
-    if (!playing || url) return;
-    const started = performance.now() - pos * 1000;
+    if (!simPlaying || url) return;
+    const started = performance.now() - simPos * 1000;
     let raf = 0;
     const tick = () => {
       const t = (performance.now() - started) / 1000;
       if (t >= durationSec) {
-        setPos(0);
-        setPlaying(false);
+        setSimPos(0);
+        setSimPlaying(false);
         return;
       }
-      setPos(t);
+      setSimPos(t);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reinicia só ao tocar/pausar
-  }, [playing, url, durationSec]);
+  }, [simPlaying, url, durationSec]);
 
   function toggle() {
     if (!outgoing) markHeard(id);
-    const el = audio.current;
-    if (url && el) {
-      if (el.paused) {
-        // Só um áudio toca por vez.
-        document.querySelectorAll("audio").forEach((a) => a !== el && a.pause());
-        el.play().catch(() => setPlaying(false));
-      } else {
-        el.pause();
-      }
-      return; // o estado "tocando" vem dos eventos do <audio> (onPlay/onPause)
+    if (url) {
+      toggleTrack({ id, conversationId, url, label, durationSec, outgoing: !!outgoing, avatarName, avatarSrc, group, wave: bars });
+      return; // o estado "tocando" vem do audioEngine
     }
-    setPlaying((p) => !p);
+    setSimPlaying((p) => !p);
   }
 
   function seek(fraction: number) {
     const t = fraction * durationSec;
-    setPos(t);
-    if (audio.current) audio.current.currentTime = t;
+    if (url) seekTrack({ id }, t);
+    else setSimPos(t);
   }
 
   const progress = durationSec ? pos / durationSec : 0;
@@ -145,24 +151,6 @@ export function AudioPlayer({
   return (
     <div className="flex w-60 min-w-0 max-w-full items-start gap-2 py-0.5">
       {!outgoing && avatar}
-      {url && (
-        <audio
-          ref={audio}
-          src={url}
-          preload="metadata"
-          onPlay={() => {
-            setPlaying(true);
-            if (!outgoing) markHeard(id);
-          }}
-          onPause={() => setPlaying(false)}
-          onError={() => setPlaying(false)}
-          onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)}
-          onEnded={() => {
-            setPlaying(false);
-            setPos(0);
-          }}
-        />
-      )}
       <div className="flex h-10 shrink-0 items-center">
         <button
           type="button"
@@ -172,10 +160,10 @@ export function AudioPlayer({
           title={unavailable ? "Reprodução disponível quando o download de mídias for ativado (Fase 4)" : undefined}
           className={cn(
             "inline-flex size-8 items-center justify-center rounded-full hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/10",
-            tone.text,
+            "play" in tone ? tone.play : tone.text,
           )}
         >
-          {playing ? <Pause className="size-[18px] fill-current" /> : <Play className="size-[18px] fill-current" />}
+          {playing ? <Pause className="size-[18px] fill-current" strokeLinejoin="round" strokeWidth={3} /> : <Play className="size-[18px] fill-current" strokeLinejoin="round" strokeWidth={3} />}
         </button>
       </div>
       <div className="min-w-0 flex-1">
@@ -201,10 +189,18 @@ export function AudioPlayer({
             <span
               key={i}
               className={cn("w-[2px] shrink-0 rounded-full", i / bars.length < progress ? tone.on : tone.off)}
-              style={{ height: `${Math.round(10 + h * 72)}%` }}
+              style={{ height: `${Math.round(14 + h * 40)}%` }}
             />
           ))}
         </div>
+        {failed && url && (
+          <p className="text-[11px] leading-tight text-danger" role="alert">
+            Este aparelho não consegue tocar este áudio.{" "}
+            <a href={url} download className="underline">
+              Baixar
+            </a>
+          </p>
+        )}
         <div className="flex items-end justify-between gap-2">
           <span className="text-[11px] tabular-nums opacity-75">{formatDuration(playing || pos ? pos : durationSec)}</span>
           {metadata}

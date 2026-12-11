@@ -15,6 +15,7 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/config"
 	"github.com/vyctinho77/chathm/backend/internal/conversations"
 	"github.com/vyctinho77/chathm/backend/internal/instance"
+	"github.com/vyctinho77/chathm/backend/internal/internalchat"
 	"github.com/vyctinho77/chathm/backend/internal/media"
 	"github.com/vyctinho77/chathm/backend/internal/platform/secretbox"
 	"github.com/vyctinho77/chathm/backend/internal/realtime"
@@ -22,6 +23,7 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/storage"
 	"github.com/vyctinho77/chathm/backend/internal/tags"
 	"github.com/vyctinho77/chathm/backend/internal/teams"
+	"github.com/vyctinho77/chathm/backend/internal/transcribe"
 	"github.com/vyctinho77/chathm/backend/internal/users"
 	"github.com/vyctinho77/chathm/backend/internal/whatsapp"
 	"github.com/vyctinho77/chathm/backend/internal/whatsapp/fake"
@@ -40,6 +42,7 @@ type Services struct {
 	Instance      *instance.Service
 	AI            *aiaccess.Service
 	Automation    *automation.Service
+	InternalChat  *internalchat.Service
 	// Simulate entrega mensagens fictícias (somente provedor fake em development).
 	Simulate func(whatsapp.InboundMessage)
 }
@@ -103,6 +106,12 @@ func NewServices(ctx context.Context, cfg config.Config, db *pgxpool.Pool, opt O
 		mediaSvc.FFprobe = cfg.FFprobeBin
 	}
 	convs.SetMedia(store, mediaSvc)
+	convs.SetBox(box) // referências de mídia do histórico (cifradas)
+	if t := transcribe.New(transcribe.Config{Bin: cfg.WhisperBin, Model: cfg.WhisperModel, FFmpeg: cfg.FFmpegBin, Lang: cfg.WhisperLang, Threads: cfg.WhisperThreads, MaxSeconds: cfg.WhisperMaxSeconds, MinFreeMB: cfg.WhisperMinFreeMB}); t != nil {
+		convs.SetTranscriber(t)
+		convs.SetTranscriptTTL(time.Duration(cfg.TranscriptTTLHours) * time.Hour)
+		opt.Logger.Info("transcrição de áudios ligada", "model", cfg.WhisperModel)
+	}
 	convs.SetHistoryMediaBudget(cfg.HistoryMediaBudget)
 	s := &Services{
 		Auth:          authSvc,
@@ -114,9 +123,10 @@ func NewServices(ctx context.Context, cfg config.Config, db *pgxpool.Pool, opt O
 		Tags:          tags.NewService(db),
 		AI:            aiaccess.NewService(db),
 	}
+	s.InternalChat = internalchat.NewService(db, hub)
+	s.InternalChat.SetMedia(store, mediaSvc)
+	s.InternalChat.SetConversations(convs)
 	s.AI.Attach(convs, hub)
-	s.AI.SetBox(box)               // segredo do webhook de avisos, cifrado com a ENCRYPTION_KEY
-	convs.SetInboundNotifier(s.AI) // avisa o webhook quando o cliente escreve
 	s.Automation = automation.NewService(db, convs, store, mediaSvc, opt.Logger)
 	s.Automation.SetBilling(box) // chaves de API dos gateways de cobrança, cifradas com a ENCRYPTION_KEY
 	if cfg.SeedExampleData {
@@ -145,6 +155,7 @@ func NewServices(ctx context.Context, cfg config.Config, db *pgxpool.Pool, opt O
 	}
 	s.WhatsApp = whatsapp.NewManager(db, hub, convs.Ingest, factory, opt.Logger)
 	s.WhatsApp.SetReceiptHandler(convs.ApplyReceipt)
+	s.WhatsApp.SetMediaRetryHandler(convs.OnMediaRetry) // o celular reenviando uma mídia que o WhatsApp já apagou
 	s.WhatsApp.SetTypingHandler(convs.ApplyTyping)
 	s.WhatsApp.SetHistoryContactHandler(convs.ImportContact)
 	convs.SetSender(s.WhatsApp)

@@ -26,19 +26,18 @@ var toolCapabilities = map[string]capability{
 	// leitura
 	"list_conversations": capRead, "get_conversation": capRead, "read_messages": capRead, "search": capRead, "list_contacts": capRead,
 	"get_contact": capRead, "list_queues": capRead, "queue_overview": capRead, "list_tags": capRead, "list_agenda": capRead, "list_people": capRead,
-	"my_access": capRead, "list_pending_replies": capRead, "wait_for_replies": capRead,
+	"my_access": capRead, "list_pending_replies": capRead, "wait_for_replies": capRead, "message_status": capRead, "find_contact": capRead,
 	// controle do próprio agente (o que ele já tratou); não altera nada do cliente nem da conversa
 	"mark_replies": capRead,
 	// alterações
 	"add_tag": capWrite, "remove_tag": capWrite, "append_note": capWrite, "rename_contact": capWrite, "snooze": capWrite, "resume": capWrite,
-	"transfer": capWrite, "set_reminder": capWrite, "create_agenda_event": capWrite, "draft_reply": capWrite,
+	"transfer": capWrite, "set_contact_reference": capWrite, "set_reminder": capWrite, "create_agenda_event": capWrite,
 	// pedido de envio (a pessoa aprova)
-	"send_message": capSend,
 	// atendente autônomo
-	"send_as_attendant": capAttend,
+	"send_as_attendant": capAttend, "request_human": capAttend, "list_unattended": capAttend,
 	// envios automáticos e cobranças
 	"send_automatic_message": capAutomate, "cancel_automatic_send": capAutomate, "list_automatic_sends": capAutomate, "automation_status": capAutomate,
-	"list_charges": capAutomate, "list_documents": capAutomateOrAttend, "get_send_guidelines": capAutomateOrAttend,
+	"list_charges": capAutomate, "get_send_guidelines": capAutomateOrAttend, "check_send": capAutomateOrAttend,
 }
 
 // ToolCapabilities devolve (nome → capacidade) para os testes.
@@ -80,8 +79,8 @@ type Access struct {
 
 var capLabels = map[capability]string{
 	capRead:     "Leitura (conversas, contatos, filas, agenda)",
-	capWrite:    "Alterações (etiquetas, observações, adiar, lembretes, agenda, transferir, rascunho)",
-	capSend:     "Pedir envio de mensagem (a pessoa aprova no ChatHM)",
+	capWrite:    "Alterações (etiquetas, observações, adiar, lembretes, agenda, transferir)",
+	capSend:     "Pedir envio (sem uso: a aprovação humana saiu)",
 	capAttend:   "Atendente autônomo (enviar e responder na hora)",
 	capAutomate: "Envios automáticos (DAS, cobrança, prazos), cobranças e biblioteca de PDFs",
 }
@@ -106,12 +105,6 @@ func (m *MCP) accessFor(ctx context.Context, p Principal) ([]Access, error) {
 	mk := func(c capability, ok bool, why, how string) Access {
 		return Access{Capability: string(c), Label: capLabels[c], Available: ok, Why: why, HowToEnable: how, Tools: toolsOf(c)}
 	}
-	personalOnly := func(c capability) (string, string) {
-		if p.OAuth {
-			return "conexões por login (ChatGPT, claude.ai) nunca recebem este escopo", "use um token pessoal criado em MCP → Tokens, com o escopo " + string(c)
-		}
-		return "", ""
-	}
 	out := []Access{mk(capRead, true, "", "")}
 	switch {
 	case p.Write:
@@ -132,9 +125,6 @@ func (m *MCP) accessFor(ctx context.Context, p Principal) ([]Access, error) {
 	switch {
 	case p.Attend:
 		out = append(out, mk(capAttend, true, "", ""))
-	case p.OAuth:
-		why, how := personalOnly(capAttend)
-		out = append(out, mk(capAttend, false, why, how))
 	case !has(ScopeAttend):
 		out = append(out, mk(capAttend, false, "este token não tem o escopo attend", "crie um token pessoal com o escopo attend em MCP → Tokens"))
 	case !st.AllowAttend || !st.AllowWrite || !st.AllowSend:
@@ -145,9 +135,6 @@ func (m *MCP) accessFor(ctx context.Context, p Principal) ([]Access, error) {
 	switch {
 	case p.Automate:
 		out = append(out, mk(capAutomate, true, "", ""))
-	case p.OAuth:
-		why, how := personalOnly(capAutomate)
-		out = append(out, mk(capAutomate, false, why, how))
 	case !has(ScopeAutomate):
 		out = append(out, mk(capAutomate, false, "este token não tem o escopo automate", "crie um token pessoal com o escopo automate em MCP → Tokens"))
 	default:

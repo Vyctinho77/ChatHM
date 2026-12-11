@@ -45,7 +45,7 @@ describe("não atribuídos", () => {
 
   it("atendimento iniciado (com responsável) sai da aba, meu ou de outra pessoa", () => {
     const all = [waiting, started, startedByOther, folhaWaiting];
-    expect(filterConversations(all, "general", "me", null).map((c) => c.id)).toEqual(["waiting"]);
+    expect(filterConversations(all, "general", "me", null).map((c) => c.id)).toEqual(["waiting", "folha"]);
     // continua nas outras abas
     expect(filterConversations(all, "mine", "me", null).map((c) => c.id)).toEqual(["started"]);
     expect(filterConversations(all, "all", "me", null).map((c) => c.id)).toEqual(["waiting", "started", "other", "folha"]);
@@ -132,11 +132,51 @@ describe("rótulo da fila geral", () => {
   });
 });
 
+describe("Não atribuídos inclui as filas de equipe", () => {
+  it("mostra a conversa sem responsável mesmo classificada em um segmento, e a tira quando alguém assume", () => {
+    const fiscal = conversation("fiscal", { assignee: undefined, status: "new", segment: "nota", segmentName: "Notas" });
+    const geral = conversation("geral", { assignee: undefined, status: "new" });
+    const taken = conversation("taken", { segment: "nota", segmentName: "Notas" });
+    expect(filterConversations([fiscal, geral, taken], "general", "me", null).map((c) => c.id)).toEqual(["fiscal", "geral"]);
+    expect(filterConversations([fiscal, geral, taken], "general", "me", "nota").map((c) => c.id)).toEqual(["fiscal"]);
+    expect(countsByTab([fiscal, geral, taken], "me").general.contacts).toBe(2);
+  });
+});
+
 describe("participants", () => {
   it("shows a conversation I was included in under Mine, but not under Unassigned", () => {
     const other = conversation("c1", { assignee: { id: "ana", name: "Ana" }, participants: [{ id: "me", name: "Eu" }] });
     const notMine = conversation("c2", { assignee: { id: "ana", name: "Ana" } });
     expect(filterConversations([other, notMine], "mine", "me", null).map((c) => c.id)).toEqual(["c1"]);
     expect(filterConversations([other], "general", "me", null)).toEqual([]);
+  });
+});
+
+describe("filtro padrão da tela principal", () => {
+  it("abre em Não atribuídos; Todas é uma escolha", async () => {
+    const { DEFAULT_FILTER, filterParam, parseFilter } = await import("./conversationFilter");
+    expect(DEFAULT_FILTER).toBe("general");
+    expect(parseFilter(null)).toBe("general");
+    expect(parseFilter("")).toBe("general");
+    expect(parseFilter("qualquer")).toBe("general");
+    for (const f of ["mine", "general", "groups", "all", "snoozed"] as const) expect(parseFilter(f)).toBe(f);
+    expect(filterParam("general")).toBeNull(); // o padrão não vai na URL
+    for (const f of ["mine", "groups", "all", "snoozed"] as const) expect(filterParam(f)).toBe(f); // Todas precisa ir na URL
+  });
+});
+
+describe("abrir uma fila de equipe", () => {
+  it("mostra a fila inteira (aguardando e em atendimento); trocar de fila mantém a aba escolhida", async () => {
+    const { defaultFilterFor, filterParam, parseFilter } = await import("./conversationFilter");
+    expect(parseFilter(null, "nota")).toBe("all");
+    expect(parseFilter(null, "geral")).toBe("general");
+    expect(parseFilter("general", "nota")).toBe("general");
+    expect(defaultFilterFor(null)).toBe("general");
+    expect(filterParam("all", "nota")).toBeNull();
+    expect(filterParam("general", "nota")).toBe("general");
+    expect(filterParam("all", null)).toBe("all");
+    const waiting = conversation("w", { assignee: undefined, status: "new", segment: "nota" });
+    const active = conversation("a", { segment: "nota" });
+    expect(filterConversations([waiting, active], "all", "me", "nota").map((c) => c.id)).toEqual(["w", "a"]);
   });
 });

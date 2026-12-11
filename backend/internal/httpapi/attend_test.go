@@ -20,11 +20,30 @@ func attendWorld(t *testing.T) (*world, string) {
 	expect(t, w.admin.do("POST", "/api/v1/ai/tokens", map[string]any{"name": "x", "scopes": []string{"attend"}}), 422)
 	r := w.admin.do("POST", "/api/v1/ai/tokens", map[string]any{"name": "Grok atendente", "scopes": []string{"attend"}, "provider": "grok"})
 	expect(t, r, 201)
+	if info, _ := r.body["info"].(map[string]any); info["presence"] != "respect" {
+		t.Fatalf("token novo nasce respeitando a presença humana: %v", r.body["info"])
+	}
 	return w, r.body["token"].(string)
+}
+
+// attendCoexist: o token passa a coexistir com atendente (como os tokens que já existiam antes da política).
+func attendCoexist(t *testing.T, w *world) {
+	t.Helper()
+	list := w.admin.do("GET", "/api/v1/ai/tokens?all=1", nil)
+	expect(t, list, 200)
+	for _, x := range list.body["tokens"].([]any) {
+		tk := x.(map[string]any)
+		if tk["name"] == "Grok atendente" {
+			expect(t, w.admin.do("PUT", "/api/v1/ai/tokens/"+tk["id"].(string)+"/presence", map[string]any{"presence": "coexist"}), 204)
+			return
+		}
+	}
+	t.Fatal("token não encontrado")
 }
 
 func TestAttendSendsFreelyAsAttendant(t *testing.T) {
 	w, tok := attendWorld(t)
+	attendCoexist(t, w)
 	if !toolNames(w, tok)["send_as_attendant"] {
 		t.Fatal("token attend sem a ferramenta")
 	}
@@ -57,6 +76,20 @@ func TestAttendSendsFreelyAsAttendant(t *testing.T) {
 	if out["ok"] != true {
 		t.Fatalf("por contato: %v", out)
 	}
+	// Parede dado_pessoal: a IA não envia CPF, RG, CNH nem nascimento (nada sai), mas CNPJ, telefone e valores passam.
+	code := func(out map[string]any) string { c, _ := out["codigo"].(string); return c }
+	sentBefore := len(w.e.wa.Sent())
+	for _, txt := range []string{"Seu CPF 123.456.789-01 está correto?", "cpf: 52998224725", "Confirme o RG 1234567-8", "Nascimento: 12/03/1985"} {
+		if out, _ := w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": convID, "text": txt}); code(out) != "dado_pessoal" {
+			t.Fatalf("%q deveria ser recusado por dado_pessoal: %v", txt, out)
+		}
+	}
+	if len(w.e.wa.Sent()) != sentBefore {
+		t.Fatal("texto com dado pessoal não pode ser enviado")
+	}
+	if out, _ := w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": convID, "text": "A empresa 12.345.678/0001-95 pode ligar para (92) 98800-1111: R$ 150,00."}); out["ok"] != true {
+		t.Fatalf("CNPJ, telefone e valor são livres: %v", out)
+	}
 	// Sem destino.
 	if _, isErr := w.tool(tok, "send_as_attendant", map[string]any{"text": "oi"}); !isErr {
 		t.Fatal("sem destino deveria dar erro")
@@ -86,4 +119,37 @@ func TestAttendKeepsOnlyEssentialRails(t *testing.T) {
 	// Chave mestra desligada: a ferramenta some e o envio é recusado.
 	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": true, "allowWrite": true, "allowSend": true, "allowAutomation": false, "allowAttend": false}), 200)
 	w.expectDenied(tok, "send_as_attendant", map[string]any{"conversation_id": pid, "text": "olá"}, "administrador")
+}
+
+func TestAttendPresencePolicyAndAIMute(t *testing.T) {
+	w, tok := attendWorld(t)
+	code := func(out map[string]any) string { c, _ := out["codigo"].(string); return c }
+	w.receive("Cliente Presença", "oi")
+	convID := mustConv(t, w.admin, "Cliente Presença")["id"].(string)
+	// Sem atendente: a IA escreve mesmo respeitando a presença.
+	if out, _ := w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": convID, "text": "Olá!"}); out["ok"] != true {
+		t.Fatalf("sem atendente deveria enviar: %v", out)
+	}
+	// Uma pessoa assume: respeitar = a IA não escreve; coexistir = escreve.
+	expect(t, w.send(w.admin, convID, "Já te atendo."), 201)
+	if out, _ := w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": convID, "text": "Mais um aviso."}); code(out) != "humano_ativo" {
+		t.Fatalf("respeitar deveria recusar com atendente: %v", out)
+	}
+	attendCoexist(t, w)
+	if out, _ := w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": convID, "text": "Mais um aviso."}); out["ok"] != true {
+		t.Fatalf("coexistir deveria enviar: %v", out)
+	}
+	// O silêncio da equipe vence a coexistência.
+	expect(t, w.admin.do("PUT", "/api/v1/conversations/"+convID+"/ai-mute", map[string]any{"muted": true}), 204)
+	if mustConv(t, w.admin, "Cliente Presença")["aiMuted"] != true {
+		t.Fatal("a conversa deveria vir marcada como silenciada")
+	}
+	if out, _ := w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": convID, "text": "Ainda aqui?"}); code(out) != "ia_silenciada" {
+		t.Fatalf("silenciada deveria recusar: %v", out)
+	}
+	expect(t, w.admin.do("PUT", "/api/v1/conversations/"+convID+"/ai-mute", map[string]any{"muted": false}), 204)
+	if out, _ := w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": convID, "text": "Voltei."}); out["ok"] != true {
+		t.Fatalf("liberada deveria enviar: %v", out)
+	}
+	expect(t, w.admin.do("PUT", "/api/v1/ai/tokens/x/presence", map[string]any{"presence": "coexist"}), 404)
 }

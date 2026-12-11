@@ -1,3 +1,4 @@
+import { PersonName } from "@/features/team/PersonName";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
@@ -18,9 +19,10 @@ import { SearchResults } from "./SearchResults";
 import { useContactOpener, useConversationActions, useConversations, useMessageSearch, usePrefetchMessages, useSegmentOptions } from "./store";
 import { Ticks } from "./Ticks";
 import { TransferMenu } from "./TransferMenu";
-import { countsByTab, filterConversations, type ConversationFilter as Filter } from "./conversationFilter";
+import { countsByTab, filterConversations, filterParam, parseFilter, type ConversationFilter as Filter } from "./conversationFilter";
 import { reminderColors, useReminders, type Reminder } from "./reminders";
 import { ReminderEditor } from "./ReminderEditor";
+import { useTransferFlow } from "./transferFlow";
 import { useTyping } from "./typing";
 import { TypingIndicator } from "./TypingIndicator";
 import type { ContactRecord, Conversation, MessageHit, SegmentKey, SegmentOption } from "./types";
@@ -36,23 +38,28 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
   const [ctx, setCtx] = useState<{ id: string; x: number; y: number } | null>(null);
   // O filtro de fila fica na URL (?fila=folha): a tela Filas / Segmentos abre a lista já filtrada.
   const [params, setParams] = useSearchParams();
-  const requestedFilter = params.get("vista");
-  const filter: Filter = requestedFilter === "mine" || requestedFilter === "general" || requestedFilter === "groups" || requestedFilter === "snoozed" ? requestedFilter : "all";
+  const segment: SegmentKey | null = params.get("fila");
+  const filter: Filter = parseFilter(params.get("vista"), segment);
   const reminders = useReminders(filter === "mine");
   const [editingReminder, setEditingReminder] = useState<Conversation | null>(null);
+  const transferFlow = useTransferFlow(actions);
   const setFilter = (nextFilter: Filter) => setParams((p) => {
     const next = new URLSearchParams(p);
-    if (nextFilter === "all") next.delete("vista");
-    else next.set("vista", nextFilter);
+    const value = filterParam(nextFilter, p.get("fila"));
+    if (value === null) next.delete("vista");
+    else next.set("vista", value);
     return next;
   }, { replace: true });
-  const segment: SegmentKey | null = params.get("fila");
   const setSegment = (k: SegmentKey | null) =>
     setParams(
       (p) => {
         const next = new URLSearchParams(p);
         if (k) next.set("fila", k);
         else next.delete("fila");
+        // Trocar de fila não troca a aba em que a pessoa está: fixa a aba atual quando o padrão mudaria.
+        const value = filterParam(filter, k);
+        if (value === null) next.delete("vista");
+        else next.set("vista", value);
         return next;
       },
       { replace: true },
@@ -95,17 +102,30 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
   const openMenu = useCallback((id: string, x: number, y: number) => setCtx({ id, x, y }), []);
 
   // Quando a tela fica parada, adianta as mensagens das primeiras conversas da lista: o clique abre sem esperar.
-  const firstIds = visible.slice(0, 6).map((c) => c.id).join(",");
+  // Uma de cada vez (e poucas): pedidos em paralelo disputam as conexões do banco com o que a pessoa realmente abriu.
+  const firstIds = visible.slice(0, 3).map((c) => c.id).join(",");
   useEffect(() => {
     if (!firstIds) return;
-    const run = () => firstIds.split(",").forEach(warm);
+    let cancelled = false;
+    const run = async () => {
+      for (const id of firstIds.split(",")) {
+        if (cancelled) return;
+        await warm(id);
+      }
+    };
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
     if (w.requestIdleCallback) {
-      const h = w.requestIdleCallback(run, { timeout: 2000 });
-      return () => w.cancelIdleCallback?.(h);
+      const h = w.requestIdleCallback(() => void run(), { timeout: 2000 });
+      return () => {
+        cancelled = true;
+        w.cancelIdleCallback?.(h);
+      };
     }
-    const t = setTimeout(run, 800);
-    return () => clearTimeout(t);
+    const t = setTimeout(() => void run(), 800);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [firstIds, warm]);
 
   async function openContact(ct: ContactRecord) {
@@ -271,10 +291,11 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
           y={ctx.y}
           myId={actions.me.id}
           canTransfer={!ctxConv.assignee || ctxConv.assignee.id === actions.me.id || isAdmin}
-          onPick={(p) => actions.transfer(ctxConv.id, p)}
+          onPick={(p) => transferFlow.request(ctxConv, p)}
           onClose={() => setCtx(null)}
         />
       )}
+      {transferFlow.dialog}
     </section>
   );
 }
@@ -332,7 +353,7 @@ const ConversationRow = memo(function ConversationRow({
         <div className="relative min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
-              <span className="truncate text-[13.5px] font-medium">{c.contact.name}</span>
+              <span className="truncate text-[14.2px] font-medium">{c.contact.name}</span>
               {c.tags[0] && <span title={c.tags[0]} className="max-w-[45%] shrink-0 truncate rounded-full border border-line px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide text-fg/75">{c.tags[0]}</span>}
               {c.tags.length > 1 && <span title={c.tags.slice(1).join(", ")} aria-label={`Outras etiquetas: ${c.tags.slice(1).join(", ")}`} className="shrink-0 text-[10px] font-medium text-muted">+{c.tags.length - 1}</span>}
             </div>
@@ -349,12 +370,22 @@ const ConversationRow = memo(function ConversationRow({
             </span>
             {/* Embaixo da hora: quem está atendendo (nomes grandes de cliente não escondem o responsável). */}
             {c.assignee && c.status !== "closed" && (
-              <span
-                className={cn("ml-auto max-w-[42%] shrink-0 truncate text-[11px]", c.assignee.id === myId ? "font-medium text-brand-ink" : "text-muted")}
-                title={c.assignee.id === myId ? "Você está atendendo" : `Atendendo: ${c.assignee.name}`}
-              >
+              <span className="ml-auto max-w-[42%] shrink-0 truncate text-[11px]" title={c.assignee.id === myId ? "Você está atendendo" : `Atendendo: ${c.assignee.name}`}>
                 <span className="sr-only">Atendendo: </span>
-                {c.assignee.id === myId ? "Você" : c.participants?.some((p) => p.id === myId) ? `${c.assignee.name.trim().split(/\s+/)[0]} + você` : c.assignee.name.trim().split(/\s+/)[0]}
+                {/* Cada nome na cor da pessoa (definida em Equipe), só o texto, sem balão. */}
+                {c.assignee.id === myId ? (
+                  <PersonName id={myId}>Você</PersonName>
+                ) : (
+                  <>
+                    <PersonName id={c.assignee.id}>{c.assignee.name.trim().split(/\s+/)[0]}</PersonName>
+                    {c.participants?.some((p) => p.id === myId) && (
+                      <>
+                        <span className="text-muted"> + </span>
+                        <PersonName id={myId}>você</PersonName>
+                      </>
+                    )}
+                  </>
+                )}
               </span>
             )}
             <AnimatePresence initial={false}>

@@ -2,6 +2,21 @@ import type { Conversation } from "./types";
 
 export type ConversationFilter = "mine" | "general" | "groups" | "all" | "snoozed";
 
+/** A tela principal abre em "Não atribuídos": quem ainda não tem atendente é o que a equipe precisa ver primeiro; "Todas" é uma escolha. */
+export const DEFAULT_FILTER: ConversationFilter = "general";
+const FILTERS: readonly ConversationFilter[] = ["mine", "general", "groups", "all", "snoozed"];
+
+/** Ao abrir uma fila de equipe (Filas → Notas), a lista mostra a fila inteira (aguardando e em atendimento); nas demais telas vale o padrão. */
+export const defaultFilterFor = (queue: string | null): ConversationFilter => (queue && queue !== "geral" ? "all" : DEFAULT_FILTER);
+
+/** O filtro pedido na URL (?vista=); sem pedido ou com valor desconhecido, o padrão (que depende da fila aberta, ?fila=). */
+export function parseFilter(v: string | null, queue: string | null = null): ConversationFilter {
+  return FILTERS.find((f) => f === v) ?? defaultFilterFor(queue);
+}
+
+/** O que vai na URL para o filtro: nada quando é o padrão. */
+export const filterParam = (f: ConversationFilter, queue: string | null = null): string | null => (f === defaultFilterFor(queue) ? null : f);
+
 export function filterConversations(conversations: Conversation[], filter: ConversationFilter, myId: string, segment: string | null) {
   return conversations.filter((c) => {
     if (c.status === "closed") return false;
@@ -9,8 +24,9 @@ export function filterConversations(conversations: Conversation[], filter: Conve
     if (filter === "snoozed" ? !c.snoozedUntil : !!c.snoozedUntil) return false;
     // "Minhas": as que eu atendo e as em que fui incluída como participante.
     if (filter === "mine" && c.assignee?.id !== myId && !c.participants?.some((p) => p.id === myId)) return false;
-    // "Não atribuídos" = fila geral e sem responsável: atendimento iniciado (com responsável) sai desta aba.
-    if (filter === "general" && (c.segment !== "geral" || c.assignee)) return false;
+    // "Não atribuídos" = ninguém atende ainda, em qualquer fila (geral ou de equipe): o que a classificação por palavras-chave
+    // encaminhou a uma equipe continua aqui até alguém assumir. Atendimento iniciado (com responsável) sai desta aba.
+    if (filter === "general" && c.assignee) return false;
     if (filter === "groups" && c.contact.kind !== "group") return false;
     if (segment === "geral" && c.assignee) return false; // o chip "Não atribuídos" da fila geral segue a mesma regra
     return !segment || c.segment === segment;

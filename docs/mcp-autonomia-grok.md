@@ -1,3 +1,5 @@
+> **Histórico.** Aprovação humana, modo sombra, rascunhos, sugestões (`draft_reply`/`send_message`) e Biblioteca de PDFs foram removidos na Fase 5 do [blueprint v2](mcp-blueprint-v2.md) (seção 9.4). O que vale hoje está lá; este texto fica como registro.
+
 # Estudo: autonomia para o Grok (e qualquer IA) no ChatHM
 
 Status: **estudo e plano, nada implementado.** Feito em 09/11/2026 com a documentação oficial da xAI. Os pontos que não consegui confirmar estão na seção 6.

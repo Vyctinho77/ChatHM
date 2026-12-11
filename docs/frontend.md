@@ -8,15 +8,24 @@ React 19 + TypeScript + Vite, Tailwind CSS v4, TanStack Query, React Router, pai
 ```
 src/
 ├── app/               # rotas (router.tsx) e Root: decide login → MFA → aplicação
-├── components/        # UI compartilhada: Avatar, Button, Field, Modal, Menu, Logo
-├── lib/               # api (cliente + CSRF), theme, format, cn
+├── components/        # UI compartilhada: Avatar, Menu, Modal/ui, InfoTip, NoticeHost, list, FormattedText, RichText, ProviderLogo
+├── lib/               # api (cliente + CSRF), theme, format, cn, env, demo-api (só no build de demonstração)
 └── features/
     ├── auth/          # login, verificação/ativação de MFA, hook useMe
-    ├── shell/         # TopBar, Sidebar (menu único), tema, layout em painéis
-    ├── conversations/ # lista, chat, mensagens, composer, painel do contato
-    ├── team/          # Equipe: pessoas e equipes (API real da Fase 1)
+    ├── shell/         # TopBar, Sidebar (menu único), tema, troca de perfil, layout em painéis
+    ├── conversations/ # lista, chat, mensagens, composer, painel do contato, corretor de acentos, reações, prévia de PDF
+    ├── internal/      # chat interno da equipe
+    ├── queues/  tags/ # filas e classificação; etiquetas
+    ├── contacts/      # clientes
+    ├── agenda/        # compromissos, prazos e lembretes
+    ├── team/          # Equipe: pessoas e equipes
+    ├── whatsapp/      # conexão (QR, estado)
+    ├── agents/        # hub "Agentes de IA" (abas Agentes, Regras, Atividade, Conexão) em /integracoes/mcp
+    ├── mcp/           # tokens, permissões e guia de conexão (Grok primeiro)
+    ├── automation/    # raias, assuntos, controles gerais e fila/histórico de envios (usados pelo hub)
+    ├── realtime/      # WebSocket e invalidação de dados
     ├── settings/      # Configurações: tema, perfil, MFA, troca de senha
-    └── placeholder/   # telas das próximas fases (Filas, Clientes, Etiquetas, WhatsApp)
+    └── placeholder/   # ComingSoon (hoje sem uso nas rotas)
 ```
 
 ## Layout
@@ -38,10 +47,17 @@ src/
 | Login, MFA, sessão, tema, Equipe, Configurações | API real |
 | Conversas, mensagens, observação do contato, Conexão WhatsApp | API real + WebSocket (`features/realtime`) |
 | Filas / Segmentos, Etiquetas, responder (assumir), encerrar, etiquetar | API real |
-| Anexos e áudio | desativados até a Fase 4 (`capabilities.media` em `store.api.ts`) |
+| Anexos, áudio, figurinhas, reações, agenda, chat interno, Agentes de IA | API real (anexos e áudio ligados desde a Fase 4) |
 
 `features/conversations/store.ts` escolhe a implementação no build: `store.api.ts` no app e `store.mock.ts`
 (dados fictícios) somente no build de demonstração — o bundle de produção não contém os dados fictícios.
+
+## Agentes de IA (`features/agents`, `mcp`, `automation`)
+
+Uma só tela em `/integracoes/mcp`, com abas por `?aba=`: **Agentes** (tokens, perfil de cada um, presença, raia, permissões), **Regras** (raias, assuntos dos avisos,
+controles gerais), **Atividade** (fila e histórico de envios, pausa geral) e **Conexão** (guia por cliente; o Grok vem primeiro, com o `allowed_tools` do perfil do token).
+`/automacao` redireciona para `?aba=regras`. Regras e limites são do servidor; a tela só descreve e valida o formulário. O botão de **silenciar a IA** fica na conversa.
+Vigente: [`mcp-blueprint-v2.md`](mcp-blueprint-v2.md).
 
 ## Telas da Fase 3
 
@@ -61,14 +77,13 @@ src/
   `conversation.removed`). Falha de envio mantém a bolha com "Tentar de novo".
 - Balões com imagem: borda fina, imagem de ponta a ponta, legenda e autor abaixo, hora sobre a imagem sem legenda.
 
-## Agenda (protótipo, só na demonstração)
+## Agenda
 
-Calendário mensal com card flutuante por item; compromissos e prazos; visibilidade por equipe. Detalhes e plano de
-backend em [`agenda.md`](agenda.md).
+Calendário mensal com card flutuante por item; compromissos e prazos; visibilidade por equipe. Persistida no PostgreSQL desde a migração 7; detalhes em [`agenda.md`](agenda.md).
 
 ## Tipografia
 
-Inter (variável, empacotada com o app via `@fontsource-variable/inter`, sem chamadas externas), corpo em 13,5px.
+Roboto Variable (empacotada com o app via `@fontsource-variable/roboto`, sem chamadas externas), como no WhatsApp Web; detalhes em [`tipografia.md`](tipografia.md). Corpo em 13,5px.
 Escala usada: 10,5–11px (metadados, horários), 12–12,5px (prévias, rótulos), 13–13,5px (texto, nomes),
 15–16px (títulos de painel), 20px (títulos de página).
 

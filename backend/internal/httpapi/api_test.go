@@ -118,7 +118,7 @@ func setup(t *testing.T, o ...opts) *env {
 	srv := httptest.NewServer(NewRouter(Deps{
 		Config: cfg, Logger: logger, DB: pool,
 		Auth: svcs.Auth, Users: svcs.Users, Teams: svcs.Teams,
-		Hub: svcs.Hub, Conversations: svcs.Conversations, Segments: svcs.Segments, Tags: svcs.Tags, AI: svcs.AI, Automation: svcs.Automation, WhatsApp: svcs.WhatsApp, Instance: svcs.Instance,
+		Hub: svcs.Hub, Conversations: svcs.Conversations, Segments: svcs.Segments, Tags: svcs.Tags, AI: svcs.AI, Automation: svcs.Automation, InternalChat: svcs.InternalChat, WhatsApp: svcs.WhatsApp, Instance: svcs.Instance,
 	}))
 	t.Cleanup(srv.Close)
 	return &env{t: t, srv: srv, pool: pool, svcs: svcs, wa: wa, storageDir: storageDir}
@@ -274,6 +274,64 @@ func TestLoginLogout(t *testing.T) {
 	if n != 4 {
 		t.Fatalf("auditoria: %d registros, esperado 4", n)
 	}
+}
+
+// Trocar de perfil no mesmo computador: o login novo encerra a sessão que estava aberta naquele navegador.
+func TestProfileSwitchWithoutCode(t *testing.T) {
+	e := setup(t)
+	e.createUser("ana@x.com", auth.RoleAgent)
+	e.createUser("bia@x.com", auth.RoleAgent)
+	revoked := func(email string) bool {
+		var r bool
+		_ = e.pool.QueryRow(context.Background(), `
+			SELECT revoked_at IS NOT NULL FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = $1 ORDER BY s.created_at DESC LIMIT 1`, email).Scan(&r)
+		return r
+	}
+	whoami := func(c *client) any {
+		return c.do("GET", "/api/v1/auth/me", nil).body["user"].(map[string]any)["email"]
+	}
+
+	c := e.client()
+	r := c.login("ana@x.com", password)
+	expect(t, r, 200)
+	if r.header.Get("Clear-Site-Data") != "" {
+		t.Fatal("primeiro login não deve limpar o cache")
+	}
+
+	// A Bia entra por cima: a sessão da Ana fica guardada (não encerrada) e o cache é limpo.
+	r = c.login("bia@x.com", password)
+	expect(t, r, 200)
+	if r.header.Get("Clear-Site-Data") != `"cache"` {
+		t.Fatalf("Clear-Site-Data = %q", r.header.Get("Clear-Site-Data"))
+	}
+	if whoami(c) != "bia@x.com" || revoked("ana@x.com") {
+		t.Fatal("deveria estar como Bia, com a sessão da Ana guardada")
+	}
+	if emails := c.do("GET", "/api/v1/auth/profiles", nil).body["emails"].([]any); len(emails) != 1 || emails[0] != "ana@x.com" {
+		t.Fatalf("perfis guardados = %v", emails)
+	}
+
+	// Volta para a Ana sem código; a Bia fica guardada.
+	r = c.do("POST", "/api/v1/auth/switch", map[string]string{"email": "ana@x.com"})
+	expect(t, r, 200)
+	if r.header.Get("Clear-Site-Data") != `"cache"` || whoami(c) != "ana@x.com" || revoked("bia@x.com") {
+		t.Fatal("troca para a Ana falhou")
+	}
+	// E de novo para a Bia.
+	expect(t, c.do("POST", "/api/v1/auth/switch", map[string]string{"email": "bia@x.com"}), 200)
+	if whoami(c) != "bia@x.com" {
+		t.Fatal("deveria estar como Bia")
+	}
+
+	// Quem não tem sessão guardada precisa do código.
+	expect(t, c.do("POST", "/api/v1/auth/switch", map[string]string{"email": "zed@x.com"}), 401, "no_profile")
+
+	// Remover o perfil encerra a sessão guardada.
+	expect(t, c.do("POST", "/api/v1/auth/profiles/forget", map[string]string{"email": "ana@x.com"}), 204)
+	if !revoked("ana@x.com") {
+		t.Fatal("sessão da Ana deveria ter sido encerrada")
+	}
+	expect(t, c.do("POST", "/api/v1/auth/switch", map[string]string{"email": "ana@x.com"}), 401, "no_profile")
 }
 
 func TestBruteForceThrottle(t *testing.T) {

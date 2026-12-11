@@ -202,20 +202,11 @@ func TestBillingGatewayAndChargeFlow(t *testing.T) {
 		t.Fatalf("cobrança de outro cliente = %q", c)
 	}
 
-	// Caminho feliz: a IA pede, nada sai sem aprovação, e o link real só entra na hora do envio.
+	// Caminho feliz: a IA pede, o link real só entra na hora do envio.
 	q := queueCharge(w, tok, maria, mariaCharge, "honorarios-2026-10")
 	if q["ok"] != true || strings.Contains(q["previa"].(string), "asaas.com") || !strings.Contains(q["previa"].(string), "R$ 150,00") {
 		t.Fatalf("enqueue = %v", q)
 	}
-	before := len(w.e.wa.Sent())
-	if n := w.e.svcs.Automation.Tick(t.Context()); n != 0 || len(w.e.wa.Sent()) != before {
-		t.Fatalf("saiu sem aprovação")
-	}
-	pend := sendByStatus(t, w, "pending_approval")
-	if len(pend) != 1 || !strings.Contains(pend[0]["preview"].(string), "https://www.asaas.com/i/pay_maria") || !strings.Contains(pend[0]["chargeLabel"].(string), "R$ 150,00") {
-		t.Fatalf("prévia do administrador = %v", pend)
-	}
-	expect(t, w.admin.do("POST", "/api/v1/automation/sends/approve", map[string]any{"ids": []string{q["id"].(string)}}), 200)
 	if n := w.e.svcs.Automation.Tick(t.Context()); n != 1 {
 		t.Fatalf("Tick = %d", n)
 	}
@@ -255,15 +246,12 @@ func TestBillingSendTimeChecks(t *testing.T) {
 	ids := chargeIDs(t, w, "")
 	byName := func(n string) string { return ids["Honorários 10/2026|"+n] }
 
-	var sendIDs []string
 	for _, c := range []struct{ cid, name string }{{ana, "Ana"}, {beto, "Beto"}, {caio, "Caio"}} {
 		q := queueCharge(w, tok, c.cid, byName(c.name), "h-"+c.name)
 		if q["ok"] != true {
 			t.Fatalf("%s: %v", c.name, q)
 		}
-		sendIDs = append(sendIDs, q["id"].(string))
 	}
-	expect(t, w.admin.do("POST", "/api/v1/automation/sends/approve", map[string]any{"ids": sendIDs}), 200)
 
 	// Ana pagou; o valor do Beto mudou; o do Caio segue igual.
 	fake.set("pay_a", func(c *automation.GatewayCharge) { c.Status = automation.ChargePaid })
@@ -342,10 +330,8 @@ func TestBillingImport(t *testing.T) {
 	// Se o administrador tirar o domínio da lista, o link deixa de ser confiável.
 	st.body["allowedDomains"] = []string{}
 	expect(t, w.admin.do("PUT", "/api/v1/automation/settings", st.body), 200)
-	r = w.admin.do("POST", "/api/v1/automation/sends/approve", map[string]any{"ids": []string{q["id"].(string)}})
-	expect(t, r, 200)
-	if len(r.body["refused"].(map[string]any)) != 1 {
-		t.Fatalf("aprovou com domínio removido: %v", r.body)
+	if n := w.e.svcs.Automation.Tick(t.Context()); n != 0 {
+		t.Fatalf("enviou com domínio removido: %d", n)
 	}
 }
 

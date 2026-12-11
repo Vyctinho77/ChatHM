@@ -108,6 +108,22 @@ func (m *MCP) registerWrite(s *mcp.Server, p Principal, v conversations.Viewer) 
 			return map[string]any{"ok": true, "contactId": in.ContactID, "name": name}, map[string]any{"contactId": in.ContactID}, nil
 		})
 
+	type refIn struct {
+		ContactID string  `json:"contact_id" jsonschema:"id do contato (find_contact, list_contacts ou get_conversation)"`
+		TaxID     *string `json:"tax_id,omitempty" jsonschema:"CPF ou CNPJ, com ou sem pontuação (os dígitos verificadores são conferidos); vazio apaga"`
+		AsaasID   *string `json:"asaas_id,omitempty" jsonschema:"id do cliente no Asaas (cus_...); vazio apaga"`
+	}
+	addWrite(m, s, p, "set_contact_reference", "Liga um contato ao cadastro financeiro: grava o CNPJ/CPF e/ou o id do cliente no Asaas. Depois, find_contact acha o contato por eles, e as cobranças do Asaas desse cliente passam a ser dele."+writeRule, true,
+		func(ctx context.Context, in refIn) (any, map[string]any, error) {
+			if in.TaxID == nil && in.AsaasID == nil {
+				return nil, nil, errors.New("informe tax_id e/ou asaas_id")
+			}
+			if err := m.convs.UpdateContact(ctx, v, in.ContactID, conversations.ContactInput{TaxID: in.TaxID, AsaasID: in.AsaasID}); err != nil {
+				return nil, nil, writeErr(err)
+			}
+			return map[string]any{"ok": true, "contactId": in.ContactID}, map[string]any{"contactId": in.ContactID}, nil
+		})
+
 	type snoozeIn struct {
 		ConversationID string `json:"conversation_id" jsonschema:"id da conversa"`
 		Until          string `json:"until" jsonschema:"quando voltar à fila, ISO 8601 com fuso (ex.: 2026-11-10T09:00:00-04:00); até 1 ano"`
@@ -197,7 +213,7 @@ func (m *MCP) registerWrite(s *mcp.Server, p Principal, v conversations.Viewer) 
 	}
 	addWrite(m, s, p, "transfer", "Transfere o atendimento de uma conversa para outra pessoa da equipe (só o responsável ou um administrador pode). A pessoa recebe a conversa como dela."+writeRule, true,
 		func(ctx context.Context, in transferIn) (any, map[string]any, error) {
-			if err := m.convs.Transfer(ctx, v, in.ConversationID, in.PersonID); err != nil {
+			if err := m.convs.Transfer(ctx, v, in.ConversationID, in.PersonID, false); err != nil {
 				return nil, nil, writeErr(err)
 			}
 			// Depois de transferida, a conversa pode deixar de ser visível a quem transferiu: o nome vem da lista de pessoas.
@@ -238,11 +254,15 @@ func addWrite[In any](m *MCP, s *mcp.Server, p Principal, name, desc string, ide
 				return nil, nil, errors.New("limite de alterações por minuto atingido; tente de novo em instantes")
 			}
 			out, meta, err := h(ctx, in)
-			m.svc.Record(ctx, p, name, meta, err == nil)
+			m.svc.RecordErr(ctx, p, name, meta, err)
 			if err != nil {
 				return nil, nil, err
 			}
-			return nil, out, nil
+			safe, err := m.egress(ctx, p, out, false)
+			if err != nil {
+				return nil, nil, err
+			}
+			return nil, safe, nil
 		})
 }
 
@@ -267,38 +287,4 @@ func writeErr(err error) error {
 		return errors.New("este atendimento está encerrado")
 	}
 	return fmt.Errorf("não foi possível concluir: %w", err)
-}
-
-// registerSend: a IA propõe uma mensagem ao cliente; quem envia é a pessoa do token, ao aprovar na conversa.
-func (m *MCP) registerSend(s *mcp.Server, p Principal) {
-	type draftIn struct {
-		ConversationID string `json:"conversation_id" jsonschema:"id da conversa"`
-		Text           string `json:"text" jsonschema:"mensagem para o cliente, pronta para enviar (até 4000 caracteres, em português, estilo WhatsApp)"`
-		ReplyTo        string `json:"reply_to,omitempty" jsonschema:"id de uma mensagem da conversa a responder com citação (opcional)"`
-	}
-	const note = " NADA é enviado ao cliente: a mensagem fica na conversa, no ChatHM da pessoa do token, e só sai quando ela aprovar. Uma sugestão pendente por conversa (a nova substitui a anterior); vale 24 horas."
-	respond := func(sg Suggestion, what string) map[string]any {
-		return map[string]any{"ok": true, "status": "aguardando_aprovacao", "suggestionId": sg.ID, "conversationId": sg.ConversationID,
-			"aviso": what + " Nada foi enviado ao cliente; a pessoa precisa revisar e aprovar no ChatHM."}
-	}
-	{
-		addWrite(m, s, p, "draft_reply", "Deixa um RASCUNHO de resposta para a pessoa revisar, editar e enviar."+note+writeRule, false,
-			func(ctx context.Context, in draftIn) (any, map[string]any, error) {
-				sg, err := m.svc.CreateSuggestion(ctx, p, in.ConversationID, "draft", in.Text, in.ReplyTo)
-				if err != nil {
-					return nil, nil, writeErr(err)
-				}
-				return respond(sg, "Rascunho salvo."), map[string]any{"conversationId": in.ConversationID, "suggestionId": sg.ID, "intent": "draft"}, nil
-			})
-	}
-	{
-		addWrite(m, s, p, "send_message", "PEDE o envio de uma mensagem ao cliente, que a pessoa precisa aprovar na conversa (botão Enviar)."+note+writeRule, false,
-			func(ctx context.Context, in draftIn) (any, map[string]any, error) {
-				sg, err := m.svc.CreateSuggestion(ctx, p, in.ConversationID, "send", in.Text, in.ReplyTo)
-				if err != nil {
-					return nil, nil, writeErr(err)
-				}
-				return respond(sg, "Pedido de envio registrado."), map[string]any{"conversationId": in.ConversationID, "suggestionId": sg.ID, "intent": "send"}, nil
-			})
-	}
 }

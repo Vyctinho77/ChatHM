@@ -1,3 +1,5 @@
+> **Histórico.** Aprovação humana, modo sombra, rascunhos, sugestões (`draft_reply`/`send_message`) e Biblioteca de PDFs foram removidos na Fase 5 do [blueprint v2](mcp-blueprint-v2.md) (seção 9.4). O que vale hoje está lá; este texto fica como registro.
+
 # Plano: envios automáticos pela IA (MCP, etapa 6) — revisão 2
 
 Status: **níveis 1 (aprovação) e 3 (automático sem aprovação) implementados**, incluindo autorização OAuth explícita. O nível 2 (janela de revisão) e os demais refinamentos continuam no plano. A revisão 2 troca "modelos fixos" por **autonomia dentro de assuntos permitidos**. Também implementadas: **cobranças com link de pagamento** (seção 15).

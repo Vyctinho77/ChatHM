@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronsUpDown, LogOut, Palette, PenLine } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { Menu, MenuItem } from "@/components/Menu";
 import { logout, useSetMe, type Me } from "@/features/auth/api";
+import { rememberProfile } from "@/features/auth/profiles";
+import { clearDrafts } from "@/features/conversations/drafts";
 import { ChatAppearanceDialog } from "./ChatAppearanceDialog";
+import { ProfileSwitcher } from "./ProfileSwitcher";
 import { SignatureDialog } from "./SignatureDialog";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 
@@ -14,6 +17,11 @@ export function UserMenu({ me }: { me: Me }) {
   const setMe = useSetMe();
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [signatureOpen, setSignatureOpen] = useState(false);
+  // Este computador passa a lembrar quem entrou, para a troca rápida de perfil.
+  const { email, name, role } = me.user;
+  useEffect(() => {
+    rememberProfile({ email, name, role });
+  }, [email, name, role]);
   return (
     <>
     <Menu
@@ -40,6 +48,7 @@ export function UserMenu({ me }: { me: Me }) {
     >
       {(close) => (
         <>
+          <ProfileSwitcher me={me} onSwitched={close} />
           <div className="border-b border-line px-3 py-2">
             <p className="truncate text-[13px] font-medium">{me.user.name}</p>
             <p className="truncate text-[11.5px] text-muted">{me.user.email}</p>
@@ -72,6 +81,7 @@ export function UserMenu({ me }: { me: Me }) {
             onClick={async () => {
               close();
               await logout().catch(() => undefined);
+              clearDrafts();
               setMe(null);
             }}
           >

@@ -256,6 +256,9 @@ func (s *Service) PublicRoutes(r chi.Router) {
 func (s *Service) SessionRoutes(r chi.Router) {
 	r.Get("/auth/me", s.handleMe)
 	r.Post("/auth/logout", s.handleLogout)
+	r.Post("/auth/switch", s.handleSwitch)
+	r.Post("/auth/profiles/forget", s.handleForgetProfile)
+	r.Get("/auth/profiles", s.handleParkedList)
 	r.Post("/auth/mfa/verify", s.handleMFAVerify)
 	r.Post("/auth/mfa/setup", s.handleMFASetup)
 	r.Post("/auth/mfa/enable", s.handleMFAEnable)
@@ -300,6 +303,13 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		httpx.Internal(w, r, err)
 	default:
+		// Entrar por cima de uma sessão aberta (troca de perfil no mesmo computador): o cookie anterior some daqui,
+		// então a sessão dele é encerrada no servidor e o cache do navegador é limpo, como no logout.
+		// A sessão anterior não é encerrada: fica guardada neste navegador para voltar com um clique (ver profiles.go).
+		if old, cerr := r.Cookie(s.cfg.CookieName); cerr == nil && old.Value != "" {
+			s.writeParked(w, s.parkSession(r, old.Value, ClientFrom(r), sess.UserID))
+			w.Header().Set("Clear-Site-Data", `"cache"`)
+		}
 		s.setCookie(w, token)
 		httpx.JSON(w, http.StatusOK, s.me(sess))
 	}

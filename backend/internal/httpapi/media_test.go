@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -238,6 +239,54 @@ func TestSendAudioIsConvertedToOpus(t *testing.T) {
 	expect(t, w.attach(w.ana, id, "audio", "x.wav", []byte("não é áudio nenhum"), nil), 422)
 }
 
+// ?format=m4a entrega o mesmo áudio em AAC/MP4 para aparelhos que não tocam Ogg/Opus: com Range (iOS exige), ETag próprio,
+// e a mesma regra de acesso do arquivo original.
+func TestAudioDownloadAsM4AForOldDevices(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg não instalado")
+	}
+	w := setupWorld(t)
+	w.receive("Cliente M4A", "folha de pagamento")
+	id := mustConv(t, w.ana, "Cliente M4A")["id"].(string)
+	r := w.attach(w.ana, id, "audio", "gravacao.wav", testWAV(), nil)
+	expect(t, r, 201)
+	url := r.body["url"].(string)
+
+	st, hd, body := w.ana.raw(url + "?format=m4a")
+	if st != 200 || hd.Get("Content-Type") != "audio/mp4" || len(body) < 12 || string(body[4:8]) != "ftyp" {
+		t.Fatalf("m4a: %d %s %q", st, hd.Get("Content-Type"), body[:min(len(body), 12)])
+	}
+	_, hdOrig, _ := w.ana.raw(url)
+	if hd.Get("ETag") == "" || hd.Get("ETag") == hdOrig.Get("ETag") {
+		t.Fatalf("o ETag da versão convertida deveria ser próprio: %q vs %q", hd.Get("ETag"), hdOrig.Get("ETag"))
+	}
+	if !strings.Contains(hd.Get("Content-Disposition"), ".m4a") || hd.Get("Accept-Ranges") != "bytes" {
+		t.Fatalf("cabeçalhos: %q / %q", hd.Get("Content-Disposition"), hd.Get("Accept-Ranges"))
+	}
+	// Range (o Safari do iPhone pede o áudio por partes).
+	req, _ := http.NewRequest("GET", w.ana.base+url+"?format=m4a", nil)
+	req.Header.Set("Range", "bytes=0-99")
+	res, err := w.ana.hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	part, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusPartialContent || len(part) != 100 {
+		t.Fatalf("Range: %d com %d bytes", res.StatusCode, len(part))
+	}
+	// Quem não vê a conversa continua sem ver (nem o original, nem o convertido).
+	if st, _, _ := w.bia.raw(url + "?format=m4a"); st != 404 {
+		t.Fatalf("outra pessoa deveria receber 404, veio %d", st)
+	}
+	// Só áudio é convertido: um PDF ignora o parâmetro.
+	rd := w.attach(w.ana, id, "document", "ok.pdf", []byte("%PDF-1.4 ok"), nil)
+	expect(t, rd, 201)
+	if st, h2, _ := w.ana.raw(rd.body["url"].(string) + "?format=m4a"); st != 200 || h2.Get("Content-Type") != "application/octet-stream" {
+		t.Fatalf("documento com format=m4a: %d %s", st, h2.Get("Content-Type"))
+	}
+}
+
 func TestSendLocation(t *testing.T) {
 	w := setupWorld(t)
 	w.receive("Cliente Local", "folha de pagamento")
@@ -440,4 +489,130 @@ func TestBackfillThumbsForOldPhotos(t *testing.T) {
 	if !strings.HasPrefix(thumb, "data:image/jpeg;base64,") {
 		t.Fatalf("a miniatura deveria ter sido criada: %.30q", thumb)
 	}
+}
+
+// fakeTranscriber: o texto fixo que o whisper "ouviu"; falha se o áudio vier marcado.
+type fakeTranscriber struct {
+	text string
+	err  error
+	max  int
+}
+
+func (f fakeTranscriber) Transcribe(_ context.Context, _ []byte, _ int) (string, error) {
+	return f.text, f.err
+}
+func (f fakeTranscriber) MaxSeconds() int { return f.max }
+
+// Mensagem de voz recebida: é transcrita em segundo plano, mas a transcrição é SÓ dos agentes de IA (MCP). A equipe não a vê.
+func TestInboundVoiceMessageTranscriptIsOnlyForAgents(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg não instalado")
+	}
+	w := setupWorld(t)
+	w.e.svcs.Conversations.SetTranscriber(fakeTranscriber{text: "Oi, já paguei o boleto de novembro.", max: 600})
+	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": true, "allowWrite": true}), 200)
+	tok := w.mkScopedToken(w.admin, "leitor", "read")
+
+	voice := func(name string) {
+		p := itoa(int(phoneSeq.Add(1)))
+		m := inbound("V-"+p, p, name, "")
+		m.Kind = whatsapp.KindAudio
+		m.Payload = map[string]any{"durationSec": 12}
+		m.Download = func(context.Context) ([]byte, error) { return testWAV(), nil }
+		w.e.wa.Receive(m)
+	}
+	staffMsg := func(name string) map[string]any {
+		c := conv(t, w.admin, name)
+		if c == nil {
+			return nil
+		}
+		ms := w.admin.do("GET", "/api/v1/conversations/"+c["id"].(string)+"/messages", nil).body["messages"].([]any)
+		return ms[len(ms)-1].(map[string]any)
+	}
+	agentMedia := func(name string) map[string]any {
+		c := conv(t, w.admin, name)
+		if c == nil {
+			return nil
+		}
+		msgs, _ := w.tool(tok, "read_messages", map[string]any{"conversation_id": c["id"].(string)})
+		for _, x := range msgs["messages"].([]any) {
+			if mm := x.(map[string]any); mm["kind"] == "audio" {
+				media, _ := mm["media"].(map[string]any)
+				return media
+			}
+		}
+		return nil
+	}
+
+	voice("Cliente Voz Um")
+	eventually(t, "transcrição para o agente", func() bool {
+		md := agentMedia("Cliente Voz Um")
+		return md != nil && md["transcript"] == "Oi, já paguei o boleto de novembro."
+	})
+	// Efêmera: dentro do prazo o texto fica; vencido, a limpeza apaga o texto e o agente vê "expired" (o áudio segue tocável).
+	w.e.svcs.Conversations.SetTranscriptTTL(24 * time.Hour)
+	if n, err := w.e.svcs.Conversations.PurgeExpiredTranscripts(context.Background()); err != nil || n != 0 {
+		t.Fatalf("nada venceu ainda: n=%d err=%v", n, err)
+	}
+	if md := agentMedia("Cliente Voz Um"); md["transcript"] == nil {
+		t.Fatal("o texto deveria continuar dentro do prazo")
+	}
+	_, err := w.e.pool.Exec(context.Background(), `UPDATE messages SET payload = payload || jsonb_build_object('transcriptAt', now() - interval '25 hours') WHERE payload ? 'transcript'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := w.e.svcs.Conversations.PurgeExpiredTranscripts(context.Background()); err != nil || n != 1 {
+		t.Fatalf("deveria apagar 1 texto vencido: n=%d err=%v", n, err)
+	}
+	if md := agentMedia("Cliente Voz Um"); md["transcript"] != nil || md["transcriptUnavailable"] != "expired" {
+		t.Fatalf("após vencer: %v", md)
+	}
+	w.e.svcs.Conversations.SetTranscriptTTL(0)
+	// A equipe vê o áudio normal, sem a transcrição nem o estado.
+	m := staffMsg("Cliente Voz Um")
+	if m["kind"] != "audio" || m["url"] == nil || m["transcript"] != nil || m["transcriptState"] != nil {
+		t.Fatalf("a equipe não pode ver a transcrição: %v", m)
+	}
+	// Nem na lista de conversas (última mensagem).
+	if lm := conv(t, w.admin, "Cliente Voz Um")["lastMessage"].(map[string]any); lm["transcript"] != nil || lm["transcriptState"] != nil {
+		t.Fatalf("a última mensagem da lista não pode trazer a transcrição: %v", lm)
+	}
+
+	// Limite (a duração vale a medida no próprio áudio, 1 s aqui; limite 0): o agente fica sabendo por quê.
+	w.e.svcs.Conversations.SetTranscriber(fakeTranscriber{text: "x", max: 0})
+	voice("Cliente Voz Longo")
+	eventually(t, "áudio longo", func() bool {
+		md := agentMedia("Cliente Voz Longo")
+		return md != nil && md["transcriptUnavailable"] == "toolong"
+	})
+
+	// Falha do transcritor: o áudio continua normal para a equipe; o agente vê que não deu.
+	w.e.svcs.Conversations.SetTranscriber(fakeTranscriber{err: errors.New("whisper caiu"), max: 600})
+	voice("Cliente Voz Falha")
+	eventually(t, "falha", func() bool {
+		md := agentMedia("Cliente Voz Falha")
+		return md != nil && md["transcriptUnavailable"] == "failed"
+	})
+	if m := staffMsg("Cliente Voz Falha"); m["url"] == nil || m["transcriptState"] != nil {
+		t.Fatalf("o áudio deve continuar tocável: %v", m)
+	}
+}
+
+// O cliente que pede uma nota por ÁUDIO também cai na fila da equipe: o texto transcrito passa pelas palavras-chave.
+func TestVoiceMessageRoutesConversationByTranscript(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg não instalado")
+	}
+	w := setupWorld(t)
+	w.e.svcs.Conversations.SetTranscriber(fakeTranscriber{text: "Oi, preciso emitir uma nota fiscal para hoje.", max: 600})
+	p := itoa(int(phoneSeq.Add(1)))
+	m := inbound("VR-"+p, p, "Cliente Audio Nota", "")
+	m.Kind = whatsapp.KindAudio
+	m.Payload = map[string]any{"durationSec": 12}
+	m.Download = func(context.Context) ([]byte, error) { return testWAV(), nil }
+	w.e.wa.Receive(m)
+	eventually(t, "áudio classificado pela transcrição", func() bool {
+		c := conv(t, w.admin, "Cliente Audio Nota")
+		return c != nil && c["segment"] == "notas"
+	})
 }

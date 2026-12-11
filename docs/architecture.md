@@ -35,7 +35,15 @@
 - `whatsapp` — `WhatsAppProvider`, estados (desconectado, aguardando QR, conectado, erro), eventos de entrada.
 - `conversations` — contatos, conversas, mensagens (dedupe por ID externo), atribuição atômica ao primeiro que responder.
 - `segments` — segmentos, palavras-chave com prioridade, normalização (caixa/acentos, palavras completas), fila geral em caso de conflito.
-- `storage` — upload/download de anexos, validação de tipo/tamanho, URLs de curta duração.
+- `storage`, `media` — upload/download de anexos (disco cifrado ou S3), validação de tipo real/tamanho, URLs de curta duração, miniaturas e prévia de PDF.
+- `transcribe` — transcrição local de áudio (whisper.cpp, dentro da imagem).
+- `tags`, `agenda`, `internalchat`, `writing` — etiquetas, compromissos e prazos, chat interno da equipe, medição do corretor de acentos.
+- `realtime` — WebSocket e presença (quem está online).
+- `instance` — instalação por código de uso único e entrega da instância a outro escritório.
+- `aiaccess` — servidor MCP (`/mcp`, Streamable HTTP, token Bearer), tokens e perfis, escopos, **saída única mascarada** (`egress.go`: segredos e dados de pessoa física nunca saem),
+  prompts e ferramentas de leitura/escrita. Vigente: [`mcp-blueprint-v2.md`](mcp-blueprint-v2.md).
+- `automation` — envios automáticos e cobranças (fila persistente, regras do servidor, gateway), raias e atendente autônomo, silêncio da IA e política de presença.
+- `app`, `config`, `httpapi`, `platform` — montagem dos serviços, ambiente, roteador/middlewares e infraestrutura (banco, cripto, banco de teste).
 
 ## Autorização
 
@@ -51,15 +59,17 @@ Recursos fora do alcance do usuário respondem `404` (não revelam existência).
 ## Testes
 
 - Unitários: Argon2id, TOTP (vetores da RFC 6238), AES-GCM.
-- Integração (`internal/httpapi/api_test.go`): HTTP real contra PostgreSQL real, um banco isolado por teste
+- Integração (`internal/httpapi/*_test.go`, ~44 arquivos): HTTP real contra PostgreSQL real, um banco isolado por teste
   (`TEST_DATABASE_URL`), cobrindo login/logout, CSRF/Origin, força bruta, permissões por perfil e equipe,
   troca/reset de senha, expiração por inatividade, MFA e concorrência na remoção do último admin.
 
-## Limitações conhecidas (Fase 1)
+## Limitações conhecidas
 
 - O bloqueio por e-mail permite que alguém trave temporariamente (15 min) o login de uma conta conhecida.
   Mitigação futura: CAPTCHA ou atraso progressivo em vez de bloqueio.
 - Não há códigos de recuperação de MFA; a recuperação é pela CLI (`reset-mfa`), com acesso ao servidor.
+- Uma instância por banco: a sessão do WhatsApp fica no banco e duas instâncias a disputariam.
+- Sem backup automático, métricas/alertas e E2E em navegador (lista completa em [`maturidade.md`](maturidade.md)).
 
 ## Convenções
 

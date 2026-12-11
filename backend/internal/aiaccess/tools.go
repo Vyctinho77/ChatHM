@@ -2,7 +2,6 @@ package aiaccess
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -26,7 +25,7 @@ const instructions = "ChatHM: central de atendimento de um escritório de contab
 	"Você age como a pessoa dona do token e só vê o que ela vê (as filas da equipe dela). " +
 	"Todas as ferramentas existem para qualquer token; as que este token não pode usar (alterações, pedido de envio, atendente autônomo, envios automáticos e cobranças) são recusadas na chamada, com o motivo. Chame my_access para ver o que este token pode fazer. " +
 	"Cada mensagem traz from (customer, staff ou ai, com isYou/isTokenOwner) para você nunca confundir um cliente, um atendente, o dono do token e uma IA. list_pending_replies lista as respostas de clientes ainda não tratadas; wait_for_replies espera até 30 s por uma nova (para quem não tem endereço para o webhook: chame em laço); mark_replies marca como avisadas ou resolvidas, sem responder ao cliente. " +
-	"Você nunca responde a cliente: draft_reply e send_message só deixam uma sugestão que a pessoa aprova no ChatHM. Com escopo de envios automáticos, send_automatic_message inicia avisos (DAS, cobrança, prazos): assuntos no modo automático seguem sem aprovação, sob as regras do servidor; outros pedidos aguardam revisão. Não espere resposta e não afirme que foi enviado até consultar o estado. Com o escopo de atendente autônomo, send_as_attendant envia e responde na hora, como um atendente, com texto livre. Há prompts prontos (resumir_atendimento, sugerir_resposta, triagem_da_fila). " + untrustedNote
+	"Sem o escopo de atendente autônomo ou de envios automáticos, você não escreve a clientes. Com o escopo de envios automáticos, send_automatic_message inicia avisos (DAS, cobrança, prazos) sob as regras do servidor. Não espere resposta e não afirme que foi enviado até consultar o estado. Com o escopo de atendente autônomo, send_as_attendant envia e responde na hora, como um atendente, com texto livre. Há prompts prontos (resumir_atendimento, sugerir_resposta, triagem_da_fila). " + untrustedNote
 
 func (m *MCP) server(p Principal) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "chathm", Version: serverVersion}, &mcp.ServerOptions{Instructions: instructions})
@@ -48,10 +47,7 @@ func (m *MCP) server(p Principal) *mcp.Server {
 			total := 0
 			awaiting := strings.HasPrefix(strings.ToLower(in.Filter), "awaiting")
 			if awaiting { // a que espera há mais tempo primeiro
-				sort.SliceStable(all, func(i, j int) bool {
-					a, b := awaitingSince(all[i]), awaitingSince(all[j])
-					return a != nil && b != nil && a.Before(*b)
-				})
+				sortAwaiting(all)
 			}
 			for _, c := range all {
 				if c.Status == "closed" || !matchFilter(c, in.Filter, p.UserID) {
@@ -101,6 +97,7 @@ func (m *MCP) server(p Principal) *mcp.Server {
 			if err != nil {
 				return nil, friendly(err)
 			}
+			m.addTranscripts(ctx, msgs)
 			contactID := ""
 			if c, cerr := m.convs.Get(ctx, v, in.ConversationID); cerr == nil {
 				contactID = c.Contact.ID
@@ -200,6 +197,54 @@ func (m *MCP) server(p Principal) *mcp.Server {
 			return nil, errors.New("contato não encontrado (ou você não tem acesso a ele)")
 		})
 
+	type findIn struct {
+		TaxID   string `json:"tax_id,omitempty" jsonschema:"CPF ou CNPJ do cliente, com ou sem pontuação"`
+		AsaasID string `json:"asaas_id,omitempty" jsonschema:"id do cliente no Asaas (cus_...)"`
+		Phone   string `json:"phone,omitempty" jsonschema:"celular do cliente (DDD + número, com ou sem +55 e com ou sem o nono dígito)"`
+	}
+	addTool(m, s, p, "find_contact", "Acha o contato do ChatHM pelo CNPJ/CPF, pelo id do cliente no Asaas OU pelo celular (informe só um deles). Prefira o CNPJ/CPF ou o id do Asaas quando o cadastro financeiro tiver; o celular serve para casar o cliente do Asaas com o contato (aceita +55 e com ou sem o nono dígito). Devolve os contatos que você pode ver e a conversa aberta de cada um (um cliente pode ter vários números). Se nada vier, o vínculo ainda não existe: ache o contato por search/list_contacts e grave com set_contact_reference.",
+		func(ctx context.Context, in findIn) (any, error) {
+			given := 0
+			for _, x := range []string{in.TaxID, in.AsaasID, in.Phone} {
+				if x != "" {
+					given++
+				}
+			}
+			if given != 1 {
+				return nil, errors.New("informe tax_id, asaas_id OU phone (só um deles)")
+			}
+			var tax, asaas, wantDDD, want8 string
+			var err error
+			if in.Phone != "" {
+				if wantDDD, want8 = phoneMatchKey(in.Phone); want8 == "" {
+					return nil, errors.New("phone inválido: informe DDD + número (ex.: 92 99999-0000)")
+				}
+			} else if in.TaxID != "" {
+				if tax, err = conversations.NormalizeTaxID(in.TaxID); err != nil || tax == "" {
+					return nil, errors.New("tax_id inválido: informe um CPF (11 números) ou um CNPJ (14 números) correto")
+				}
+			} else if asaas, err = conversations.NormalizeAsaasID(in.AsaasID); err != nil || asaas == "" {
+				return nil, errors.New("asaas_id inválido: começa com cus_ (ex.: cus_000005401844)")
+			}
+			all, err := m.convs.ListContacts(ctx, v)
+			if err != nil {
+				return nil, err
+			}
+			out := []any{}
+			for _, c := range all {
+				if want8 != "" {
+					if d, l := phoneMatchKey(c.Phone); d == wantDDD && l == want8 && c.Kind != "group" {
+						out = append(out, contactView(c.Contact, c.ConversationID))
+					}
+					continue
+				}
+				if (tax != "" && c.TaxID == tax) || (asaas != "" && c.AsaasID == asaas) {
+					out = append(out, contactView(c.Contact, c.ConversationID))
+				}
+			}
+			return map[string]any{"total": len(out), "contacts": out}, nil
+		})
+
 	type none struct{}
 	addTool(m, s, p, "list_queues", "Filas (segmentos) do escritório, com a equipe responsável.",
 		func(ctx context.Context, _ none) (any, error) {
@@ -279,7 +324,6 @@ func (m *MCP) server(p Principal) *mcp.Server {
 	// pode fazer é recusado na chamada, com o motivo e o caminho para liberar (capabilities.go); my_access mostra o estado de cada uma.
 	m.registerExtras(s, p, v)
 	m.registerWrite(s, p, v)
-	m.registerSend(s, p)
 	if m.auto != nil {
 		m.registerAttend(s, p, v)
 		m.registerAutomation(s, p)
@@ -306,24 +350,14 @@ func addTool[In any](m *MCP, s *mcp.Server, p Principal, name, desc string, h fu
 				return nil, nil, err
 			}
 			out, err := h(ctx, in)
-			m.svc.Record(ctx, p, name, nil, err == nil)
+			m.svc.RecordErr(ctx, p, name, nil, err)
 			if err != nil {
 				return nil, nil, err
 			}
-			st, err := m.svc.Settings(ctx)
+			masked, err := m.egress(ctx, p, out, true)
 			if err != nil {
 				return nil, nil, err
 			}
-			b, err := json.Marshal(out)
-			if err != nil {
-				return nil, nil, err
-			}
-			var g map[string]any
-			if err := json.Unmarshal(b, &g); err != nil {
-				return nil, nil, err
-			}
-			g["aviso"] = untrustedNote
-			masked := MaskerFor(st, p).Walk(g, p.OAuth)
 			return nil, masked, nil
 		})
 }
@@ -358,6 +392,18 @@ func convView(c conversations.Conversation, p Principal) any {
 
 func contactView(c conversations.Contact, openConversationID *string) any {
 	v := map[string]any{"id": c.ID, "name": c.Name, "phone": c.Phone, "kind": c.Kind}
+	if c.TaxID != "" {
+		// Pelo CAMPO, não pelo texto: 11 dígitos = CPF de pessoa física (P1, nunca sai); 14 = CNPJ (empresa, livre para tokens
+		// pessoais; o filtro o oculta para OAuth). Não se chama "...Id" de propósito, para o filtro ver o valor.
+		if len(c.TaxID) == 11 {
+			v["document"] = "[CPF oculto]"
+		} else {
+			v["document"] = conversations.FormatTaxID(c.TaxID)
+		}
+	}
+	if c.AsaasID != "" {
+		v["asaasId"] = c.AsaasID
+	}
 	if openConversationID != nil {
 		v["openConversationId"] = *openConversationID
 	}
@@ -400,8 +446,13 @@ func authorOf(m conversations.Message, p Principal, contactID string) map[string
 		if app := str(m["aiApp"]); app != "" {
 			a["app"] = app
 		}
+		agent := str(m["aiAgent"])
+		if agent != "" {
+			a["agent"] = agent
+		}
 		if owner := str(m["aiUserId"]); owner != "" { // mensagens antigas não dizem qual agente falou
-			a["isYou"] = owner == p.UserID && (prov == "" || p.Provider == "" || prov == p.Provider)
+			a["isYou"] = owner == p.UserID && (prov == "" || p.Provider == "" || prov == p.Provider) &&
+				(agent == "" || p.Agent == "" || agentSlug(agent) == agentSlug(p.Agent)) // agentes diferentes da mesma pessoa e provedor não se confundem
 		}
 		return a
 	}
@@ -422,7 +473,7 @@ func msgView(m conversations.Message, p Principal, contactID string) any {
 		v["deleted"] = true
 		return v
 	}
-	for _, k := range []string{"status", "authorName", "editedAt"} {
+	for _, k := range []string{"status", "authorName", "editedAt", "deliveredAt", "readAt", "playedAt"} { // recibos: só em mensagens que o escritório enviou
 		if s := str(m[k]); s != "" {
 			v[k] = s
 		}
@@ -445,6 +496,18 @@ func msgView(m conversations.Message, p Principal, contactID string) any {
 				media[k] = x
 			}
 		}
+		if str(m["kind"]) == "audio" {
+			// A fala do áudio, transcrita no servidor (o texto passa pelo mesmo filtro de privacidade das mensagens).
+			if t := str(m["transcript"]); t != "" {
+				media["transcript"] = t
+			}
+			switch st := str(m["transcriptState"]); st {
+			case "pending":
+				media["transcriptPending"] = true // ainda transcrevendo: leia de novo em instantes
+			case "failed", "toolong", "empty", "expired":
+				media["transcriptUnavailable"] = st // failed: não deu; toolong: áudio longo demais; empty: sem fala; expired: o texto já foi apagado (é efêmero)
+			}
+		}
 		if len(media) > 0 {
 			v["media"] = media
 		}
@@ -456,6 +519,21 @@ func msgView(m conversations.Message, p Principal, contactID string) any {
 		}
 	}
 	return v
+}
+
+// sortAwaiting põe primeiro quem espera resposta há mais tempo; quem não espera (a última mensagem é nossa) vai para o fim.
+// A comparação precisa ser uma ordem de verdade: tratar "sem espera" como igual a todos (como era) embaralha o resultado.
+func sortAwaiting(all []conversations.Conversation) {
+	sort.SliceStable(all, func(i, j int) bool {
+		a, b := awaitingSince(all[i]), awaitingSince(all[j])
+		switch {
+		case a == nil:
+			return false
+		case b == nil:
+			return true
+		}
+		return a.Before(*b)
+	})
 }
 
 // awaitingSince: quando o cliente escreveu a última mensagem (a conversa espera resposta nossa); nil se a última foi nossa.

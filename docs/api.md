@@ -1,4 +1,7 @@
-# API (Fases 1 a 4)
+# API
+
+> Documentado em detalhe: fases 1 a 4 (sessão, instância, usuários, equipes, WhatsApp, conversas, anexos, busca, filas, etiquetas, tempo real). As rotas acrescentadas depois estão
+> resumidas na seção **Rotas posteriores** no fim; o inventário completo está no código (`Routes()` de cada módulo em `backend/internal/*`).
 
 Base: `/api/v1`. Todas as respostas são JSON. Erros seguem o formato:
 
@@ -53,6 +56,9 @@ Um escritório por servidor. Nada exige o terminal.
    a define em Equipe, e até lá só vê a fila geral sem responsável.
 4. **Login**: `POST /auth/login {email, code}` — `code` é o TOTP de 6 dígitos (cada código vale uma vez) ou um código de recuperação
    (uso único). Senha continua para contas antigas.
+   Entrar por cima de uma sessão aberta no mesmo navegador (troca de perfil, ver `troca-de-perfil.md`) guarda a sessão anterior em um segundo cookie
+   `httpOnly` e responde `Clear-Site-Data: "cache"`. Voltar para um perfil guardado: `POST /auth/switch {email}` (401 `no_profile` se não há sessão
+   guardada válida); `GET /auth/profiles` lista os e-mails guardados; `POST /auth/profiles/forget {email}` encerra e remove um.
 5. **Celular perdido**: código de recuperação (`POST /auth/recovery-codes` gera outros 8) ou o administrador redefine em Equipe
    (`POST /users/{id}/invite`, gera um código pessoal que a pessoa usa em "Sou da equipe → código pessoal"). Convite pessoal:
    `POST /users/invite {email, name, role, teamIds}` (conta inativa até a pessoa configurar o autenticador).
@@ -166,7 +172,7 @@ Todas as rotas respeitam a visibilidade por equipe ([`queues.md`](queues.md)); o
 | GET | `/conversations/{id}/messages` | — | `200 {messages: Message[]}` (até 300 mais recentes, em ordem cronológica) |
 | POST | `/conversations/{id}/messages` | `{id?: uuid, text}` | `201 Message` (nova) · `200 Message` (repetição) · `409 conversation_taken` · `409 conversation_closed` · `409 id_conflict` · `422` · `503 whatsapp_unavailable` |
 | POST | `/conversations/{id}/read` | — | `204` |
-| POST | `/conversations/{id}/close` | — | `204` (responsável ou admin; idempotente) · `403` |
+| POST | `/conversations/{id}/close` | `{scope?: "all" \| "me", passTo?, shareReminder?}` (opcional; sem corpo = `all`) | `204` (`all`: responsável, gestor ou admin; `me`: responsável ou participante, que sai e passa o atendimento; idempotente) · `403` · `403 not_involved` · `422` |
 | POST | `/conversations/{id}/transfer` | `{userId}` | `204` (responsável, admin ou conversa sem responsável) · `409 conversation_taken` · `409 conversation_closed` · `422` (pessoa inexistente/desativada) |
 | GET | `/people` | — | `200 {people: {id, name, role, teams: string[]}[]}` — usuários ativos (qualquer autenticado; sem e-mail) |
 | PUT | `/conversations/{id}/tags/{tagId}` | — | `204` (idempotente) · `404 tag_not_found` |
@@ -270,6 +276,7 @@ Excluir uma equipe vinculada a segmentos responde `409 team_in_use`.
 ```ts
 { type: "conversation.updated", data: Conversation }   // só para quem pode ver a conversa
 { type: "conversation.removed", data: { id: string } } // perdeu o acesso: remover da lista
+{ type: "conversation.notice",  data: { id, kind: "closed_for_all" | "handed_over", by, contact } } // só para quem está no atendimento
 { type: "message.created",      data: Message }
 { type: "message.updated",      data: Message }        // recibos e falhas de envio
 { type: "whatsapp.status",      data: Omit<Connection, "qr" | "simulator"> }
@@ -278,3 +285,22 @@ Excluir uma equipe vinculada a segmentos responde `409 team_in_use`.
 
 A sessão é revalidada a cada minuto; logout ou desativação encerram a conexão (código `4401`).
 O cliente reconecta com espera exponencial e, ao reconectar, recarrega a lista.
+
+## Rotas posteriores (resumo; detalhes nos documentos de cada área)
+
+Sob `/api/v1` e com sessão completa (CSRF nas escritas), salvo `/mcp`, `/healthz` e `/readyz`, que ficam na raiz. O acesso segue os perfis de [`perfis.md`](perfis.md).
+
+| Área | Rotas | Observação |
+|---|---|---|
+| Agenda ([`agenda.md`](agenda.md)) | `GET /agenda` · `PUT/DELETE /agenda/{id}` · `PATCH /agenda/{id}/done` | visibilidade por equipe |
+| Chat interno ([`chat-interno.md`](chat-interno.md)) | `GET /internal-chat/room` · `GET/POST /internal-chat/messages` · `PATCH/DELETE /internal-chat/messages/{id}` · `POST /internal-chat/read` · `GET /internal-chat/attachments/{id}` · `GET /internal-chat/shared-conversations/{id}` | nada passa pelo WhatsApp nem pelo MCP |
+| Presença e pessoas | `GET /presence` · `GET /people` | online = ao menos uma aba aberta ([`presenca.md`](presenca.md)) |
+| Corretor ([`corretor.md`](corretor.md)) | `GET/POST /writing/stats` | só contagens, sem texto |
+| Mapa | `GET /map-tiles/{z}/{x}/{y}` | blocos do mapa da localização (zoom 1–19), exige sessão |
+| Manutenção | `GET/POST /maintenance/duplicates` | só admin; prévia e confirmação |
+| Agentes de IA ([`mcp-blueprint-v2.md`](mcp-blueprint-v2.md)) | `GET/PUT /ai/settings` (admin) · `GET/POST /ai/tokens` · `DELETE /ai/tokens/{id}` · `PUT /ai/tokens/{id}/lane` e `/presence` (admin) · `PUT /conversations/{id}/ai-mute` | `PUT` do silêncio vale na hora e sempre vence a IA |
+| MCP | `POST /mcp` (Streamable HTTP, `Authorization: Bearer chm_…`) · `GET /mcp/replies` (espera longa) | **fora** de `/api/v1`; sem cookie de sessão |
+| Automação ([`mcp-blueprint-v2.md`](mcp-blueprint-v2.md)) | `GET /automation/overview` · `GET/PUT /automation/settings` · `POST /automation/pause` · `GET/PUT /automation/categories[/{key}]` · `GET/PUT /automation/lanes[/{key}]` · `GET /automation/handoffs` · `GET /automation/sends` · `POST /automation/sends/cancel` · `POST /automation/sends/{id}/retry` · `GET/PUT /automation/gateways…` · `GET /automation/charges` · `POST /automation/charges/import` · `PUT /automation/charges/{id}/contact` · `GET /automation/contacts/{id}` · `PUT /automation/contacts/{id}/opt-out` | **não existe** aprovar/rejeitar envio (removido na Fase 5: devolve 404); contatos: supervisor |
+| Saúde | `GET /healthz` · `GET /readyz` | `readyz` confere o banco |
+
+Removidos na v2 dos agentes de IA (07/12/2026): `/ai/suggestions*`, `/ai/webhook`, as rotas de OAuth, `/automation/documents*`, `/automation/lane-drafts*` e `/automation/sends/approve|reject`.

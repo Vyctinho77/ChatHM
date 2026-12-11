@@ -5,7 +5,7 @@ import { classify, normalize, normalizeKeyword, validWildcards, type DemoKeyword
 import type { Theme } from "./theme";
 
 type Role = "admin" | "agent";
-type U = { id: string; email: string; name: string; role: Role; isActive: boolean; mfaEnabled: boolean; theme: Theme; password: string; lastLoginAt: string | null; createdAt: string };
+type U = { id: string; email: string; name: string; color?: string; role: Role; isActive: boolean; mfaEnabled: boolean; theme: Theme; password: string; lastLoginAt: string | null; createdAt: string };
 type T = { id: string; name: string; description: string; createdAt: string };
 
 export class DemoError extends Error {
@@ -21,6 +21,7 @@ const users: U[] = [
   { id: uid(), email: "admin@hm.com.br", name: "Admin HM", role: "admin", isActive: true, mfaEnabled: false, theme: "system", password: "demo", lastLoginAt: null, createdAt: now() },
   { id: uid(), email: "heliton@hm.com.br", name: "Heliton Souza", role: "agent", isActive: true, mfaEnabled: false, theme: "system", password: "demo", lastLoginAt: null, createdAt: now() },
   { id: uid(), email: "paula@hm.com.br", name: "Paula Reis", role: "agent", isActive: true, mfaEnabled: false, theme: "system", password: "demo", lastLoginAt: null, createdAt: now() },
+  { id: "u-outro", email: "marina@hm.com.br", name: "Marina", role: "agent", isActive: true, mfaEnabled: false, theme: "system", password: "demo", lastLoginAt: null, createdAt: now() },
 ];
 const teams: T[] = ["Clientes novos", "Emissão de notas", "Folha de pagamento"].map((name) => ({ id: uid(), name, description: "", createdAt: now() }));
 const members = new Set<string>([`${teams[2]!.id}:${users[1]!.id}`, `${teams[1]!.id}:${users[2]!.id}`]);
@@ -95,7 +96,7 @@ const me = (u: U) => ({
   mfaRequired: false,
   mfaSetupRequired: false,
 });
-const userView = (u: U) => ({ id: u.id, email: u.email, name: u.name, role: u.role, isActive: u.isActive, mfaEnabled: u.mfaEnabled, lastLoginAt: u.lastLoginAt, createdAt: u.createdAt, teams: teamsOf(u) });
+const userView = (u: U) => ({ id: u.id, email: u.email, name: u.name, role: u.role, isActive: u.isActive, mfaEnabled: u.mfaEnabled, lastLoginAt: u.lastLoginAt, createdAt: u.createdAt, teams: teamsOf(u), color: u.color ?? "" });
 const teamView = (t: T) => ({ ...t, memberCount: memberCount(t) });
 
 function requireSession(): U {
@@ -129,6 +130,7 @@ export async function demoApi(method: string, path: string, body: Body = {}): Pr
   const route = `${method} /${seg.map((s, i) => (i > 0 && /^[0-9a-f-]{36}$/.test(s) ? ":id" : s)).join("/")}`;
   const id = seg[1];
   const sub = seg[3];
+  if (seg[0] === "internal-chat") return demoInternalChat(method, path.split("?")[0]!.split("/").filter(Boolean), body);
 
   switch (route) {
     case "POST /auth/register": {
@@ -165,6 +167,13 @@ export async function demoApi(method: string, path: string, body: Body = {}): Pr
       session = null;
       return { installCode: "DEMO7-K2M9X" };
     }
+    case "GET /maintenance/duplicates":
+      requireAdmin();
+      return { applied: false, contactsRenamed: 136, contactsMerged: 216, contactsSkipped: 0, duplicateMessages: 1541, filesRemoved: 986, conversationsRemoved: 0 };
+    case "POST /maintenance/duplicates":
+      requireAdmin();
+      if (String(body.confirm ?? "").trim().toUpperCase() !== "CORRIGIR") throw invalid({ confirm: "Digite CORRIGIR para confirmar." });
+      return { applied: true, contactsRenamed: 136, contactsMerged: 216, contactsSkipped: 0, duplicateMessages: 1541, filesRemoved: 986, conversationsRemoved: 0 };
     case "GET /office/access":
       requireAdmin();
       return { token: "DEMO-K2M9-X7QP", allowedDomain: "" };
@@ -393,7 +402,7 @@ export async function demoApi(method: string, path: string, body: Body = {}): Pr
       return {
         people: users
           .filter((u) => u.isActive)
-          .map((u) => ({ id: u.id, name: u.name, role: u.role, teams: teamsOf(u).map((t) => t.name) }))
+          .map((u) => ({ id: u.id, name: u.name, role: u.role, teams: teamsOf(u).map((t) => t.name), color: u.color ?? "" }))
           .sort((a, b) => a.name.localeCompare(b.name)),
       };
     case "GET /users":
@@ -425,6 +434,7 @@ export async function demoApi(method: string, path: string, body: Body = {}): Pr
       if (losing && users.filter((x) => x.role === "admin" && x.isActive).length <= 1) throw new DemoError(409, "last_admin", "Deve existir ao menos um administrador ativo.");
       if (typeof body.name === "string") u.name = body.name.trim();
       if (body.role) u.role = body.role as Role;
+      if (typeof body.color === "string") u.color = body.color;
       if (typeof body.isActive === "boolean") u.isActive = body.isActive;
       if (session?.id === u.id && u.role !== "admin") session = u;
       return userView(u);
@@ -488,6 +498,86 @@ export async function demoApi(method: string, path: string, body: Body = {}): Pr
       requireAdmin();
       members.delete(`${id}:${sub}`);
       return undefined;
+  }
+  throw new DemoError(404, "not_found", "Rota não encontrada.");
+}
+
+// --- Chat interno (demonstração): uma sala em memória, só texto -------------
+type DChatMsg = { id: string; seq: number; authorId: string; text: string; sentAt: string; editedAt?: string; deleted?: boolean; quotedId?: string; mentions?: { id: string; name: string }[] };
+const chatRoom = { id: uid(), name: "Escritório" };
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+const chatMsgs: DChatMsg[] = [
+  { id: uid(), seq: 1, authorId: users[1]!.id, text: "Bom dia! Alguém sabe até quando vai o prazo da DCTF deste mês?", sentAt: minutesAgo(42) },
+  { id: uid(), seq: 2, authorId: users[2]!.id, text: "@Admin HM, o prazo da DCTF é dia 15, segundo o calendário da Receita.", sentAt: minutesAgo(38), mentions: [{ id: users[0]!.id, name: "Admin HM" }] },
+  { id: uid(), seq: 3, authorId: users[0]!.id, text: "Isso mesmo. Se algum cliente ainda não mandou os documentos, avisem hoje.", sentAt: minutesAgo(35) },
+];
+const chatRead = new Map<string, number>();
+const roleOf = (id: string): Role => users.find((u) => u.id === id)?.role ?? "agent";
+function chatView(m: DChatMsg) {
+  const u = users.find((x) => x.id === m.authorId);
+  const base = { id: m.id, conversationId: chatRoom.id, seq: m.seq, kind: "text", sentAt: m.sentAt, authorId: m.authorId, authorName: u?.name ?? "?", authorRole: roleOf(m.authorId), authorActive: !!u?.isActive };
+  if (m.deleted) return { ...base, deleted: true, text: "" };
+  const q = chatMsgs.find((x) => x.id === m.quotedId);
+  return {
+    ...base,
+    text: m.text,
+    ...(m.mentions?.length ? { mentions: m.mentions } : {}),
+    ...(m.editedAt ? { editedAt: m.editedAt } : {}),
+    ...(q ? { quoted: q.deleted ? { id: q.id, deleted: true } : { id: q.id, authorId: q.authorId, author: users.find((x) => x.id === q.authorId)?.name ?? "?", kind: "text", text: q.text } } : {}),
+  };
+}
+function chatRoomFor(u: U) {
+  // Quem entra começa lendo o que já existia; na demonstração as duas últimas mensagens ficam por ler para mostrar o selo.
+  if (!chatRead.has(u.id)) chatRead.set(u.id, Math.max(0, chatMsgs.length - 2));
+  const lastReadSeq = chatRead.get(u.id)!;
+  const unread = chatMsgs.filter((m) => !m.deleted && m.authorId !== u.id && m.seq > lastReadSeq);
+  return { ...chatRoom, lastReadSeq, lastSeq: chatMsgs.at(-1)?.seq ?? 0, unread: unread.length, mentions: unread.filter((m) => m.mentions?.some((x) => x.id === u.id)).length };
+}
+function demoInternalChat(method: string, seg: string[], body: Body | FormData) {
+  const u = requireSession();
+  const route = `${method} ${seg.slice(1).map((s, i) => (i > 0 && /^[0-9a-f-]{36}$/.test(s) ? ":id" : s)).join("/")}`;
+  const msg = () => {
+    const m = chatMsgs.find((x) => x.id === seg[2]);
+    if (!m) throw notFound("Mensagem");
+    return m;
+  };
+  const b = (body instanceof FormData ? {} : body) as Body;
+  switch (route) {
+    case "GET room":
+      return chatRoomFor(u);
+    case "GET messages":
+      return { messages: chatMsgs.map(chatView), hasMore: false };
+    case "POST messages": {
+      if (body instanceof FormData || (b.kind && b.kind !== "text")) throw invalid({ file: "Arquivos e localização não estão disponíveis na demonstração." });
+      const text = String(b.text ?? "").trim();
+      if (!text || [...text].length > 4000) throw invalid({ text: "Digite uma mensagem de até 4000 caracteres." });
+      const old = chatMsgs.find((x) => x.id === b.id);
+      if (old) return chatView(old);
+      const mentions = (Array.isArray(b.mentions) ? (b.mentions as { id: string; name: string }[]) : [])
+        .filter((x) => x.id !== u.id && users.some((p) => p.id === x.id && p.name === x.name) && text.includes(`@${x.name}`));
+      const m: DChatMsg = { id: String(b.id || uid()), seq: (chatMsgs.at(-1)?.seq ?? 0) + 1, authorId: u.id, text, sentAt: now(), quotedId: b.replyTo ? String(b.replyTo) : undefined, ...(mentions.length ? { mentions } : {}) };
+      chatMsgs.push(m);
+      return chatView(m);
+    }
+    case "PATCH messages/:id": {
+      const m = msg();
+      const text = String(b.text ?? "").trim();
+      if (m.authorId !== u.id) throw new DemoError(403, "forbidden", "Só quem escreveu a mensagem (ou um gestor/administrador) pode fazer isso.");
+      if (!text) throw invalid({ text: "Digite uma mensagem de até 4000 caracteres." });
+      m.text = text;
+      m.editedAt = now();
+      m.mentions = (Array.isArray(b.mentions) ? (b.mentions as { id: string; name: string }[]) : []).filter((x) => x.id !== u.id && users.some((p) => p.id === x.id && p.name === x.name) && text.includes(`@${x.name}`));
+      return chatView(m);
+    }
+    case "DELETE messages/:id": {
+      const m = msg();
+      if (m.authorId !== u.id && u.role !== "admin") throw new DemoError(403, "forbidden", "Só quem escreveu a mensagem (ou um gestor/administrador) pode fazer isso.");
+      m.deleted = true;
+      return undefined;
+    }
+    case "POST read":
+      chatRead.set(u.id, chatMsgs.at(-1)?.seq ?? 0);
+      return chatRoomFor(u);
   }
   throw new DemoError(404, "not_found", "Rota não encontrada.");
 }
