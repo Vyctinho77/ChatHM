@@ -125,6 +125,7 @@ type Service struct {
 	pub           Publisher
 	sender        Sender
 	inbound       InboundNotifier
+	repair        repairState // reparo automático da mídia sem arquivo (media_repair.go)
 }
 
 func NewService(db *pgxpool.Pool, pub Publisher) *Service {
