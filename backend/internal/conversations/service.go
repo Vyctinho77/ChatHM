@@ -1757,6 +1757,11 @@ func (s *Service) fetchMedia(msgID, convID string, m whatsapp.InboundMessage) {
 	name, _ := m.Payload["fileName"].(string)
 	declared, _ := m.Payload["mimeType"].(string)
 	state = s.storeFetched(ctx, msgID, convID, m.Kind, data, name, declared)
+	if state == "failed" {
+		// Falha do nosso lado (antivírus fora do ar, disco, banco) com o arquivo já baixado: guarda a referência, como na falha
+		// de download, e o importador tenta de novo com espera crescente em vez de deixar a mensagem sem arquivo para sempre.
+		s.saveMediaRef(ctx, msgID, m.MediaRef, 5*time.Minute)
+	}
 }
 
 // storeFetched valida, guarda e registra o arquivo de uma mensagem de mídia (recebida na hora ou baixada depois). Devolve "" se deu certo,

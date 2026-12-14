@@ -57,3 +57,23 @@ func (s *Scanner) Scan(ctx context.Context, data []byte) error {
 		return fmt.Errorf("%w: resposta do antivírus: %s", ErrUnavailable, resp)
 	}
 }
+
+// Ping confere se o clamd responde (comando PING → PONG). Usado pelo /alertz: com o antivírus fora do ar todo anexo é recusado.
+func (s *Scanner) Ping(ctx context.Context) error {
+	d := net.Dialer{Timeout: 2 * time.Second}
+	conn, err := d.DialContext(ctx, "tcp", s.Addr)
+	if err != nil {
+		return fmt.Errorf("%w: antivírus inacessível", ErrUnavailable)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+	if _, err := conn.Write([]byte("zPING\x00")); err != nil {
+		return fmt.Errorf("%w: antivírus", ErrUnavailable)
+	}
+	buf := make([]byte, 16)
+	n, _ := conn.Read(buf)
+	if strings.TrimRight(string(buf[:n]), "\x00\n ") != "PONG" {
+		return fmt.Errorf("%w: antivírus não respondeu ao PING", ErrUnavailable)
+	}
+	return nil
+}

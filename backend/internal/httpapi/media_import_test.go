@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -260,5 +262,50 @@ func TestLiveMediaThatFailedToDownloadIsRetriedLater(t *testing.T) {
 	e.svcs.Conversations.ImportMediaOnce(ctx)
 	if attachmentCount(t, e, "L-falhou") != 1 || refOf(t, e, "L-falhou").state != "" {
 		t.Fatalf("o arquivo deveria chegar e o estado de falha sair: %+v", refOf(t, e, "L-falhou"))
+	}
+}
+
+// Falha do nosso lado ao guardar uma mídia que chegou (antivírus fora do ar, disco): a mensagem não fica sem arquivo para sempre.
+// A referência vai para a fila e o importador guarda o arquivo quando o problema passa.
+func TestLiveMediaStoreFailureIsRetried(t *testing.T) {
+	e := setupWorld(t).e
+	ctx := t.Context()
+	img := testPNG(40, 30)
+	phone := itoa(int(phoneSeq.Add(1)))
+	id := "L-falha-" + phone
+	// Quebra o armazenamento: a pasta dos anexos vira um arquivo (falha até como root).
+	dir := filepath.Join(e.storageDir, "attachments")
+	_ = os.RemoveAll(dir)
+	if err := os.WriteFile(dir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := inbound(id, phone, "Cliente Antivirus", "")
+	m.Kind = whatsapp.KindImage
+	m.Payload = map[string]any{"mimeType": "image/png", "sizeBytes": uint64(len(img))}
+	m.Download = func(context.Context) ([]byte, error) { return img, nil }
+	m.MediaRef = &whatsapp.MediaRef{Kind: whatsapp.KindImage, Proto: []byte(id)}
+	e.wa.Receive(m)
+	eventually(t, "referência na fila", func() bool {
+		var n int
+		_ = e.pool.QueryRow(ctx, `SELECT count(*) FROM media_refs r JOIN messages m ON m.id = r.message_id WHERE m.external_id = $1 AND r.status = 'pending'`, id).Scan(&n)
+		return n == 1
+	})
+	if attachmentCount(t, e, id) != 0 {
+		t.Fatal("com o armazenamento quebrado não deveria haver arquivo")
+	}
+	// O problema passa; na próxima rodada do importador o arquivo é guardado e o estado da mensagem volta ao normal.
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	e.wa.PutMedia(id, img)
+	if _, err := e.pool.Exec(ctx, `UPDATE media_refs SET next_attempt_at = now() FROM messages m WHERE m.id = media_refs.message_id AND m.external_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	e.svcs.Conversations.ImportMediaOnce(ctx)
+	if attachmentCount(t, e, id) != 1 {
+		t.Fatal("o importador deveria guardar o arquivo depois que o problema passou")
+	}
+	if r := refOf(t, e, id); r.status != "done" || r.state != "" {
+		t.Fatalf("depois da nova tentativa: %+v", r)
 	}
 }
