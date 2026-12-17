@@ -189,9 +189,15 @@ Pedido do escritório: a IA agir **como um atendente comum**, sem categorias, se
 **Como liga:** (1) administrador ativa *Permitir atendente autônomo* em MCP → Permissões (desligado por padrão; exige pedidos de envio ligados);
 (2) só **administrador** cria o token, escolhendo "Atendente autônomo" e o provedor da IA (a logo aparece na mensagem). Só token pessoal, nunca OAuth.
 
-**O que a IA faz:** a ferramenta `send_as_attendant` envia **na hora** (texto livre de até 1500 caracteres, PDF opcional da biblioteca), respondendo a uma conversa
+**O que a IA faz:** a ferramenta `send_as_attendant` envia **na hora** (texto livre de até 1500 caracteres; com `file`, uma imagem JPEG/PNG/WebP ou um PDF, e o texto vira a legenda de até 1024), respondendo a uma conversa
 (`conversation_id`) ou escrevendo a um contato (`contact_id`, abre o atendimento sozinho). Pode responder a quem acabou de escrever, entrar em conversa
 com responsável ou adiada, usar links, números e formatação. A IA só alcança contatos que a pessoa dona do token enxerga.
+
+**Arquivos (`file`):** `url` (link https público; o servidor baixa em até 30 s, sem proxy, só para endereços públicos, até 3 redirecionamentos https)
+ou `data_base64` (o conteúdo; aceita também `data:...;base64,`), e `file_name` opcional. O tipo vem do conteúdo, não do nome: só imagem
+(JPEG, PNG, WebP) ou PDF; qualquer outra coisa é recusada com `codigo: "anexo"`. Valem o limite de tamanho dos anexos do app (`MAX_ATTACHMENT_MB`,
+25 MB por padrão), o antivírus (com clamd) e a redução de imagens grandes para 1600 px. A requisição MCP aceita até o tamanho do anexo em base64.
+A auditoria guarda o tipo e o tamanho do arquivo, nunca o conteúdo.
 
 **O que continua bloqueado, de propósito:** cliente que respondeu PARAR (ou foi marcado); grupos; a chave mestra e o *Pausar tudo*;
 teto de velocidade (40 mensagens em 10 minutos e 600 por dia) para o número não ser bloqueado pelo WhatsApp;

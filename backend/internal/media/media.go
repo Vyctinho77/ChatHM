@@ -259,6 +259,29 @@ func markInvoice(p *Processed) {
 	}
 }
 
+// ImageOrPDF diz, pelo conteúdo, se o arquivo é uma imagem (JPEG, PNG, WebP) ou um PDF, e devolve o nome com a extensão certa
+// (para o cliente abrir o PDF mesmo quando o arquivo veio sem nome). Qualquer outro tipo: ok = false.
+func ImageOrPDF(data []byte, name string) (kind Kind, fileName string, ok bool) {
+	name = strings.TrimSpace(name)
+	sniffed := http.DetectContentType(data)
+	switch {
+	case strings.HasPrefix(sniffed, "image/jpeg"), strings.HasPrefix(sniffed, "image/png"), isWebP(data):
+		if name == "" {
+			name = "imagem"
+		}
+		return Image, name, true
+	case strings.HasPrefix(sniffed, "application/pdf"):
+		if name == "" {
+			name = "documento"
+		}
+		if !strings.EqualFold(filepath.Ext(name), ".pdf") {
+			name += ".pdf"
+		}
+		return Document, name, true
+	}
+	return "", "", false
+}
+
 func isWebP(b []byte) bool {
 	return len(b) > 12 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WEBP"
 }

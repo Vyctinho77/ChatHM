@@ -34,6 +34,10 @@ type MCP struct {
 	allowedOrigins map[string]bool
 	log            *slog.Logger
 	handler        http.Handler
+	// fetch baixa o arquivo de um link para send_as_attendant (nil = fetchPublic; os testes trocam).
+	fetch func(ctx context.Context, url string, maxBytes int64) ([]byte, string, error)
+	// maxFileOverride: limite de arquivo nos testes de unidade (sem o serviço de automação).
+	maxFileOverride int64
 }
 
 // challenge monta o WWW-Authenticate (só token Bearer).
@@ -106,6 +110,15 @@ func (m *MCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, m.bodyLimit())
 	m.handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))
+}
+
+// bodyLimit: 1 MB para as chamadas comuns; com envio de arquivo em base64, cabe o maior anexo aceito (base64 ocupa 4/3).
+func (m *MCP) bodyLimit() int64 {
+	const base = 1 << 20
+	if f := m.maxFile(); f > 0 {
+		return max(base, f/3*4+base)
+	}
+	return base
 }

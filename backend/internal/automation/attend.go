@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/vyctinho77/chathm/backend/internal/conversations"
+	"github.com/vyctinho77/chathm/backend/internal/media"
 )
 
 // Atendente autônomo: a IA age como um atendente. Sem categorias, sem aprovação, sem texto pronto, e pode responder
@@ -32,6 +33,48 @@ type AttendInput struct {
 	Text           string
 	// Sources: as páginas que a IA consultou para responder (mostradas ao cliente no fim da mensagem).
 	Sources []Source
+	// File: imagem (JPEG, PNG, WebP) ou PDF opcional; o texto vira a legenda (até attendMaxCaption caracteres).
+	File *AttendFile
+}
+
+// AttendFile: o arquivo como chegou; o tipo vem do conteúdo, não do nome.
+type AttendFile struct {
+	Data     []byte
+	FileName string
+}
+
+// attendMaxCaption: o WhatsApp limita a legenda de uma mídia.
+const attendMaxCaption = 1024
+
+// MaxAttachment: o maior arquivo aceito (o mesmo limite dos anexos do app).
+func (s *Service) MaxAttachment() int64 {
+	if s.media == nil {
+		return 0
+	}
+	return s.media.Max
+}
+
+// attendFile valida o arquivo do atendente: só imagem ou PDF, com as mesmas verificações dos anexos do app (tamanho, tipo pelo
+// conteúdo, antivírus). Imagens grandes são reduzidas como no envio comum do WhatsApp.
+func (s *Service) attendFile(ctx context.Context, f *AttendFile) (*media.Processed, error) {
+	if s.media == nil {
+		return nil, refuse("anexo", "O envio de arquivos não está disponível neste servidor.")
+	}
+	kind, name, ok := media.ImageOrPDF(f.Data, f.FileName)
+	if !ok {
+		return nil, refuse("anexo", "Só dá para enviar imagem (JPEG, PNG ou WebP) ou PDF.")
+	}
+	p, err := s.media.Process(ctx, kind, f.Data, name, false)
+	var rej *media.RejectError
+	switch {
+	case errors.As(err, &rej):
+		return nil, refuse("anexo", "%s", rej.Msg)
+	case errors.Is(err, media.ErrUnavailable):
+		return nil, refuse("anexo", "Não foi possível verificar o arquivo agora (antivírus indisponível). Tente de novo em instantes.")
+	case err != nil:
+		return nil, err
+	}
+	return &p, nil
 }
 
 type AttendResult struct {
@@ -73,8 +116,15 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 		return AttendResult{}, refuse("paused", "Os envios da IA estão pausados pelo administrador.")
 	}
 	text := strings.TrimSpace(in.Text)
-	if n := utf8.RuneCountInString(text); n == 0 || n > attendMaxRunes {
-		return AttendResult{}, refuse("text", "A mensagem deve ter de 1 a %d caracteres.", attendMaxRunes)
+	maxRunes := attendMaxRunes
+	if in.File != nil {
+		maxRunes = attendMaxCaption
+	}
+	if n := utf8.RuneCountInString(text); n == 0 || n > maxRunes {
+		if in.File != nil {
+			return AttendResult{}, refuse("text", "Com arquivo, o texto é a legenda: de 1 a %d caracteres.", maxRunes)
+		}
+		return AttendResult{}, refuse("text", "A mensagem deve ter de 1 a %d caracteres.", maxRunes)
 	}
 	if PersonalData(text) {
 		return AttendResult{}, personalRefusal()
@@ -101,6 +151,12 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 	if recent >= attendPer10Min || today >= attendPerDay {
 		return AttendResult{}, refuse("rate", "Limite de velocidade atingido (%d mensagens em 10 minutos, %d por dia) para proteger o número do WhatsApp. Tente de novo em alguns minutos.", attendPer10Min, attendPerDay)
 	}
+	var att *media.Processed
+	if in.File != nil {
+		if att, err = s.attendFile(ctx, in.File); err != nil {
+			return AttendResult{}, err
+		}
+	}
 	if a.Lane != "" {
 		final, lerr := s.applyLane(ctx, a, in, text)
 		if lerr != nil {
@@ -113,12 +169,12 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 		}
 		text = withSources(text, in.Sources)
 	}
-	if n := utf8.RuneCountInString(text); n > attendMaxRunes {
-		return AttendResult{}, refuse("text", "Com as fontes a mensagem passaria de %d caracteres; escreva menos ou cite menos fontes.", attendMaxRunes)
+	if n := utf8.RuneCountInString(text); n > maxRunes {
+		return AttendResult{}, refuse("text", "Com as fontes a mensagem passaria de %d caracteres; escreva menos ou cite menos fontes.", maxRunes)
 	}
 	msgID := uuid.NewString()
 	msg, err := s.convs.SendAutomated(ctx, conversations.AutomatedSend{
-		ID: msgID, ContactID: in.ContactID, Author: Author(st.Signature), Text: text,
+		ID: msgID, ContactID: in.ContactID, Author: Author(st.Signature), Text: text, Att: att,
 		Provider: a.Provider, App: a.App, Agent: a.Agent, Attend: true, ActorID: a.UserID, Lane: a.Lane,
 	})
 	var blocked *conversations.ErrAutomatedBlocked
@@ -132,7 +188,11 @@ func (s *Service) SendAsAttendant(ctx context.Context, a Actor, in AttendInput) 
 	case err != nil:
 		return AttendResult{}, err
 	}
-	s.record(ctx, "automation.attend.send", msgID, map[string]any{"lane": a.Lane, "contactId": in.ContactID, "provider": a.Provider, "tokenId": a.TokenID, "length": utf8.RuneCountInString(text)})
+	meta := map[string]any{"lane": a.Lane, "contactId": in.ContactID, "provider": a.Provider, "tokenId": a.TokenID, "length": utf8.RuneCountInString(text)}
+	if att != nil {
+		meta["attachment"], meta["mimeType"], meta["sizeBytes"] = string(att.Kind), att.MimeType, len(att.Data)
+	}
+	s.record(ctx, "automation.attend.send", msgID, meta)
 	return AttendResult{MessageID: msgID, Status: "enviado"}, nil
 }
 

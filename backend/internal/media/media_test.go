@@ -160,3 +160,18 @@ func TestDocumentMimeFromExtension(t *testing.T) {
 		}
 	}
 }
+
+func TestImageOrPDF(t *testing.T) {
+	if k, n, ok := ImageOrPDF([]byte("%PDF-1.4 x"), ""); !ok || k != Document || n != "documento.pdf" {
+		t.Fatalf("pdf sem nome: %v %q %v", k, n, ok)
+	}
+	if k, n, ok := ImageOrPDF([]byte("%PDF-1.4 x"), "guia.PDF"); !ok || k != Document || n != "guia.PDF" {
+		t.Fatalf("pdf com nome: %v %q %v", k, n, ok)
+	}
+	if k, _, ok := ImageOrPDF([]byte("\x89PNG\r\n\x1a\n0000"), "a.png"); !ok || k != Image {
+		t.Fatalf("png: %v %v", k, ok)
+	}
+	if _, _, ok := ImageOrPDF([]byte("texto"), "a.pdf"); ok {
+		t.Fatal("texto com nome .pdf não é PDF")
+	}
+}

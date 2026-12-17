@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 )
@@ -152,4 +153,71 @@ func TestAttendPresencePolicyAndAIMute(t *testing.T) {
 		t.Fatalf("liberada deveria enviar: %v", out)
 	}
 	expect(t, w.admin.do("PUT", "/api/v1/ai/tokens/x/presence", map[string]any{"presence": "coexist"}), 404)
+}
+
+// O atendente envia imagem ou PDF (por base64 ou link) com legenda; outros tipos, links internos e arquivo sem legenda são recusados.
+func TestAttendSendsImageAndPDF(t *testing.T) {
+	w, tok := attendWorld(t)
+	code := func(out map[string]any) string { c, _ := out["codigo"].(string); return c }
+	w.receive("Cliente Arquivo", "oi, me manda o boleto")
+	convID := mustConv(t, w.admin, "Cliente Arquivo")["id"].(string)
+	b64 := func(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
+
+	// Imagem: sai como imagem, legenda assinada.
+	before := len(w.e.wa.Sent())
+	out, isErr := w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": convID, "text": "Segue o print.",
+		"file": map[string]any{"data_base64": b64(testPNG(40, 30)), "file_name": "print.png"}})
+	if isErr || out["ok"] != true {
+		t.Fatalf("imagem: %v", out)
+	}
+	sent := w.e.wa.Sent()
+	if len(sent) != before+1 {
+		t.Fatalf("imagem não saiu: %d → %d", before, len(sent))
+	}
+	last := sent[len(sent)-1]
+	if last.Media == nil || last.Media.Kind != "image" || last.Media.MimeType != "image/png" || last.Media.Width != 40 ||
+		!strings.HasPrefix(last.Media.Caption, "*Assistente do escritório:*") || !strings.Contains(last.Media.Caption, "Segue o print.") {
+		t.Fatalf("imagem enviada = %+v", last.Media)
+	}
+
+	// PDF (data URL, sem nome): sai como documento com nome .pdf.
+	pdf := []byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF")
+	out, _ = w.tool(tok, "send_as_attendant", map[string]any{"conversation_id": convID, "text": "Segue o boleto.",
+		"file": map[string]any{"data_base64": "data:application/pdf;base64," + b64(pdf)}})
+	if out["ok"] != true {
+		t.Fatalf("pdf: %v", out)
+	}
+	last = w.e.wa.Sent()[len(w.e.wa.Sent())-1]
+	if last.Media == nil || last.Media.Kind != "document" || last.Media.MimeType != "application/pdf" || last.Media.FileName != "documento.pdf" {
+		t.Fatalf("pdf enviado = %+v", last.Media)
+	}
+	var kinds []string
+	for _, m := range msgList(t, w.admin, convID) {
+		if m["aiMode"] == "attend" {
+			kinds = append(kinds, m["kind"].(string))
+		}
+	}
+	if strings.Join(kinds, ",") != "image,document" {
+		t.Fatalf("mensagens da IA = %v", kinds)
+	}
+
+	// Recusas: nada sai.
+	before = len(w.e.wa.Sent())
+	for name, args := range map[string]map[string]any{
+		"tipo":        {"text": "Segue.", "file": map[string]any{"data_base64": b64([]byte("só um texto qualquer")), "file_name": "nota.txt"}},
+		"sem legenda": {"text": "", "file": map[string]any{"data_base64": b64(pdf)}},
+		"base64":      {"text": "Segue.", "file": map[string]any{"data_base64": "@@@não é base64@@@"}},
+		"dois":        {"text": "Segue.", "file": map[string]any{"data_base64": b64(pdf), "url": "https://example.com/a.pdf"}},
+		"http":        {"text": "Segue.", "file": map[string]any{"url": "http://example.com/a.pdf"}},
+		"interno":     {"text": "Segue.", "file": map[string]any{"url": "https://127.0.0.1/a.pdf"}},
+	} {
+		args["conversation_id"] = convID
+		out, _ := w.tool(tok, "send_as_attendant", args)
+		if out["ok"] == true || (code(out) != "anexo" && code(out) != "text") {
+			t.Fatalf("%s deveria ser recusado: %v", name, out)
+		}
+	}
+	if len(w.e.wa.Sent()) != before {
+		t.Fatal("arquivo recusado não pode sair")
+	}
 }
