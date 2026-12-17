@@ -13,6 +13,10 @@ services:
     environment:
       CLAMD_CONF_MaxFileSize: 30M
       CLAMD_CONF_StreamMaxLength: 30M
+      # Sem isto o clamd carrega a base nova ao lado da antiga na atualização diária (memória em dobro, ~2 GB), estoura o
+      # limite de 1800M e morre calado: foi o que parou todos os anexos em 12/12/2026. Sem recarga concorrente, o scan espera
+      # alguns segundos durante a recarga, mas a memória não dobra.
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
     expose: ["3310"]
     volumes: [clamav_db:/var/lib/clamav]
     networks:

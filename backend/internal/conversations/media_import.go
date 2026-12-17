@@ -109,6 +109,7 @@ func (s *Service) importTick(ctx context.Context) {
 	}
 	s.expireRetries(ctx)
 	s.importNext(ctx, f)
+	s.RepairMediaOnce(ctx, false)
 }
 
 // expireRetries: o celular não respondeu ao pedido de reenvio em 24 horas.

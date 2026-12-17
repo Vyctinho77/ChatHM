@@ -81,6 +81,13 @@ confirma somente o envio da solicitação, não a entrega das mensagens: o telef
 ou o WhatsApp podem recusar ou limitar a sincronização. As mensagens recebidas
 continuam passando pelo importador idempotente de `HistorySync`.
 
+**Reparo automático da mídia (como o WhatsApp no celular).** Mídia que chegou mas não pôde ser baixada ou guardada vai para a
+fila de nova tentativa (`media_refs`); se o servidor do WhatsApp já apagou o arquivo, o servidor pede ao celular que o reenvie.
+Mensagens recentes (até 7 dias, não do histórico) que ainda assim ficaram sem arquivo e sem referência são pedidas de novo
+sozinhas (`conversations/media_repair.go`): a cada 10 min o servidor procura; havendo alguma, pede ao WhatsApp só os dias que
+faltam (no máximo um pedido a cada 6 h e dois por mensagem). Quando o histórico chega, a mensagem existente ganha a referência
+e o importador baixa o arquivo. O botão “Buscar histórico” fica para períodos longos.
+
 ## Segredos da sessão
 
 O whatsmeow guarda tudo em texto puro por padrão. O ChatHM substitui o armazenamento do dispositivo

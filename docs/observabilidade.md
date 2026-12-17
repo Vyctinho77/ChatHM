@@ -17,6 +17,8 @@ Custo zero: nada novo no servidor, só duas rotas no próprio app e um monitor d
 | `automation_queue_stuck` | há envio automático aprovado com horário vencido há mais de 30 min |
 | `ai_webhook_queue_stuck` | há entrega de webhook de IA pendente vencida há mais de 30 min |
 | `send_errors` | 3 ou mais mensagens (ou envios automáticos) falharam nos últimos 30 min |
+| `antivirus_down` | o clamd (`CLAMAV_ADDR`) não responde ao PING: com ele fora do ar todo anexo enviado ou recebido é recusado |
+| `media_errors` | 3 ou mais mídias recebidas não puderam ser guardadas nos últimos 30 min (antivírus, disco); elas voltam para a fila de nova tentativa |
 | `metrics_query_failed` | alguma consulta do próprio alerta falhou |
 
 Limiares em `backend/internal/ops/ops.go` (`QueueStuckAfter`, `SendFailWindow`, `SendFailThreshold`). Pausar a automação

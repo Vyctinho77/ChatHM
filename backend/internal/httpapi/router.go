@@ -21,6 +21,7 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/conversations"
 	"github.com/vyctinho77/chathm/backend/internal/instance"
 	"github.com/vyctinho77/chathm/backend/internal/internalchat"
+	"github.com/vyctinho77/chathm/backend/internal/media"
 	"github.com/vyctinho77/chathm/backend/internal/ops"
 	"github.com/vyctinho77/chathm/backend/internal/platform/httpx"
 	"github.com/vyctinho77/chathm/backend/internal/realtime"
@@ -87,6 +88,9 @@ func NewRouter(d Deps) http.Handler {
 	})
 
 	opsSrc := &ops.Sources{DB: d.DB, WhatsApp: d.WhatsApp, Token: d.Config.MetricsToken, Started: time.Now()}
+	if d.Config.ClamAVAddr != "" {
+		opsSrc.Antivirus = media.NewScanner(d.Config.ClamAVAddr)
+	}
 	r.Get("/alertz", opsSrc.Alertz)
 	r.Get("/metrics", opsSrc.Metrics)
 

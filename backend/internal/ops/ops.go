@@ -22,18 +22,21 @@ import (
 
 // Limiares dos alertas. Folgados de propósito: fila legítima espera janela de horário, teto por hora e pausa.
 const (
-	QueueStuckAfter   = 30 * time.Minute // envio aprovado/webhook de IA vencido há mais que isto
-	SendFailWindow    = 30 * time.Minute
-	SendFailThreshold = 3 // falhas de envio na janela
-	collectTimeout    = 3 * time.Second
+	QueueStuckAfter    = 30 * time.Minute // envio aprovado/webhook de IA vencido há mais que isto
+	SendFailWindow     = 30 * time.Minute
+	SendFailThreshold  = 3 // falhas de envio na janela
+	MediaFailThreshold = 3 // mídias recebidas sem arquivo guardado na janela (antivírus, disco)
+	collectTimeout     = 3 * time.Second
 )
 
 type Sources struct {
 	DB       *pgxpool.Pool
 	WhatsApp *whatsapp.Manager
 	Token    string // METRICS_TOKEN
-	Started  time.Time
-	Now      func() time.Time
+	// Antivirus: o clamd dos anexos (nil = desligado). Fora do ar, todo anexo enviado ou recebido é recusado.
+	Antivirus interface{ Ping(context.Context) error }
+	Started   time.Time
+	Now       func() time.Time
 }
 
 type Snapshot struct {
@@ -48,6 +51,9 @@ type Snapshot struct {
 	WebhookOverdue  int
 	WebhookOldestS  float64
 	SendFailed      int // mensagens enviadas que falharam na janela
+	AntivirusOn     bool
+	AntivirusUp     bool
+	MediaFailed     int // mídias recebidas que não puderam ser guardadas na janela
 	DBPoolAcquired  int32
 	DBPoolIdle      int32
 	DBPoolMax       int32
@@ -75,6 +81,10 @@ func (s *Sources) Collect(ctx context.Context) Snapshot {
 		st := s.WhatsApp.Status()
 		snap.WhatsAppUp = s.WhatsApp.Connected()
 		snap.WhatsAppPaired = st.State != whatsapp.StatePendingQR
+	}
+	if s.Antivirus != nil {
+		snap.AntivirusOn = true
+		snap.AntivirusUp = s.Antivirus.Ping(ctx) == nil
 	}
 	if s.DB == nil {
 		return snap
@@ -113,6 +123,11 @@ func (s *Sources) Collect(ctx context.Context) Snapshot {
 	if err = s.DB.QueryRow(ctx, `SELECT count(*) FROM messages WHERE direction = 'out' AND status = 'failed' AND created_at > $1`, win).
 		Scan(&snap.SendFailed); err != nil {
 		snap.QueryError = "messages"
+		return snap
+	}
+	if err = s.DB.QueryRow(ctx, `SELECT count(*) FROM messages WHERE payload->>'mediaState' = 'failed' AND created_at > $1`, win).
+		Scan(&snap.MediaFailed); err != nil {
+		snap.QueryError = "messages_media"
 	}
 	return snap
 }
@@ -134,6 +149,12 @@ func (sn Snapshot) Problems() []string {
 	}
 	if sn.WebhookOverdue > 0 {
 		p = append(p, "ai_webhook_queue_stuck")
+	}
+	if sn.AntivirusOn && !sn.AntivirusUp {
+		p = append(p, "antivirus_down")
+	}
+	if sn.MediaFailed >= MediaFailThreshold {
+		p = append(p, "media_errors")
 	}
 	if sn.SendFailed+sn.AutoFailed >= SendFailThreshold {
 		p = append(p, "send_errors")
@@ -186,6 +207,10 @@ func (s *Sources) Metrics(w http.ResponseWriter, r *http.Request) {
 	g("chathm_ai_webhook_oldest_overdue_seconds", "Idade da entrega de webhook mais atrasada.", fmt.Sprintf("%.0f", sn.WebhookOldestS))
 	g("chathm_messages_failed_30m", "Mensagens enviadas que falharam nos últimos 30 minutos.", sn.SendFailed)
 	g("chathm_automation_failed_30m", "Envios automáticos que falharam nos últimos 30 minutos.", sn.AutoFailed)
+	if sn.AntivirusOn {
+		g("chathm_antivirus_up", "1 se o clamd responde (anexos dependem dele).", b(sn.AntivirusUp))
+	}
+	g("chathm_media_failed_30m", "Mídias recebidas que não puderam ser guardadas nos últimos 30 minutos.", sn.MediaFailed)
 	g("chathm_db_pool_acquired", "Conexões do pool em uso.", sn.DBPoolAcquired)
 	g("chathm_db_pool_idle", "Conexões do pool ociosas.", sn.DBPoolIdle)
 	g("chathm_db_pool_max", "Tamanho máximo do pool.", sn.DBPoolMax)

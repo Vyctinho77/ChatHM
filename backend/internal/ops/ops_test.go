@@ -92,3 +92,25 @@ func TestCollectQueues(t *testing.T) {
 		t.Fatalf("erros de envio: %+v %v", sn, sn.Problems())
 	}
 }
+
+type fakeAV struct{ err error }
+
+func (f fakeAV) Ping(context.Context) error { return f.err }
+
+func TestAntivirusAndMediaAlerts(t *testing.T) {
+	if p := (Snapshot{DBUp: true, AntivirusOn: true, AntivirusUp: true}).Problems(); len(p) != 0 {
+		t.Fatalf("antivírus no ar não alerta: %v", p)
+	}
+	got := strings.Join((Snapshot{DBUp: true, AntivirusOn: true, MediaFailed: MediaFailThreshold}).Problems(), ",")
+	if got != "antivirus_down,media_errors" {
+		t.Fatalf("got %s", got)
+	}
+	// Desligado (sem CLAMAV_ADDR) não alerta.
+	if p := (Snapshot{DBUp: true}).Problems(); len(p) != 0 {
+		t.Fatalf("antivírus desligado não é alerta: %v", p)
+	}
+	sn := (&Sources{Antivirus: fakeAV{err: context.DeadlineExceeded}}).Collect(context.Background())
+	if !sn.AntivirusOn || sn.AntivirusUp {
+		t.Fatalf("ping falhou e o snapshot diz %+v", sn)
+	}
+}

@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -260,5 +262,108 @@ func TestLiveMediaThatFailedToDownloadIsRetriedLater(t *testing.T) {
 	e.svcs.Conversations.ImportMediaOnce(ctx)
 	if attachmentCount(t, e, "L-falhou") != 1 || refOf(t, e, "L-falhou").state != "" {
 		t.Fatalf("o arquivo deveria chegar e o estado de falha sair: %+v", refOf(t, e, "L-falhou"))
+	}
+}
+
+// Falha do nosso lado ao guardar uma mídia que chegou (antivírus fora do ar, disco): a mensagem não fica sem arquivo para sempre.
+// A referência vai para a fila e o importador guarda o arquivo quando o problema passa.
+func TestLiveMediaStoreFailureIsRetried(t *testing.T) {
+	e := setupWorld(t).e
+	ctx := t.Context()
+	img := testPNG(40, 30)
+	phone := itoa(int(phoneSeq.Add(1)))
+	id := "L-falha-" + phone
+	// Quebra o armazenamento: a pasta dos anexos vira um arquivo (falha até como root).
+	dir := filepath.Join(e.storageDir, "attachments")
+	_ = os.RemoveAll(dir)
+	if err := os.WriteFile(dir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := inbound(id, phone, "Cliente Antivirus", "")
+	m.Kind = whatsapp.KindImage
+	m.Payload = map[string]any{"mimeType": "image/png", "sizeBytes": uint64(len(img))}
+	m.Download = func(context.Context) ([]byte, error) { return img, nil }
+	m.MediaRef = &whatsapp.MediaRef{Kind: whatsapp.KindImage, Proto: []byte(id)}
+	e.wa.Receive(m)
+	eventually(t, "referência na fila", func() bool {
+		var n int
+		_ = e.pool.QueryRow(ctx, `SELECT count(*) FROM media_refs r JOIN messages m ON m.id = r.message_id WHERE m.external_id = $1 AND r.status = 'pending'`, id).Scan(&n)
+		return n == 1
+	})
+	if attachmentCount(t, e, id) != 0 {
+		t.Fatal("com o armazenamento quebrado não deveria haver arquivo")
+	}
+	// O problema passa; na próxima rodada do importador o arquivo é guardado e o estado da mensagem volta ao normal.
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	e.wa.PutMedia(id, img)
+	if _, err := e.pool.Exec(ctx, `UPDATE media_refs SET next_attempt_at = now() FROM messages m WHERE m.id = media_refs.message_id AND m.external_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	e.svcs.Conversations.ImportMediaOnce(ctx)
+	if attachmentCount(t, e, id) != 1 {
+		t.Fatal("o importador deveria guardar o arquivo depois que o problema passou")
+	}
+	if r := refOf(t, e, id); r.status != "done" || r.state != "" {
+		t.Fatalf("depois da nova tentativa: %+v", r)
+	}
+}
+
+// Reparo automático: mídia recente que ficou sem arquivo e sem referência é pedida de novo ao WhatsApp (um histórico curto),
+// sem o clique em "Buscar histórico". Quando o histórico chega, o importador baixa o arquivo. No máximo dois pedidos por mensagem.
+func TestLostMediaIsRequestedAgainAutomatically(t *testing.T) {
+	e := setupWorld(t).e
+	ctx := t.Context()
+	img := testPNG(40, 30)
+	phone := itoa(int(phoneSeq.Add(1)))
+	lost := func(id string, age time.Duration) {
+		m := inbound(id, phone, "Cliente Perdido", "")
+		m.Timestamp = time.Now().Add(-age)
+		m.Kind = whatsapp.KindImage
+		m.Payload = map[string]any{"mimeType": "image/png", "sizeBytes": uint64(len(img))}
+		m.Download = func(context.Context) ([]byte, error) { return nil, errors.New("antivírus fora do ar") }
+		e.wa.Receive(m) // sem MediaRef: como as mídias perdidas em 12/12, nada fica guardado para baixar de novo
+		eventually(t, "mídia falhou", func() bool {
+			var st string
+			_ = e.pool.QueryRow(ctx, `SELECT coalesce(payload->>'mediaState', '') FROM messages WHERE external_id = $1`, id).Scan(&st)
+			return st == "failed"
+		})
+	}
+	lost("R-ontem-"+phone, 30*time.Hour)
+	lost("R-agora-"+phone, time.Minute) // recente demais: a tentativa normal ainda pode resolver
+
+	var asked []int
+	e.svcs.Conversations.SetHistoryRequester(func(_ context.Context, days int) error { asked = append(asked, days); return nil })
+	if d := e.svcs.Conversations.RepairMediaOnce(ctx, true); d != 3 {
+		t.Fatalf("deveria pedir 3 dias (30 h + folga), pediu %d", d)
+	}
+	// O histórico chega: a mensagem existente ganha a referência e o importador baixa o arquivo.
+	id := "R-ontem-" + phone
+	e.wa.PutMedia(id, img)
+	if _, err := e.svcs.Conversations.Ingest(ctx, histMedia(id, phone, "Cliente Perdido", whatsapp.KindImage, img, 30*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	e.svcs.Conversations.ImportMediaOnce(ctx)
+	if attachmentCount(t, e, id) != 1 {
+		t.Fatal("o arquivo pedido de novo deveria ter sido guardado")
+	}
+	// Nada mais a pedir (a recente ainda está na janela de espera).
+	if d := e.svcs.Conversations.RepairMediaOnce(ctx, true); d != 0 {
+		t.Fatalf("não deveria pedir de novo: %d", d)
+	}
+	// Quando o WhatsApp não devolve a mensagem, desiste depois de dois pedidos.
+	lost("R-sumiu-"+phone, 2*time.Hour)
+	if _, err := e.pool.Exec(ctx, `UPDATE messages SET payload = payload || '{"repairTries":1}' WHERE external_id = $1`, "R-sumiu-"+phone); err != nil {
+		t.Fatal(err)
+	}
+	if d := e.svcs.Conversations.RepairMediaOnce(ctx, true); d == 0 {
+		t.Fatal("o segundo pedido ainda deveria sair")
+	}
+	if d := e.svcs.Conversations.RepairMediaOnce(ctx, true); d != 0 {
+		t.Fatalf("depois de dois pedidos deveria desistir: %d", d)
+	}
+	if len(asked) != 2 {
+		t.Fatalf("pedidos ao WhatsApp: %v", asked)
 	}
 }
