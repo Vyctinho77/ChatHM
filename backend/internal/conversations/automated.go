@@ -33,7 +33,7 @@ type AutomatedSend struct {
 	ContactID string           // contato existente
 	Author    string           // assinatura em negrito para o cliente (nunca o nome de uma pessoa)
 	Text      string           // corpo final, já com variáveis e rodapé
-	Att       *media.Processed // PDF opcional (da biblioteca)
+	Att       *media.Processed // anexo opcional, já processado: imagem (Kind image) ou documento (PDF); Text vira a legenda
 	Provider  string           // claude | chatgpt | grok | gemini | other: aparece como logo na conversa
 	App       string           // nome do aplicativo de IA
 	Agent     string           // nome do agente (ex.: "HM Financeiro"): distingue vários agentes do mesmo provedor
@@ -61,15 +61,18 @@ func (s *Service) SendAutomated(ctx context.Context, in AutomatedSend) (Message,
 	kind := "text"
 	if in.Att != nil {
 		kind = "document"
+		if in.Att.Kind == media.Image {
+			kind = "image"
+		}
 	}
 	limit := maxTextRunes
-	if kind == "document" {
+	if kind != "text" {
 		limit = maxCaptionRunes
 	}
 	if text == "" || utf8.RuneCountInString(text) > limit {
 		return nil, httpx.FieldErrors{"text": fmt.Sprintf("O texto deve ter de 1 a %d caracteres.", limit)}
 	}
-	if s.sender == nil || (kind == "document" && s.store == nil) {
+	if s.sender == nil || (kind != "text" && s.store == nil) {
 		return nil, ErrUnavailable
 	}
 	if !s.sender.Connected() {
@@ -95,8 +98,22 @@ func (s *Service) SendAutomated(ctx context.Context, in AutomatedSend) (Message,
 	var attKey string
 	attID := uuid.NewString()
 	var storedNew bool
-	if kind == "document" {
-		payload["mimeType"], payload["sizeBytes"], payload["fileName"] = in.Att.MimeType, len(in.Att.Data), in.Att.FileName
+	if kind != "text" {
+		payload["mimeType"], payload["sizeBytes"] = in.Att.MimeType, len(in.Att.Data)
+		switch kind {
+		case "image":
+			payload["width"], payload["height"] = in.Att.Width, in.Att.Height
+			if thumb, ok := media.Thumb(in.Att.Data); ok {
+				payload["thumb"] = thumb
+			}
+		case "document":
+			payload["fileName"] = in.Att.FileName
+			if in.Att.MimeType == "application/pdf" {
+				if n := media.PDFPages(ctx, in.Att.Data); n > 0 {
+					payload["pages"] = n
+				}
+			}
+		}
 		attKey = "attachments/" + attID
 		if err := s.store.Put(ctx, attKey, in.Att.Data); err != nil {
 			return nil, err
