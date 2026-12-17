@@ -103,12 +103,14 @@ acesso passa pela API.
 Além do chat do escritório, **cada conversa de cliente tem a sua conversa da equipe**: um painel só dos atendentes para
 discutirem aquele caso sem sair da tela.
 
-- **Na tela:** um botão de balões ao lado da caixa de texto (à esquerda, na mesma linha, com o tamanho de um botão grande) liga o **modo equipe**. Ligado, as
-  mensagens internas aparecem no meio do histórico do cliente, por horário, como bolhas "fantasma" (âmbar, borda tracejada,
-  cadeado e "Interna · nome"), e a caixa de texto fica âmbar: o que você escrever vai só para a equipe. Clicar de novo no ícone
-  volta ao normal: o histórico mostra só o cliente e os atendentes, e o que você digita vai para o cliente (o rascunho do
-  cliente não se perde). O cliente nunca recebe nada do que for interno. O ícone fica disponível mesmo quando o campo do cliente
-  está bloqueado (conversa com outro atendente, adiada ou encerrada), para a equipe poder conversar.
+- **Na tela:** as mensagens internas aparecem **sempre** no meio do histórico do cliente, por horário, como bolhas "fantasma"
+  (âmbar, borda tracejada, cadeado e "Interna · nome"), sem precisar ligar nada. Abrir a conversa marca as internas como lidas.
+  Um botão de balões ao lado da caixa de texto (à esquerda, na mesma linha, com o tamanho de um botão grande) só escolhe **para
+  quem você escreve**: ligado (**modo equipe**), a caixa fica âmbar e o que você escrever vai só para a equipe; clicar de novo
+  volta a escrever para o cliente (o rascunho do cliente não se perde). **Responder** ou **Editar** numa bolha interna liga o modo
+  equipe sozinho. O cliente nunca vê nem recebe nada do que for interno: as internas vêm de outra rota e de outras tabelas, e
+  nunca passam pelo envio ao WhatsApp. O ícone fica disponível mesmo quando o campo do cliente está bloqueado (conversa com
+  outro atendente, adiada ou encerrada), para a equipe poder conversar.
 - **Escrever:** o mesmo campo do chat principal: texto, emojis, fotos, documentos (também arrastando ou colando),
   mensagem de voz e localização, com o rascunho guardado. Clique direito (ou toque longo) numa mensagem abre
   **Responder**, **Copiar**, **Baixar** (arquivos), **Editar** (as suas, até 24 horas) e **Apagar** (as suas; gestor e
@@ -343,7 +345,7 @@ discutirem aquele caso sem sair da tela.
   (as suas, até 24 horas) e **Apagar** (as suas; gestor e administrador apagam qualquer uma, com registro de auditoria sem o texto).
   Enter envia; Shift+Enter quebra linha. Anexos, voz e figurinhas não existem aqui (ainda).
 - **Avisos:** a lista de conversas mostra um selo de balões com o número de mensagens novas da equipe naquela conversa (com
-  "@" quando alguém citou você). O ícone na caixa de texto tem o mesmo selo (enquanto o modo equipe está desligado). O som segue o ajuste do chat interno
+  "@" quando alguém citou você). O ícone ao lado da caixa de texto tem o mesmo selo (enquanto há não lidas e o modo equipe está desligado). O som segue o ajuste do chat interno
   (Configurações → Sons e notificações): por padrão, só quando você é mencionado.
 - **Histórico:** fica junto da conversa; quem abrir o atendimento depois vê o que a equipe combinou.
 

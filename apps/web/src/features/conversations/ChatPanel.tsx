@@ -69,24 +69,25 @@ export function ChatPanel({
   const teamCounts = teamUnread?.get(c.id);
   const teamBadge = teamCounts ? badgeText(teamCounts.unread, teamCounts.mentions) : "";
   const isAdmin = canSupervise(me?.user.role); // administrador ou gestor
-  // Mensagens internas (só da equipe): entram no histórico do cliente como bolhas âmbar, quando o botão do cabeçalho está ligado.
-  // Desligado, o histórico mostra só o que é do cliente e dos atendentes. O destino do campo de texto volta a ser o cliente.
+  // Mensagens internas (só da equipe): aparecem sempre no histórico do cliente, por horário, como bolhas âmbar com cadeado.
+  // Nunca vão ao cliente: vêm de outra rota e de outras tabelas. O botão ao lado da caixa de texto só escolhe para quem você escreve
+  // (ligado: equipe; desligado: cliente).
   const [internalOn, setInternalOn] = useState(false);
   const [teamReply, setTeamReply] = useState<TeamMessage | null>(null);
   const [teamEdit, setTeamEdit] = useState<TeamMessage | null>(null);
   const [teamError, setTeamError] = useState("");
-  const { data: teamPage } = useTeamMessages(c.id, internalOn);
+  const { data: teamPage } = useTeamMessages(c.id);
   const { mutate: markTeamRead } = useMarkTeamRead(c.id);
   const teamUnreadNow = teamPage?.summary.unread ?? 0;
   useEffect(() => {
-    if (internalOn && teamUnreadNow > 0) markTeamRead();
-  }, [internalOn, teamUnreadNow, markTeamRead]);
-  const teamMessages = internalOn ? teamPage?.messages : undefined;
+    if (teamUnreadNow > 0) markTeamRead();
+  }, [teamUnreadNow, markTeamRead]);
+  const teamMessages = teamPage?.messages;
   function clearTeam() {
     setTeamReply(null);
     setTeamEdit(null);
   }
-  // Atalho dentro da caixa de texto: liga o modo equipe (mostra as mensagens internas e o campo passa a escrever para a equipe).
+  // Ao lado da caixa de texto: liga o modo equipe (o campo passa a escrever para a equipe, não para o cliente).
   const teamToggle = (
     <span className="relative inline-flex shrink-0 self-end">
       <button
@@ -218,7 +219,7 @@ export function ChatPanel({
   const startIdx = renderAll ? 0 : Math.max(0, all.length - windowSize);
   const shown = startIdx > 0 ? all.slice(startIdx) : all;
   const repeatedCaptions = useMemo(() => repeatedCaptionIds(shown), [shown]);
-  // Linha do tempo: mensagens do cliente + (se ligado) as internas, por horário. As internas mais antigas que a janela exibida ficam de fora.
+  // Linha do tempo: mensagens do cliente + as internas, por horário. As internas mais antigas que a janela exibida ficam de fora.
   const items = useMemo(() => {
     const base = shown.map((m) => ({ id: m.id, at: Date.parse(m.sentAt), m, team: undefined as TeamMessage | undefined }));
     if (!teamMessages?.length) return base;
@@ -659,8 +660,8 @@ export function ChatPanel({
                       myId={actions.me.id}
                       moderator={isAdmin}
                       showAuthor={first}
-                      onReply={(x) => (setTeamEdit(null), setTeamReply(x))}
-                      onEdit={(x) => (setTeamReply(null), setTeamEdit(x))}
+                      onReply={(x) => (setInternalOn(true), setTeamEdit(null), setTeamReply(x))}
+                      onEdit={(x) => (setInternalOn(true), setTeamReply(null), setTeamEdit(x))}
                       onError={setTeamError}
                     />
                   </div>

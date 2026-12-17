@@ -55,7 +55,7 @@ export function TeamBubble({
   return (
     <div aria-label="Mensagem interna da equipe" className={cn("group flex flex-col", mine ? "items-end" : "items-start")}>
       {showAuthor && (
-        <p className="mb-0.5 flex items-center gap-1 px-1 text-[11.5px] text-amber-800 dark:text-amber-300">
+        <p title="Só a equipe vê. O cliente não recebe esta mensagem." className="mb-0.5 flex items-center gap-1 px-1 text-[11.5px] text-amber-800 dark:text-amber-300">
           <Lock className="size-3" aria-hidden />
           <span className="font-medium">Interna · {mine ? "você" : m.authorName}</span>
           {!mine && <span className="opacity-80">· {roleLabel[m.authorRole as Role]}{!m.authorActive && " (desativado)"}</span>}
