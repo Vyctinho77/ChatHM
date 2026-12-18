@@ -1,6 +1,6 @@
 # Efeitos sonoros
 
-Os arquivos originais estão em `sonoros/`. As cópias usadas no build ficam em
+Os arquivos originais estão em `assets/sonoros/`. As cópias usadas no build ficam em
 `apps/web/src/assets/sounds/`, com nomes sem espaços e com cache por hash do Vite.
 
 | Arquivo original | Uso |
@@ -29,7 +29,7 @@ Ao iniciar a captura do microfone, os efeitos em reprodução são interrompidos
 novos efeitos ficam silenciados até finalizar ou descartar a gravação. Isso evita
 que os sons do próprio app entrem no áudio. As preferências de volume são preservadas.
 O efeito do botão toca até terminar antes de abrir a captura. Sua cópia usada no
-build tem o silêncio inicial/final removido, mantendo o arquivo original em `sonoros/`.
+build tem o silêncio inicial/final removido, mantendo o arquivo original em `assets/sonoros/`.
 
 Histórico, carregamento inicial, recibos e eventos duplicados não disparam sons.
 Envios com falha ou pendentes também não. Rajadas têm um intervalo mínimo e os

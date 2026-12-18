@@ -43,6 +43,7 @@ que o servidor aplica.
 │   │   ├── automation/                          # envios automáticos, cobranças, raias, atendente autônomo
 │   │   └── instance/                            # instalação, entrega da instância
 │   └── migrations/          # 50 migrações SQL versionadas e reversíveis (embutidas no binário)
+├── assets/                  # originais de mídia: fundos/ (papéis de parede) e sonoros/ (efeitos)
 ├── deploy/                  # compose de produção (Caddy/Supabase/Hostinger/Cloudflare) e scripts de troca
 ├── docs/                    # documentação (índice abaixo)
 ├── scripts/                 # dev (npm run dev), listener da IA (chathm-listen), geradores do dicionário
@@ -159,3 +160,7 @@ As cinco fases do blueprint original (fundação, WhatsApp, filas, chat completo
    webhook (o `chathm-listen` e `GET /mcp/replies` seguem), 👍/👎 nas respostas e o muro de dados secretos para tokens sem raia.
 4. **Mensagens:** figurinhas próprias, tons de pele e lista de quem reagiu; corretor: sugestões nos casos ambíguos e vocabulário do escritório.
 5. **WhatsApp oficial:** a interface `Provider` já permite trocar o adaptador não oficial (whatsmeow) pela API oficial, se o risco de restrição do número pesar.
+
+## Contribuindo
+
+Fluxo de branches, padrão de commits e checklist de PR: [`CONTRIBUTING.md`](CONTRIBUTING.md).
