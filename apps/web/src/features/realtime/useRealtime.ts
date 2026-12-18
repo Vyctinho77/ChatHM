@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { meKey } from "@/features/auth/api";
 import { conversationKeys } from "@/features/conversations/store.api";
-import type { Conversation, Message } from "@/features/conversations/types";
+import type { Conversation, ContactRecord, Message } from "@/features/conversations/types";
 import { connectionKey, type Connection, type HistoryProgress } from "@/features/whatsapp/api";
 import { reminderKey } from "@/features/conversations/reminders";
 import { applyInternalEvent } from "@/features/internal/api";
@@ -24,9 +24,12 @@ type ServerEvent =
   | { type: "whatsapp.qr"; data: Connection["qr"] }
   | { type: "presence"; data: { userId: string; online: boolean } };
 // History import progresses independently from the live connection.
-type HistoryEvent = { type: "whatsapp.sync"; data: HistoryProgress } | { type: "contact.avatar"; data: { contactId: string } }
+type HistoryEvent = { type: "whatsapp.sync"; data: HistoryProgress } | { type: "contact.avatar"; data: { contactId: string; avatarUrl?: string } }
   | { type: "internal.message.created" | "internal.message.updated" | "internal.read"; data: unknown }
   | { type: "team.message.created" | "team.message.updated" | "team.read"; data: unknown };
+
+/** Com o socket fora do ar, a lista é recarregada neste intervalo (o socket volta sozinho; isto é só a rede de segurança). */
+export const POLL_MS = 30_000;
 
 const sortByLast = (a: Conversation, b: Conversation) =>
   (b.lastMessage?.sentAt ?? "").localeCompare(a.lastMessage?.sentAt ?? "");
@@ -94,11 +97,19 @@ export function applyRealtimeEvent(qc: QueryClient, ev: ServerEvent | HistoryEve
     case "whatsapp.qr":
       qc.setQueryData<Connection>(connectionKey, (old) => (old && old.state === "pending_qr" && !old.pairingComplete ? { ...old, qr: ev.data } : old));
       break;
-    case "contact.avatar":
-      // Nova foto de perfil: recarrega listas que mostram avatares.
-      void qc.invalidateQueries({ queryKey: ["contacts"] });
-      void qc.invalidateQueries({ queryKey: conversationKeys.list });
+    case "contact.avatar": {
+      const { contactId, avatarUrl } = ev.data;
+      if (!avatarUrl) {
+        // Servidor antigo (sem a URL no evento): recarrega as listas que mostram avatares.
+        void qc.invalidateQueries({ queryKey: ["contacts"] });
+        void qc.invalidateQueries({ queryKey: conversationKeys.list });
+        break;
+      }
+      // Nova foto: troca só a URL desse contato nas listas já carregadas (sem baixar ~1.700 contatos de novo).
+      qc.setQueryData<ContactRecord[]>(["contacts"], (old) => old?.map((c) => (c.id === contactId ? { ...c, avatarUrl } : c)));
+      qc.setQueryData<Conversation[]>(conversationKeys.list, (old) => old?.map((c) => (c.contact.id === contactId ? { ...c, contact: { ...c.contact, avatarUrl } } : c)));
       break;
+    }
     case "internal.message.created":
     case "internal.message.updated":
     case "internal.read":
@@ -131,11 +142,12 @@ export function useRealtime(enabled: boolean) {
     // Rede de segurança: enquanto o socket estiver fora, recarrega o que está na tela.
     let poll: ReturnType<typeof setInterval> | undefined;
     const resync = () => {
-      void qc.invalidateQueries({ queryKey: conversationKeys.list, refetchType: "active" });
+      // exact: só a lista (a chave dela é prefixo das mensagens de cada conversa, que não precisam ser baixadas de novo a cada ciclo).
+      void qc.invalidateQueries({ queryKey: conversationKeys.list, exact: true, refetchType: "active" });
       void qc.invalidateQueries({ queryKey: reminderKey, refetchType: "active" });
     };
     const startPolling = () => {
-      if (!poll) poll = setInterval(resync, 5_000);
+      if (!poll) poll = setInterval(resync, POLL_MS);
     };
     const stopPolling = () => {
       clearInterval(poll);

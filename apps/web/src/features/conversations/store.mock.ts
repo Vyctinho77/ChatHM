@@ -49,9 +49,9 @@ export function useConversations() {
   });
 }
 
-/** Demonstração: as mensagens já estão na memória. */
-export function usePrefetchMessages() {
-  return () => {};
+/** Demonstração: as mensagens já estão todas na memória, não há "carregar mais". */
+export function useHasMoreMessages() {
+  return false;
 }
 
 export function useMessages(conversationId: string | undefined) {
@@ -222,6 +222,7 @@ export function useConversationActions() {
       patchConversation(id, (x) => ({ ...x, contact: { ...x.contact, ...refs } }));
       refresh();
     },
+    async loadOlderMessages() {},
     async loadAllMessages(id: string) {
       return [...(getDB(who.id, who.name).messages[id] ?? [])];
     },

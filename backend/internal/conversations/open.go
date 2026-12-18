@@ -260,53 +260,72 @@ func (s *Service) Search(ctx context.Context, v Viewer, q string) (SearchResult,
 	}
 
 	// O texto das mensagens é cifrado no banco: a busca percorre, da mais nova para a mais antiga, as mensagens que a pessoa pode ver,
-	// decifra e compara aqui (sem acento e sem maiúscula, como antes). Para quando acha 40 ou ao varrer searchScanLimit linhas.
-	mrows, err := s.db.Query(ctx, `
-		SELECT m.id, m.conversation_id, ct.id::text, oc.id::text, ct.name, ct.phone, ct.wa_id, m.direction, m.kind,
-		       m.body, coalesce(m.payload->>'fileName', ''), m.sent_at, c.status = 'closed'
-		  FROM messages m
-		  JOIN conversations c ON c.id = m.conversation_id
-		  JOIN contacts ct ON ct.id = c.contact_id
-		  LEFT JOIN segments s ON s.id = c.segment_id
-		  LEFT JOIN LATERAL (
-		       SELECT c.id FROM conversations c LEFT JOIN segments s ON s.id = c.segment_id
-		        WHERE c.contact_id = ct.id AND c.status <> 'closed' AND `+forViewer+`
-		        LIMIT 1) oc ON true
-		 WHERE `+forViewer+` AND m.kind <> 'location' AND m.deleted_at IS NULL
-		 ORDER BY m.sent_at DESC`, v.ID, v.Admin)
-	if err != nil {
-		return res, err
-	}
-	defer mrows.Close()
+	// decifra e compara aqui (sem acento e sem maiúscula, como antes). Lê em blocos de SearchBlock linhas e PARA quando acha 40 ou ao
+	// varrer searchScanLimit linhas: um único SELECT sem LIMIT fazia o banco mandar a tabela inteira mesmo com a busca já satisfeita.
 	needle := string(fold(q))
 	scanned := 0
-	for mrows.Next() {
-		var h MessageHit
-		var name, phone, waID, body, fileName string
-		if err := mrows.Scan(&h.ID, &h.ConversationID, &h.ContactID, &h.OpenConversationID, &name, &phone, &waID, &h.Direction, &h.Kind, &body, &fileName, &h.SentAt, &h.Closed); err != nil {
+	var curAt *time.Time // posição do bloco anterior (sent_at, id): a próxima leitura continua logo depois dela
+	var curID string
+	for scanned < searchScanLimit && len(res.Messages) < 40 {
+		rows, err := s.db.Query(ctx, `
+			SELECT m.id::text, m.conversation_id, ct.id::text, oc.id::text, ct.name, ct.phone, ct.wa_id, m.direction, m.kind,
+			       m.body, coalesce(m.payload->>'fileName', ''), m.sent_at, c.status = 'closed'
+			  FROM messages m
+			  JOIN conversations c ON c.id = m.conversation_id
+			  JOIN contacts ct ON ct.id = c.contact_id
+			  LEFT JOIN segments s ON s.id = c.segment_id
+			  LEFT JOIN LATERAL (
+			       SELECT c.id FROM conversations c LEFT JOIN segments s ON s.id = c.segment_id
+			        WHERE c.contact_id = ct.id AND c.status <> 'closed' AND `+forViewer+`
+			        LIMIT 1) oc ON true
+			 WHERE `+forViewer+` AND m.kind <> 'location' AND m.deleted_at IS NULL
+			   AND ($3::timestamptz IS NULL OR (m.sent_at, m.id::text) < ($3, $4))
+			 ORDER BY m.sent_at DESC, m.id::text DESC
+			 LIMIT $5`, v.ID, v.Admin, curAt, curID, SearchBlock)
+		if err != nil {
 			return res, err
 		}
-		if scanned++; scanned > searchScanLimit {
-			break
+		n := 0
+		for rows.Next() {
+			var h MessageHit
+			var name, phone, waID, body, fileName string
+			if err := rows.Scan(&h.ID, &h.ConversationID, &h.ContactID, &h.OpenConversationID, &name, &phone, &waID, &h.Direction, &h.Kind, &body, &fileName, &h.SentAt, &h.Closed); err != nil {
+				rows.Close()
+				return res, err
+			}
+			n++
+			scanned++
+			at := h.SentAt
+			curAt, curID = &at, h.ID
+			if scanned > searchScanLimit {
+				continue // termina de ler o bloco (já veio) e sai no teste do laço externo
+			}
+			text := s.openBody(body)
+			if text == "" && fileName == "" {
+				continue
+			}
+			if len(res.Messages) >= 40 || !strings.Contains(string(fold(text+" "+fileName)), needle) {
+				continue
+			}
+			if text == "" {
+				text = fileName
+			}
+			h.ContactName, h.Snippet = displayName(name, phone, waID), snippet(text, q)
+			res.Messages = append(res.Messages, h)
 		}
-		text := s.openBody(body)
-		if text == "" && fileName == "" {
-			continue
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return res, err
 		}
-		if !strings.Contains(string(fold(text+" "+fileName)), needle) {
-			continue
-		}
-		if text == "" {
-			text = fileName
-		}
-		h.ContactName, h.Snippet = displayName(name, phone, waID), snippet(text, q)
-		res.Messages = append(res.Messages, h)
-		if len(res.Messages) >= 40 {
+		if n < SearchBlock { // acabaram as mensagens
 			break
 		}
 	}
-	return res, mrows.Err()
+	return res, nil
 }
 
 // searchScanLimit: quantas mensagens a busca varre no máximo (da mais nova para a mais antiga).
 const searchScanLimit = 200000
+
+// SearchBlock: linhas lidas por consulta da busca (variável para os testes forçarem vários blocos).
+var SearchBlock = 1000

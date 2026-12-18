@@ -28,8 +28,7 @@ Se `ok = false`, `status = 'falhou'` ou a idade passar de 36 h, o backup parou: 
 `backup.restore_test()` (no `chathm-backup`) recria, num schema `restore_test`, a **estrutura real da produção** lida do catálogo (colunas, tipos, defaults, chaves primárias, únicas, CHECK, índices),
 carrega nela os dados do snapshot, aplica as **chaves estrangeiras depois da carga** (valida cada linha) e compara contagem e md5 do conteúdo de cada tabela entre o snapshot e o restaurado. Não toca na produção.
 
-Resultado do primeiro ensaio (snapshot `snap_20261209_1329`): **74 tabelas, 118.709 linhas, 0 falhas, 10,5 s**. Além disso, `backup.run()` agora confere, a cada execução, o **md5 do conteúdo de cada tabela contra a produção**
-(mesmo instante), então um snapshot só entra como `ok` se for idêntico à origem.
+Resultado do primeiro ensaio (snapshot `snap_20261209_1329`): **74 tabelas, 118.709 linhas, 0 falhas, 10,5 s**. Além disso, `backup.run()` confere, a cada execução, cada tabela por um **resumo calculado na produção** (contagem e somas por coluna, empurrados pelo `postgres_fdw` para lá no mesmo instante; só uma linha volta pela rede), então um snapshot só entra como `ok` se o resumo for igual ao da origem. (Antes a conferência relia a tabela inteira da produção, o que dobrava o tráfego do backup no Supabase.)
 
 Para repetir (trimestralmente e depois de mudar o esquema do banco): a ferramenta de SQL pode estourar o tempo; rode pelo agendador e leia o log:
 ```sql

@@ -94,12 +94,22 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) messages(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	ms, err := h.svc.Messages(r.Context(), viewer(r), chi.URLParam(r, "id"), limit)
+	// before (RFC 3339): só as mensagens anteriores a esse horário ("carregar mais" da conversa).
+	var before *time.Time
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		t, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			httpx.Error(w, http.StatusBadRequest, "invalid_request", "before deve ser um horário no formato RFC 3339.")
+			return
+		}
+		before = &t
+	}
+	ms, hasMore, err := h.svc.MessagesPage(r.Context(), viewer(r), chi.URLParam(r, "id"), limit, before)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"messages": ms})
+	httpx.JSON(w, http.StatusOK, map[string]any{"messages": ms, "hasMore": hasMore})
 }
 
 // send: 201 mensagem nova; 200 repetição de um envio já feito (idempotente).

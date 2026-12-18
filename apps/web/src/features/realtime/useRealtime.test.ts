@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { applyRealtimeEvent } from "./useRealtime";
 import { connectionKey, type Connection } from "@/features/whatsapp/api";
 import { conversationKeys } from "@/features/conversations/store.api";
-import type { Conversation } from "@/features/conversations/types";
+import type { Conversation, ContactRecord } from "@/features/conversations/types";
 import { reminderKey } from "@/features/conversations/reminders";
 import { clearNotices } from "@/lib/notices";
 
@@ -77,6 +77,30 @@ describe("WhatsApp events", () => {
     expect(qc.getQueryData<Connection>(connectionKey)?.sync?.messages).toBe(20);
     expect(qc.getQueryState(["conversations"])?.isInvalidated).toBe(true);
     expect(qc.getQueryState(["conversations", "chat", "messages"])?.isInvalidated).toBe(true);
+    qc.clear();
+  });
+});
+
+describe("contact.avatar", () => {
+  const conv = (id: string, contactId: string): Conversation => ({ id, contact: { id: contactId, name: contactId, phone: "", note: "" }, status: "in_progress", segment: "geral", tags: [], unreadCount: 0 });
+  it("troca só a foto do contato, sem recarregar contatos nem conversas", () => {
+    const qc = new QueryClient();
+    qc.setQueryData<ContactRecord[]>(["contacts"], [{ id: "a", name: "A", phone: "", note: "" }, { id: "b", name: "B", phone: "", note: "" }]);
+    qc.setQueryData<Conversation[]>(conversationKeys.list, [conv("c1", "a"), conv("c2", "b")]);
+    applyRealtimeEvent(qc, { type: "contact.avatar", data: { contactId: "a", avatarUrl: "/api/v1/contacts/a/avatar?v=3" } });
+    expect(qc.getQueryData<ContactRecord[]>(["contacts"])?.map((c) => c.avatarUrl)).toEqual(["/api/v1/contacts/a/avatar?v=3", undefined]);
+    expect(qc.getQueryData<Conversation[]>(conversationKeys.list)?.map((c) => c.contact.avatarUrl)).toEqual(["/api/v1/contacts/a/avatar?v=3", undefined]);
+    expect(qc.getQueryState(["contacts"])?.isInvalidated).toBe(false);
+    expect(qc.getQueryState(conversationKeys.list)?.isInvalidated).toBe(false);
+    qc.clear();
+  });
+  it("sem a URL no evento (servidor antigo), recarrega as listas como antes", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(["contacts"], []);
+    qc.setQueryData(conversationKeys.list, []);
+    applyRealtimeEvent(qc, { type: "contact.avatar", data: { contactId: "a" } });
+    expect(qc.getQueryState(["contacts"])?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(conversationKeys.list)?.isInvalidated).toBe(true);
     qc.clear();
   });
 });

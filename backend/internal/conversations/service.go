@@ -649,7 +649,7 @@ const listQuery = `
 	       s.key, s.name::text,
 	       coalesce((SELECT array_agg(t.name::text ORDER BY t.name) FROM conversation_tags cg
 	                  JOIN tags t ON t.id = cg.tag_id WHERE cg.conversation_id = c.id), '{}'),
-	       lm.id, lm.conversation_id, lm.direction, lm.kind, lm.body, lm.payload, lm.status,
+	       lm.id, lm.conversation_id, lm.direction, lm.kind, lm.body, lm.payload - 'thumb' - 'waveform' - 'quoted' - 'transcript' - 'transcriptState', lm.status,
 	       lm.sent_at, lm.sender_name, lm.delivered_at, lm.read_at, lm.edited_at, lm.deleted_at, lm.sender_user_id::text,
 	       coalesce((SELECT json_agg(json_build_object('id', pu.id, 'name', pu.name) ORDER BY cp.created_at)
 	                  FROM conversation_participants cp JOIN users pu ON pu.id = cp.user_id WHERE cp.conversation_id = c.id), '[]'::json)
@@ -711,8 +711,25 @@ func (s *Service) scanConversation(row pgx.Row) (Conversation, error) {
 			payload: lm.payload, status: lm.status, sentAt: *lm.sentAt, deliveredAt: lm.deliveredAt, readAt: lm.readAt,
 			editedAt: lm.editedAt, deletedAt: lm.deletedAt, senderID: lm.senderID,
 		}.message()
+		// A lista só mostra uma linha: manda a prévia, não a mensagem inteira (a conversa aberta busca o texto completo).
+		for _, k := range []string{"text", "caption"} {
+			if t, ok := c.LastMessage[k].(string); ok {
+				c.LastMessage[k] = previewText(t)
+			}
+		}
 	}
 	return c, nil
+}
+
+// previewMax: tamanho máximo, em caracteres, do texto da última mensagem na lista de conversas.
+const previewMax = 240
+
+// previewText corta o texto da prévia (sem partir um caractere ao meio).
+func previewText(t string) string {
+	if r := []rune(t); len(r) > previewMax {
+		return string(r[:previewMax]) + "…"
+	}
+	return t
 }
 
 // fetch lê uma conversa sem checar visibilidade (uso interno, p.ex. para publicar eventos).
@@ -782,6 +799,13 @@ func (s *Service) Get(ctx context.Context, v Viewer, id string) (Conversation, e
 // atendimentos anteriores do mesmo contato, mas só os que o viewer poderia ver: quem
 // atende o cliente que volta enxerga o histórico, sem expor conversas de outras equipes.
 func (s *Service) Messages(ctx context.Context, v Viewer, conversationID string, limit int) ([]Message, error) {
+	out, _, err := s.MessagesPage(ctx, v, conversationID, limit, nil)
+	return out, err
+}
+
+// MessagesPage é Messages com paginação para trás: before (opcional) pede só as anteriores a esse horário, e hasMore diz se ainda
+// existem mensagens mais antigas que as devolvidas (a tela mostra "carregar mais" em vez de baixar o histórico todo de uma vez).
+func (s *Service) MessagesPage(ctx context.Context, v Viewer, conversationID string, limit int, before *time.Time) ([]Message, bool, error) {
 	if limit < 1 || limit > 5000 {
 		limit = 300
 	}
@@ -791,6 +815,7 @@ func (s *Service) Messages(ctx context.Context, v Viewer, conversationID string,
 		_, err := s.Get(ctx, v, conversationID)
 		access <- err
 	}()
+	// Pede uma a mais que o limite só para saber se há anteriores; ela não é devolvida.
 	rows, err := s.db.Query(ctx, `
 		SELECT * FROM (
 		    SELECT `+messageCols+`, m.created_at FROM messages m
@@ -798,16 +823,17 @@ func (s *Service) Messages(ctx context.Context, v Viewer, conversationID string,
 		      LEFT JOIN segments s ON s.id = c.segment_id
 		     WHERE c.contact_id = (SELECT contact_id FROM conversations WHERE id = $3) AND `+forViewer+`
 		       AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.message_id = m.id AND h.user_id = $1)
+		       AND ($5::timestamptz IS NULL OR m.sent_at < $5)
 		     ORDER BY m.sent_at DESC, m.created_at DESC LIMIT $4) x
-		 ORDER BY sent_at, created_at`, v.ID, v.Admin, conversationID, limit)
+		 ORDER BY sent_at, created_at`, v.ID, v.Admin, conversationID, limit+1, before)
 	if aerr := <-access; aerr != nil { // sem acesso: nada do que foi lido é devolvido
 		if err == nil {
 			rows.Close()
 		}
-		return nil, aerr
+		return nil, false, aerr
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	out := []Message{}
@@ -815,12 +841,19 @@ func (s *Service) Messages(ctx context.Context, v Viewer, conversationID string,
 		var r msgRow
 		var createdAt time.Time
 		if err := rows.Scan(append(r.dest(), &createdAt)...); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		r.body = s.openBody(r.body)
 		out = append(out, r.message())
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	hasMore := len(out) > limit
+	if hasMore {
+		out = out[1:] // a mais antiga é a sobra
+	}
+	return out, hasMore, nil
 }
 
 func (s *Service) message(ctx context.Context, id string) (Message, error) {

@@ -3,6 +3,7 @@ package whatsapp
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -70,13 +71,18 @@ func (m *Manager) refreshAvatar(waID, chatJID string) {
 		_, _ = m.db.Exec(ctx, `UPDATE contacts SET avatar_checked_at = now() WHERE id = $1`, id)
 		return
 	}
-	if _, err := m.db.Exec(ctx, `UPDATE contacts SET avatar = $2, avatar_version = avatar_version + 1,
-		avatar_checked_at = now() WHERE id = $1`, id, pic); err != nil {
+	var version int64
+	if err := m.db.QueryRow(ctx, `UPDATE contacts SET avatar = $2, avatar_version = avatar_version + 1,
+		avatar_checked_at = now() WHERE id = $1 RETURNING avatar_version`, id, pic).Scan(&version); err != nil {
 		m.log.Error("salvando foto de perfil", "err", err)
 		return
 	}
 	if m.pub != nil {
-		m.pub.Publish("contact.avatar", map[string]any{"contactId": id}, nil)
+		// Leva a URL nova no próprio evento: a tela troca só a foto desse contato, sem recarregar contatos e conversas.
+		m.pub.Publish("contact.avatar", map[string]any{
+			"contactId": id,
+			"avatarUrl": fmt.Sprintf("/api/v1/contacts/%s/avatar?v=%d", id, version),
+		}, nil)
 	}
 }
 
