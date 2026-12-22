@@ -71,7 +71,7 @@ export function TeamBubble({
                 {m.quoted.deleted ? "Mensagem apagada" : `${m.quoted.author ?? ""}: ${m.quoted.text ?? ""}`}
               </p>
             )}
-            <p className="whitespace-pre-wrap break-words">
+            <p className="whitespace-pre-wrap wrap-anywhere">
               <MessageText m={m} myId={myId} />
             </p>
             <p className="mt-0.5 text-right text-[10.5px] opacity-70">

@@ -59,7 +59,7 @@ function QuotedBlock({ q, onJump }: { q: Quoted; onJump?: (id: string) => void }
       <span className="block truncate text-[12px] font-semibold">{q.fromMe ? q.author || "Você" : q.author || "Cliente"}</span>
       <span className="flex items-center gap-1 text-[12.5px] opacity-80">
         {kind && q.kind !== "text" && <span className="shrink-0">{kind.icon}</span>}
-        <span className="line-clamp-2 break-words"><FormattedText text={q.text || kind?.label || "Mensagem"} /></span>
+        <span className="line-clamp-2 min-w-0 wrap-anywhere"><FormattedText text={q.text || kind?.label || "Mensagem"} /></span>
       </span>
     </>
   );
@@ -209,7 +209,7 @@ function ImageBody({
           {author}
           <div className="flex flex-wrap items-end">
             {caption && (
-              <p className="whitespace-pre-wrap break-words">
+              <p className="whitespace-pre-wrap wrap-anywhere">
                 <RichText text={caption} term={term} />
               </p>
             )}
@@ -538,7 +538,7 @@ export function MessageBubble({
 
         {m.kind === "text" && (
           <div className="flex flex-wrap items-end">
-            <p className="whitespace-pre-wrap break-words">
+            <p className="whitespace-pre-wrap wrap-anywhere">
                 {renderText ? renderText(m) : <RichText text={m.text} term={term} />}
             </p>
             <Meta m={m} />
@@ -548,7 +548,7 @@ export function MessageBubble({
         {m.kind === "conversation" && (
           <div className="flex flex-col gap-1 pt-1">
             {renderCard?.(m)}
-            {m.caption && <p className="whitespace-pre-wrap break-words pt-1"><RichText text={m.caption} term={term} /></p>}
+            {m.caption && <p className="whitespace-pre-wrap wrap-anywhere pt-1"><RichText text={m.caption} term={term} /></p>}
             <Meta m={m} />
           </div>
         )}
@@ -577,7 +577,7 @@ export function MessageBubble({
           <div className="flex flex-col">
             <DocumentCard m={m} onOpen={onOpenPdf} term={term} />
             {/* w-0 min-w-full: a legenda quebra na largura do cartão em vez de alargar o balão. */}
-            {m.caption && !hideCaption && <p className="w-0 min-w-full whitespace-pre-wrap break-words px-2 pt-1.5"><RichText text={m.caption} term={term} /></p>}
+            {m.caption && !hideCaption && <p className="w-0 min-w-full whitespace-pre-wrap wrap-anywhere px-2 pt-1.5"><RichText text={m.caption} term={term} /></p>}
             <div className="flex px-1.5 pb-0.5 pt-1">
               <Meta m={m} />
             </div>
@@ -592,7 +592,7 @@ export function MessageBubble({
             <p className="flex items-center gap-1.5 italic opacity-80">
               <Ban className="size-3.5" /> {m.label} — ainda não exibido no ChatHM
             </p>
-            {m.text && <p className="w-full whitespace-pre-wrap break-words">{m.text}</p>}
+            {m.text && <p className="w-full whitespace-pre-wrap wrap-anywhere">{m.text}</p>}
             <Meta m={m} />
           </div>
         )}

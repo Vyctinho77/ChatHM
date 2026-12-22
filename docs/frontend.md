@@ -118,6 +118,9 @@ O build normal não inclui esse código (a condição `import.meta.env.VITE_DEMO
   “Solte para enviar” e abre a mesma prévia de anexos de “Anexar” (até 10 arquivos de 25 MB; jpeg/png/webp vão como foto, o
   resto como documento). Se não dá para enviar (outra pessoa atende, encerrado, adiado), o aviso diz o motivo. Soltar fora do
   chat ou em pasta nunca abre o arquivo no navegador; pasta e arquivo vazio mostram aviso.
+- **Quem está atendendo** (`useBriefNotice.ts`): o aviso sob o cabeçalho aparece ao abrir a conversa e quando muda quem atende, e se
+  recolhe sozinho em 4 segundos (com o mouse ou o foco nele, espera). A seta no cabeçalho mostra de novo.
+- **Texto comprido sem espaços** (chave de NFS-e, código): quebra dentro do balão (`wrap-anywhere`); a conversa nunca rola para o lado.
 - **Colar arquivos** (`pastedFiles.ts`): Ctrl+V no chat abre a prévia de anexos com o cursor já na legenda (no celular não, para o
   teclado não cobrir a prévia). Com a prévia aberta, cada Ctrl+V junta mais arquivos à seleção (até 10), e texto colado vai para a
   legenda. Digitar depois de clicar numa miniatura também continua a legenda. Ao fechar, o cursor volta para a caixa de mensagem.

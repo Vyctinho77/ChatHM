@@ -15,6 +15,7 @@ import { badgeText } from "@/features/teamthread/text";
 import { AssigneeChip } from "./AssigneeChip";
 import { PersonName } from "@/features/team/PersonName";
 import { DropOverlay } from "./DropOverlay";
+import { useBriefNotice } from "./useBriefNotice";
 import { useFileDrop } from "./useFileDrop";
 import { cn } from "@/lib/cn";
 import { formatDayDivider, formatTime, sameDay } from "@/lib/format";
@@ -118,7 +119,8 @@ export function ChatPanel({
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [incoming, setIncoming] = useState<{ id: number; files: File[] } | null>(null);
   const [dropProblem, setDropProblem] = useState("");
-  const [statusExpanded, setStatusExpanded] = useState(true);
+  // Aparece ao abrir a conversa e quando muda quem atende; depois de alguns segundos vira só a seta no cabeçalho.
+  const attendance = useBriefNotice(`${c.id}:${c.assignee?.id ?? ""}`);
   // Muda ao devolver um texto recusado ao campo de mensagem (remonta o Composer).
   const [composerKey, setComposerKey] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
@@ -456,8 +458,8 @@ export function ChatPanel({
         </button>
         </div>
         <div className="ml-auto flex shrink-0 items-center">
-          {showAttendanceStatus && !statusExpanded && (
-            <IconButton label="Mostrar status do atendimento" aria-expanded={false} onClick={() => setStatusExpanded(true)}>
+          {showAttendanceStatus && !attendance.open && (
+            <IconButton label="Mostrar status do atendimento" aria-expanded={false} onClick={attendance.show}>
               <ChevronDown className="size-4" />
             </IconButton>
           )}
@@ -584,13 +586,17 @@ export function ChatPanel({
           </Menu>
         </div>
         <AnimatePresence initial={false}>
-          {showAttendanceStatus && statusExpanded && (
+          {showAttendanceStatus && attendance.open && (
             <motion.button
               key="attendance-status"
               type="button"
               aria-label="Recolher status do atendimento"
               aria-expanded={true}
-              onClick={() => setStatusExpanded(false)}
+              onClick={attendance.hide}
+              onPointerEnter={(e) => { if (e.pointerType === "mouse") attendance.hold(true); }}
+              onPointerLeave={() => attendance.hold(false)}
+              onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) attendance.hold(true); }}
+              onBlur={() => attendance.hold(false)}
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -648,7 +654,7 @@ export function ChatPanel({
       <div className="relative min-h-0 flex-1">
       {/* overflow-anchor: none — a posição ao carregar o histórico antigo é corrigida à mão (anchorHeight); com a âncora automática
           do navegador ligada as duas correções se somavam e a lista pulava para o fim antes de voltar. */}
-      <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto px-3 py-3 sm:px-4 [overflow-anchor:none]">
+      <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden px-3 py-3 sm:px-4 [overflow-anchor:none]">
         {isPending && <ChatSkeleton />}
         <motion.div
           className="flex flex-col gap-2"
