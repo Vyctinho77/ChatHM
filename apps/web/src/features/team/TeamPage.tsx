@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 import { ChevronDown, Copy, EllipsisVertical, Eye, EyeOff, KeyRound, Pencil, Plus, RefreshCw, ShieldCheck, Smartphone, Trash2, UserPlus, UsersRound, X } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { Menu, MenuItem } from "@/components/Menu";
-import { Page, PageHeader } from "@/components/list";
+import { Page, PageHeader, SegmentedTabs } from "@/components/list";
 import { ListSkeleton } from "@/components/Skeleton";
 import { Alert, Button, Field, IconButton, Modal, Spinner } from "@/components/ui";
 import { ApiError, errorMessage, type FieldErrors } from "@/lib/api";
@@ -66,30 +66,10 @@ export function TeamPage() {
           <KeyRound className="size-4 text-muted" /> Acesso da equipe
         </Button>
       ) : undefined} />
-      <div className="px-4 py-6 sm:px-5">
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
+      <div className="mx-auto max-w-4xl px-4 py-5 sm:px-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-4">
         {isAdmin ? (
-          <div role="tablist" aria-label="Gerenciar equipe" className="inline-flex gap-1 rounded-xl bg-hover p-1">
-            {(
-              [
-                ["members", "Pessoas"],
-                ["teams", "Equipes"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                role="tab"
-                aria-selected={tab === k}
-                onClick={() => setTab(k)}
-                className={cn(
-                  "rounded-lg px-4 py-2 text-[13px] font-medium transition-colors",
-                  tab === k ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs label="Gerenciar equipe" value={tab} options={[["members", "Pessoas"], ["teams", "Equipes"]]} onChange={setTab} />
         ) : <p className="text-sm text-muted">Minhas equipes</p>}
         {isAdmin && (
           <Button className="ml-auto h-9" onClick={() => tab === "members" ? setInviting(true) : setCreatingTeam(true)}>
@@ -98,7 +78,7 @@ export function TeamPage() {
           </Button>
         )}
         </div>
-        <div className="mx-auto max-w-5xl">
+        <div>
           {isAdmin && tab === "members" ? <PeopleTab creating={inviting} onCloseCreate={() => setInviting(false)} /> : <TeamsTab isAdmin={isAdmin} canEditMembers={isAdmin || isManager} creating={creatingTeam} onCloseCreate={() => setCreatingTeam(false)} />}
         </div>
       </div>
@@ -125,8 +105,8 @@ function PeopleTab({ creating, onCloseCreate }: { creating: boolean; onCloseCrea
       {users.isError && <Alert>{errorMessage(users.error)}</Alert>}
       <ul className="divide-y divide-line">
         {users.data?.map((u) => (
-          <li key={u.id} className={cn("flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:gap-3", !u.isActive && "opacity-60")}>
-            <div className="flex min-w-0 flex-1 items-center gap-3">
+          <li key={u.id} className={cn("flex flex-col gap-2 py-3 md:flex-row md:items-center md:gap-3", !u.isActive && "opacity-60")}>
+            <div className="flex min-w-0 flex-1 items-center gap-3 md:contents">
               <Avatar name={u.name} />
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 font-medium">

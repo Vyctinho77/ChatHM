@@ -18,7 +18,7 @@ export const secondaryNav: NavItem[] = [
   { to: "/equipe", label: "Equipe", icon: UsersRound },
   { to: "/integracoes/mcp", label: "MCP", icon: Plug },
   { to: "/automacao", label: "Envios automáticos", icon: AiIcon, roles: ["admin"] },
-  { to: "/whatsapp", label: "Conectar", icon: WhatsAppIcon, roles: ["admin"] },
+  { to: "/whatsapp", label: "WhatsApp", icon: WhatsAppIcon, roles: ["admin"] },
 ];
 
 export const settingsNav: NavItem = { to: "/configuracoes", label: "Configurações", icon: Settings };

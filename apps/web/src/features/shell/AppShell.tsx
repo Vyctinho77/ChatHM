@@ -1,5 +1,5 @@
 import { safeStorage } from "@/lib/storage";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Outlet } from "react-router";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
 import { useMediaQuery } from "@/lib/theme";
@@ -23,6 +23,12 @@ export function AppShell({ me }: { me: Me }) {
   const desktop = useMediaQuery("(min-width: 1024px)");
   const [drawer, setDrawer] = useState(false);
   useRealtime(!DEMO);
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer]);
   const layout = useDefaultLayout({ id: "chathm-shell", storage: safeStorage });
 
   return (

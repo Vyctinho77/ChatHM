@@ -16,7 +16,7 @@ export function GettingStarted() {
   if (!isAdmin) return null;
 
   const steps = [
-    { done: connection.data?.state === "connected", title: "WhatsApp conectado", to: "/whatsapp" },
+    { done: connection.data?.state === "connected", title: "Conectar o WhatsApp", to: "/whatsapp" },
     { done: (teams.data?.length ?? 0) > 0, title: "Criar equipes", to: "/equipe?aba=equipes" },
     { done: (segments.data?.length ?? 0) > 0, title: "Definir segmentos", to: "/filas/configurar" },
     { done: (users.data?.length ?? 0) > 1, title: "Enviar o token à equipe", to: "/equipe" },

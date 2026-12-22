@@ -38,7 +38,7 @@ export function ThemeSwitcher({ className }: { className?: string }) {
           onClick={() => choose(value)}
           className={cn(
             "inline-flex size-7 items-center justify-center rounded-md text-muted transition-colors hover:text-fg",
-            theme === value && "bg-hover text-fg shadow-sm",
+            theme === value && "bg-panel text-brand-ink shadow-sm",
           )}
         >
           <Icon className="size-3.5" />

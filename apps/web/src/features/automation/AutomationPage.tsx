@@ -5,6 +5,7 @@ import { Alert, Button, Field, IconButton } from "@/components/ui";
 import { ProviderLogo } from "@/components/ProviderLogo";
 import { FormattedText } from "@/components/FormattedText";
 import { AiIcon } from "@/components/AiIcon";
+import { Page, PageHeader } from "@/components/list";
 import { InfoTip } from "@/components/InfoTip";
 import { providerLabel } from "@/lib/providers";
 import { Skeleton } from "@/components/Skeleton";
@@ -66,21 +67,17 @@ export function AutomationPage() {
   const pause = useMutation({ mutationFn: (paused: boolean) => post<void>("/automation/pause", { paused, reason: paused ? "Pausado pelo administrador" : "" }), onSuccess: inv });
   const o = ov.data;
   return (
-    <div className="h-full overflow-y-auto bg-app">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line px-4 py-4 sm:px-6">
-        <div>
-          <div className="flex items-center gap-1.5">
-            <h1 className="text-xl font-semibold">Envios automáticos</h1>
-            <InfoTip title="Envios automáticos">Acompanhe os avisos da IA e defina como cada assunto pode enviar. Horários e regras são sempre aplicados pelo servidor.</InfoTip>
-          </div>
-        </div>
-        {o && (
+    <Page>
+      <PageHeader
+        title="Envios automáticos"
+        info={<InfoTip title="Envios automáticos">Acompanhe os avisos da IA e defina como cada assunto pode enviar. Horários e regras são sempre aplicados pelo servidor.</InfoTip>}
+        actions={o && (
           <Button variant={o.paused ? "primary" : "ghost"} loading={pause.isPending} onClick={() => pause.mutate(!o.paused)}>
             {o.paused ? <><Play className="size-4" />Retomar envios</> : <><Pause className="size-4" />Pausar tudo</>}
           </Button>
         )}
-      </header>
-      <div className="mx-auto max-w-4xl px-4 py-5 sm:px-8">
+      />
+      <div className="mx-auto max-w-4xl px-4 py-5 sm:px-6">
         {pause.error && <div className="mb-3"><Alert>{errorMessage(pause.error)}</Alert></div>}
         {ov.isError && <div className="mb-3"><Alert>Não foi possível carregar o resumo. <button className="underline" onClick={() => void ov.refetch()}>Tentar novamente</button></Alert></div>}
         {DEMO && <p className="text-sm text-muted">Os envios automáticos não estão disponíveis nesta demonstração.</p>}
@@ -95,7 +92,7 @@ export function AutomationPage() {
             ))}
           </dl>
         )}
-        <div role="tablist" aria-label="Envios automáticos" className="sticky top-0 z-10 mt-2 flex gap-2 overflow-x-auto border-b border-line bg-app [scrollbar-width:none] sm:gap-4">
+        <div role="tablist" aria-label="Envios automáticos" className="sticky top-14 z-10 mt-2 flex gap-2 overflow-x-auto border-b border-line bg-panel [scrollbar-width:none] sm:gap-4">
           {TABS.map(([k, label]) => (
             <button key={k} id={`automation-tab-${k}`} role="tab" tabIndex={tab === k ? 0 : -1} aria-controls="automation-panel" aria-selected={tab === k} onClick={() => setTab(k)} onKeyDown={(e) => {
               const i = TABS.findIndex(([key]) => key === k);
@@ -108,15 +105,15 @@ export function AutomationPage() {
           ))}
         </div>
         <div id="automation-panel" role="tabpanel" aria-labelledby={`automation-tab-${tab}`} className="py-5">
-          {tab === "aprovar" && <SendList status="pending_approval" approval />}
-          {tab === "fila" && <SendList status="" />}
+          {!DEMO && tab === "aprovar" && <SendList status="pending_approval" approval />}
+          {!DEMO && tab === "fila" && <SendList status="" />}
           {tab === "assuntos" && <Categories />}
           {tab === "cobrancas" && <Charges />}
           {tab === "controles" && <Controls />}
           {tab === "docs" && <Documents />}
         </div>
       </div>
-    </div>
+    </Page>
   );
 }
 

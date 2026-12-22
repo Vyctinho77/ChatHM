@@ -199,7 +199,7 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
         </label>
       </div>
 
-      <div role="tablist" aria-label="Filtros" className="flex gap-0.5 overflow-x-auto px-2 py-2.5 [scrollbar-width:none]">
+      <div role="tablist" aria-label="Filtros" className="flex gap-0.5 overflow-x-auto px-2 py-2.5 [mask-image:linear-gradient(to_right,transparent,black_8px,black_calc(100%-8px),transparent)] [scrollbar-width:none]">
         {chips.map((c) => (
           <button
             key={c.key}
@@ -208,12 +208,12 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
             aria-label={isPending ? c.label : `${c.label}: ${contactCountLabel(tabCounts[c.key].contacts)}${tabCounts[c.key].unread ? `, ${tabCounts[c.key].unread} com mensagens não lidas` : ""}`}
             onClick={() => setFilter(c.key)}
             className={cn(
-              "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs transition-colors",
+              "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-1.5 text-xs transition-colors",
               filter === c.key ? "font-semibold text-brand-ink" : "text-muted hover:bg-hover hover:text-fg",
             )}
           >
             {c.label}
-            {!isPending && c.showCount && <span aria-hidden="true" title={contactCountLabel(tabCounts[c.key].contacts)} className="text-[10px] tabular-nums text-muted">{tabCounts[c.key].contacts}</span>}
+            {!isPending && c.showCount && tabCounts[c.key].contacts > 0 && <span aria-hidden="true" title={contactCountLabel(tabCounts[c.key].contacts)} className="text-[10px] tabular-nums text-muted">{tabCounts[c.key].contacts}</span>}
             {!isPending && tabCounts[c.key].unread > 0 && <span aria-hidden="true" title={`${contactCountLabel(tabCounts[c.key].unread)} com mensagens novas`} className="size-1.5 shrink-0 rounded-full bg-unread" />}
           </button>
         ))}
@@ -337,7 +337,7 @@ const ConversationRow = memo(function ConversationRow({
               {c.tags.length > 1 && <span title={c.tags.slice(1).join(", ")} aria-label={`Outras etiquetas: ${c.tags.slice(1).join(", ")}`} className="shrink-0 text-[10px] font-medium text-muted">+{c.tags.length - 1}</span>}
             </div>
             {last && (
-              <span className={cn("ml-auto shrink-0 text-[11px] tabular-nums", unread ? "font-semibold text-unread" : "text-muted")}>
+              <span className={cn("ml-auto shrink-0 text-[11px] tabular-nums", unread ? "font-semibold text-brand-ink" : "text-muted")}>
                 {formatListTime(last.sentAt)}
               </span>
             )}

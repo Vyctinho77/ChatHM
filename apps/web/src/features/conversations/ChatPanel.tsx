@@ -313,13 +313,14 @@ export function ChatPanel({
   return (
     <section aria-label={`Conversa com ${c.contact.name}`} className="chat-wallpaper relative flex h-full min-w-0 flex-col" {...dropHandlers}>
       {dragging && <DropOverlay blocked={dropBlocked} />}
-      <header className="relative flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-panel px-2.5">
+      {/* O cabeçalho se adapta à largura do painel (não da tela): estreito, as ações vão para o menu ⋮ e os selos descem para baixo do nome. */}
+      <header className="@container relative z-10 flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-panel px-2.5">
         {onBack && (
           <IconButton label="Voltar para a lista" onClick={onBack}>
             <ArrowLeft className="size-5" />
           </IconButton>
         )}
-        <div className="flex min-w-0 items-center gap-1 pl-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1 pl-1">
         <ViewableAvatar name={c.contact.name} src={c.contact.avatarUrl} group={c.contact.kind === "group"} />
         <button
           type="button"
@@ -329,8 +330,9 @@ export function ChatPanel({
           className="flex min-w-0 items-center gap-2.5 rounded-lg py-1 pl-1.5 pr-2.5 text-left hover:bg-hover"
         >
           <span className="min-w-0">
-            <span className="flex min-w-0 items-center gap-2">
+            <span className="flex min-w-0 flex-col @xl:flex-row @xl:items-center @xl:gap-2">
               <span className="truncate text-[13.5px] font-semibold">{contactTitle}</span>
+              <span className={cn("min-w-0 items-center gap-1.5 @xl:flex @xl:shrink-0", typing ? "hidden" : "flex")}>
               <span
                 title={
                   c.classification === "conflict"
@@ -352,17 +354,19 @@ export function ChatPanel({
                   + {c.participants.map((p) => (p.id === actions.me.id ? "você" : p.name.trim().split(/\s+/)[0])).join(", ")}
                 </span>
               )}
+              </span>
             </span>
             {typing && <TypingIndicator announce className="text-[11.5px]" />}
           </span>
         </button>
         </div>
-        <div className="ml-auto flex items-center">
+        <div className="ml-auto flex shrink-0 items-center">
           {showAttendanceStatus && !statusExpanded && (
             <IconButton label="Mostrar status do atendimento" aria-expanded={false} onClick={() => setStatusExpanded(true)}>
               <ChevronDown className="size-4" />
             </IconButton>
           )}
+          <div className="hidden items-center @xl:flex">
           {!closed && (
             <IconButton
               label="Transferir conversa"
@@ -400,6 +404,7 @@ export function ChatPanel({
               <Clock3 className="size-5" />
             </IconButton>
           )}
+          </div>
           <IconButton
             label="Pesquisar na conversa"
             active={search !== null}
@@ -408,6 +413,7 @@ export function ChatPanel({
             <Search className="size-5" />
           </IconButton>
           <Menu
+            className="min-w-64"
             trigger={({ toggle }) => (
               <IconButton label="Mais opções" onClick={toggle}>
                 <EllipsisVertical className="size-5" />
@@ -442,6 +448,9 @@ export function ChatPanel({
                   onClick={() => (actions.close(c.id), close())}
                 >
                   Encerrar atendimento
+                </MenuItem>
+                <MenuItem icon={<Clock3 />} disabled={!canClose} onClick={() => (setSnoozeOpen(true), close())}>
+                  {c.snoozedUntil ? "Alterar adiamento…" : "Adiar atendimento…"}
                 </MenuItem>
               </>
             )}

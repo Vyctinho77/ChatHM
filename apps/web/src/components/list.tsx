@@ -10,12 +10,13 @@ import { IconButton } from "./ui";
 
 /** Tela inteira com rolagem; o cabeçalho (PageHeader) fica fixo no topo. */
 export function Page({ children }: { children: ReactNode }) {
-  return <div className="h-full overflow-y-auto bg-panel">{children}</div>;
+  return <div className="h-full scroll-pt-14 overflow-y-auto bg-panel">{children}</div>;
 }
 
-export function PageHeader({ title, onBack, actions }: { title: string; onBack?: () => void; actions?: ReactNode }) {
+/** Cabeçalho único de todas as telas. `info` recebe um InfoTip, ao lado do título. */
+export function PageHeader({ title, info, onBack, actions }: { title: string; info?: ReactNode; onBack?: () => void; actions?: ReactNode }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-line bg-panel/95 backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-line bg-panel/95 backdrop-blur">
       <div className="flex h-14 items-center gap-1 px-2 sm:px-3">
         {onBack && (
           <IconButton label="Voltar" onClick={onBack}>
@@ -23,6 +24,7 @@ export function PageHeader({ title, onBack, actions }: { title: string; onBack?:
           </IconButton>
         )}
         <h1 className={cn("truncate text-[17px] font-semibold", onBack ? "pl-1" : "pl-2")}>{title}</h1>
+        {info}
         {actions && <div className="ml-auto flex items-center">{actions}</div>}
       </div>
     </header>
@@ -31,6 +33,29 @@ export function PageHeader({ title, onBack, actions }: { title: string; onBack?:
 
 export function PageBody({ children }: { children: ReactNode }) {
   return <div className="mx-auto max-w-2xl pb-12">{children}</div>;
+}
+
+/** Alternador de abas de uma tela (ex.: Pessoas / Equipes). */
+export function SegmentedTabs<K extends string>({ label, value, options, onChange }: { label: string; value: K; options: readonly (readonly [K, string])[]; onChange: (key: K) => void }) {
+  return (
+    <div role="tablist" aria-label={label} className="inline-flex gap-1 rounded-xl bg-hover p-1">
+      {options.map(([key, text]) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={value === key}
+          onClick={() => onChange(key)}
+          className={cn(
+            "rounded-lg px-4 py-1.5 text-[13px] font-medium transition-colors",
+            value === key ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg",
+          )}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** Grupo de linhas com título curto em verde (opcional) e uma nota discreta no fim. */

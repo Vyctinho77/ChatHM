@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Alert, Button, Field, IconButton, Modal } from "@/components/ui";
+import { Page, PageHeader } from "@/components/list";
 import { ListSkeleton } from "@/components/Skeleton";
 import { ApiError, errorMessage, type FieldErrors } from "@/lib/api";
 import { useMe } from "@/features/auth/api";
@@ -25,10 +26,10 @@ export function TagsPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto bg-app">
-      <div className="mx-auto max-w-2xl px-4 py-6 sm:px-8">
-        <h1 className="text-xl font-semibold">Etiquetas</h1>
-        <p className="mt-1 text-[13px] text-muted">
+    <Page>
+      <PageHeader title="Etiquetas" />
+      <div className="mx-auto max-w-2xl px-4 py-5">
+        <p className="text-[13px] text-muted">
           Marcadores simples para organizar conversas (como PENDENTE ou URGENTE). Aplique pelo painel do contato, dentro
           da conversa. Etiquetas não mudam a fila da conversa.
         </p>
@@ -43,7 +44,7 @@ export function TagsPage() {
               placeholder="ex.: RETORNO"
               onChange={(e) => setName(e.target.value)}
             />
-            <Button type="submit" loading={create.isPending} disabled={!name.trim()}>
+            <Button type="submit" className="h-9" loading={create.isPending} disabled={!name.trim()}>
               <Plus className="size-4" /> Criar
             </Button>
           </form>
@@ -56,7 +57,7 @@ export function TagsPage() {
           <ul className="divide-y divide-line border-y border-line">
             {tags.data?.length === 0 && <li className="px-4 py-6 text-center text-[13px] text-muted">Nenhuma etiqueta cadastrada.</li>}
             {tags.data?.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 px-4 py-2.5">
+              <li key={t.id} className="flex items-center gap-3 py-2.5">
                 <span className="rounded-full border border-line px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide">
                   {t.name}
                 </span>
@@ -86,7 +87,7 @@ export function TagsPage() {
 
       {editing && <RenameModal tag={editing} onClose={() => setEditing(null)} />}
       {deleting && <DeleteModal tag={deleting} onClose={() => setDeleting(null)} />}
-    </div>
+    </Page>
   );
 }
 

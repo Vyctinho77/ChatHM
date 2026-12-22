@@ -53,7 +53,7 @@ export function AgendaPage() {
         <PageHeader
           title="Agenda"
           actions={
-            <Button variant="secondary" disabled={isPending || !!error || teamNames.length === 0} onClick={(e) => show({ type: "form", date: todayISO }, e.currentTarget)}>
+            <Button disabled={isPending || !!error || teamNames.length === 0} onClick={(e) => show({ type: "form", date: todayISO }, e.currentTarget)}>
               <Plus className="size-4" /> Novo
             </Button>
           }

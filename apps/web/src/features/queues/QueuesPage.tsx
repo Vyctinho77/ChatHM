@@ -59,7 +59,7 @@ export function QueuesPage() {
   return (
     <Page>
       <PageHeader
-        title="Filas"
+        title="Filas / Segmentos"
         actions={
           isAdmin && (
             <IconButton label="Configurar filas" onClick={() => navigate("/filas/configurar")}>

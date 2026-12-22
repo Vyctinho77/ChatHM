@@ -28,6 +28,10 @@ src/
   Em telas ≥1280px vira uma coluna; em telas menores sobrepõe o chat sem desmontá-lo.
 - Rascunhos ficam por conversa (sessionStorage): sobrevivem à troca de conversa e ao abrir/fechar o painel.
 - Abaixo de 1024px o menu vira gaveta (☰); abaixo de 768px lista e chat se alternam (botão voltar).
+- Toda tela (fora Conversas) usa `Page` + `PageHeader` de `components/list.tsx`: mesmo fundo, altura e título; a ajuda vai em
+  `info` e os botões em `actions`. Duas abas dentro da tela usam `SegmentedTabs`.
+- O cabeçalho do chat reage à largura do painel (container query), não da tela: abaixo de 576px as ações vão para o menu ⋮ e
+  os selos descem para baixo do nome.
 - Tema claro / escuro / sistema: tokens CSS em `index.css` (`bg-panel`, `text-muted`, `bg-out`…),
   aplicado antes do primeiro paint e salvo no usuário (`PATCH /me/preferences`).
 
