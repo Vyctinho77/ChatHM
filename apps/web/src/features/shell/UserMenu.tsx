@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronsUpDown, LogOut, Palette, PenLine } from "lucide-react";
+import { ChevronsUpDown, LogOut, Palette, PenLine } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { Menu, MenuItem } from "@/components/Menu";
 import { logout, useSetMe, type Me } from "@/features/auth/api";
@@ -35,10 +35,10 @@ export function UserMenu({ me }: { me: Me }) {
           onClick={toggle}
           aria-expanded={open}
           aria-haspopup="menu"
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition-colors hover:bg-hover"
+          className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-hover"
         >
           <Avatar name={me.user.name} size="sm" className="size-8 bg-selected text-brand-ink" />
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex min-w-0 flex-1 flex-col">
             <span className="block truncate text-[13px] font-semibold leading-4">{me.user.name}</span>
             <span className="block truncate text-[11px] leading-4 text-muted">{roleLabel[me.user.role]}</span>
           </span>

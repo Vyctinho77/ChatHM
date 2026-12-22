@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, Square } from "lucide-react";
+import { Mic, Square } from "@/components/icons";
 import { Alert, Button } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { openVoiceCapture, recordingError, type VoiceCapture } from "@/features/conversations/voiceCapture";

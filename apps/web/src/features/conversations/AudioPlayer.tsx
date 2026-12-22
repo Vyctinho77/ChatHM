@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Mic, Pause, Play } from "lucide-react";
+import { Mic, Pause, Play } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
 import { formatDuration, formatTime } from "@/lib/format";
@@ -11,8 +11,8 @@ const DEMO = import.meta.env.VITE_DEMO === "1";
 
 /**
  * Player de mensagem de voz: foto de quem enviou com o ícone de microfone, play e barras finas, tudo
- * centralizado na altura do meio da foto. Recebido: foto à esquerda, verde enquanto não ouvido, azul depois
- * de ouvido (guardado neste navegador). Enviado: foto à direita, cor neutra.
+ * centralizado na altura do meio da foto. A foto fica do lado de dentro da conversa: à direita no recebido (microfone verde
+ * enquanto não ouvido, azul depois de ouvido, guardado neste navegador) e à esquerda no enviado (cor neutra).
  * Com `url` usa <audio>. Sem arquivo: na demonstração simula a reprodução; no app real o áudio
  * fica indisponível até o download (Fase 4).
  */
@@ -141,7 +141,7 @@ export function AudioPlayer({
   const avatar = (
     <span className="relative h-10 shrink-0" title={status}>
       <Avatar name={avatarName} src={avatarSrc} group={group} size="md" />
-      <span className={cn("absolute -bottom-0.5 -right-0.5 flex size-[18px] items-center justify-center rounded-full bg-in ring-2", tone.ring)}>
+      <span className={cn("absolute -bottom-0.5 flex size-[18px] items-center justify-center rounded-full bg-in ring-2", outgoing ? "-right-1.5" : "-left-1.5", tone.ring)}>
         <Mic className={cn("size-3", outgoing ? (playedAt ? "text-audio-heard" : "text-out") : tone.text)} strokeWidth={2.75} aria-hidden />
       </span>
       <span className="sr-only">{status}</span>
@@ -149,8 +149,8 @@ export function AudioPlayer({
   );
 
   return (
-    <div className="flex w-60 min-w-0 max-w-full items-start gap-2 py-0.5">
-      {!outgoing && avatar}
+    <div className="flex w-72 min-w-0 max-w-full items-start gap-2 py-0.5">
+      {outgoing && avatar}
       <div className="flex h-10 shrink-0 items-center">
         <button
           type="button"
@@ -206,7 +206,7 @@ export function AudioPlayer({
           {metadata}
         </div>
       </div>
-      {outgoing && avatar}
+      {!outgoing && avatar}
     </div>
   );
 }

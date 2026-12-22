@@ -538,8 +538,12 @@ func sortAwaiting(all []conversations.Conversation) {
 	})
 }
 
-// awaitingSince: quando o cliente escreveu a última mensagem (a conversa espera resposta nossa); nil se a última foi nossa.
+// awaitingSince: desde quando o cliente espera resposta nossa (a primeira mensagem sem resposta: insistir não o manda para o
+// fim da fila); nil se a última mensagem foi nossa. Sem WaitingSince (histórico importado), vale a última mensagem dele.
 func awaitingSince(c conversations.Conversation) *time.Time {
+	if c.WaitingSince != nil {
+		return c.WaitingSince
+	}
 	if len(c.LastMessage) == 0 || str(c.LastMessage["direction"]) != "in" {
 		return nil
 	}

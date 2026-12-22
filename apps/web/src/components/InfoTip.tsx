@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Info } from "lucide-react";
+import { Info } from "@/components/icons";
 import { cn } from "@/lib/cn";
 
 const WIDTH = 320; // largura máxima do balão (px)

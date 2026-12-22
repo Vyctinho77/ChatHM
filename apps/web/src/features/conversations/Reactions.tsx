@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Flag, Hash, Lightbulb, PawPrint, Plane, Plus, Search, Smile, Trophy, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Flag, Hash, Lightbulb, PawPrint, Plane, Plus, Search, Smile, Trophy, UtensilsCrossed, type IconComponent } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { loadEmojis, recentEmojis, rememberEmoji, searchEmojis, type EmojiCategory } from "./emojiData";
 import { EMOJI_FONT, ensureEmojiFont } from "./emojiFont";
@@ -38,7 +38,7 @@ export function QuickReactions({ current, onPick, onMore }: { current?: string; 
   );
 }
 
-const TAB_ICONS: Record<string, LucideIcon> = {
+const TAB_ICONS: Record<string, IconComponent> = {
   smileys: Smile,
   animals: PawPrint,
   food: UtensilsCrossed,

@@ -170,17 +170,21 @@ Todas as rotas respeitam a visibilidade por equipe ([`queues.md`](queues.md)); o
 
 | Método | Rota | Corpo | Resposta |
 |---|---|---|---|
-| GET | `/conversations` | — | `200 {conversations: Conversation[]}` (até 300, mais recentes primeiro) |
+| GET | `/conversations` | — | `200 {conversations: Conversation[]}` (300 mais recentes + 300 que esperam resposta há mais tempo + 300 adiadas; mais recentes primeiro, a tela ordena a fila por `waitingSince`) |
 | GET | `/conversations/{id}` | — | `200 Conversation` · `404` |
-| GET | `/conversations/{id}/messages` | — | `200 {messages: Message[]}` (até 300 mais recentes, em ordem cronológica) |
+| GET | `/conversations/{id}/messages` | — | `200 {messages: Message[], hasMore: boolean}` (até 300 mais recentes, em ordem cronológica; `?limit=` e `?before=<sentAt RFC 3339>` paginam para trás: a tela abre com `limit=50` e o "carregar mais" pede as anteriores; `hasMore` diz se ainda há mais antigas) |
 | POST | `/conversations/{id}/messages` | `{id?: uuid, text}` | `201 Message` (nova) · `200 Message` (repetição) · `409 conversation_taken` · `409 conversation_closed` · `409 id_conflict` · `422` · `503 whatsapp_unavailable` |
 | POST | `/conversations/{id}/read` | — | `204` |
 | POST | `/conversations/{id}/close` | `{scope?: "all" \| "me", passTo?, shareReminder?}` (opcional; sem corpo = `all`) | `204` (`all`: responsável, gestor ou admin; `me`: responsável ou participante, que sai e passa o atendimento; idempotente) · `403` · `403 not_involved` · `422` |
+| POST | `/conversations/{id}/reopen` | — | `204` (desfaz um encerramento de até 2 min; quem pode encerrar; idempotente) · `403` · `409 reopen_expired` · `409 conversation_reopened` (o cliente já abriu outro) |
 | POST | `/conversations/{id}/transfer` | `{userId}` | `204` (responsável, admin ou conversa sem responsável) · `409 conversation_taken` · `409 conversation_closed` · `422` (pessoa inexistente/desativada) |
 | GET | `/people` | — | `200 {people: {id, name, role, teams: string[]}[]}` — usuários ativos (qualquer autenticado; sem e-mail) |
 | PUT | `/conversations/{id}/tags/{tagId}` | — | `204` (idempotente) · `404 tag_not_found` |
 | DELETE | `/conversations/{id}/tags/{tagId}` | — | `204` |
 | PATCH | `/contacts/{id}` | `{name?, company?, note?}` | `204` · `422` |
+
+`Conversation.waitingSince` é o horário da primeira mensagem do cliente ainda sem resposta (ausente se já respondida); mensagens
+seguintes não reiniciam a contagem, histórico importado não conta e envio que falhou não vale como resposta.
 
 Conversas **encerradas não aparecem** em `GET /conversations` (o detalhe por id continua funcionando) e o servidor
 publica `conversation.removed`. Quando o cliente volta, abre-se um novo atendimento (reclassificado). `GET .../messages`
@@ -230,7 +234,7 @@ e os anexos, encerra todas as sessões e responde `{installCode}` (uso único, m
 | GET | `/search?q=` | — | `200 {contacts: ContactRecord[], messages: MessageHit[]}` (mín. 2 caracteres) |
 | POST | `/contacts/{id}/conversation` | — | `200 Conversation` · `409 conversation_taken` · `404` |
 | POST | `/conversations/open` | `{phone, name?}` | `200 Conversation` · `409 conversation_taken` · `422` (telefone inválido) |
-| GET | `/conversations/{id}/messages?limit=` | — | até `limit` (padrão 300, máx. 5000) mensagens mais recentes |
+| GET | `/conversations/{id}/messages?limit=&before=` | — | até `limit` (padrão 300, máx. 5000) mensagens mais recentes, anteriores a `before` se informado; `hasMore` no corpo |
 
 `/search` ignora acentos e maiúsculas, procura em nome/empresa/telefone dos contatos (3+ dígitos casam pedaços do número) e no
 **conteúdo de todas as mensagens** (texto, legendas e nomes de arquivo) de atendimentos que a pessoa pode ver — a mesma regra de visibilidade

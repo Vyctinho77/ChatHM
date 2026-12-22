@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, ScanSearch } from "lucide-react";
+import { CircleCheck, ScanSearch } from "@/components/icons";
 import { Alert, Button, Field, Modal } from "@/components/ui";
 import { errorMessage, fieldErrors, get, post } from "@/lib/api";
 import { describeReport, plural, type DedupeReport } from "./dedupeReport";

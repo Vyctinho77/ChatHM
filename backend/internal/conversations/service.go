@@ -46,12 +46,15 @@ import (
 )
 
 var (
-	ErrNotFound    = errors.New("conversations: não encontrada")
-	ErrClosed      = errors.New("conversations: atendimento encerrado")
-	ErrForbidden   = errors.New("conversations: sem permissão")
-	ErrUnavailable = errors.New("conversations: WhatsApp indisponível")
-	ErrIDConflict  = errors.New("conversations: identificador de mensagem em uso")
-	ErrTagNotFound = errors.New("conversations: etiqueta não encontrada")
+	ErrNotFound = errors.New("conversations: não encontrada")
+	ErrClosed   = errors.New("conversations: atendimento encerrado")
+	// Desfazer o encerramento só vale logo depois dele e enquanto o cliente não abriu outro atendimento.
+	ErrReopenExpired = errors.New("conversations: prazo para reabrir terminou")
+	ErrReopenNewer   = errors.New("conversations: cliente já tem outro atendimento aberto")
+	ErrForbidden     = errors.New("conversations: sem permissão")
+	ErrUnavailable   = errors.New("conversations: WhatsApp indisponível")
+	ErrIDConflict    = errors.New("conversations: identificador de mensagem em uso")
+	ErrTagNotFound   = errors.New("conversations: etiqueta não encontrada")
 )
 
 // TakenError indica que outra pessoa já assumiu o atendimento.
@@ -544,7 +547,10 @@ type Conversation struct {
 	UnreadCount    int        `json:"unreadCount"`
 	Tags           []string   `json:"tags"`
 	LastMessage    Message    `json:"lastMessage,omitempty"`
-	UpdatedAt      time.Time  `json:"updatedAt"`
+	// WaitingSince: primeira mensagem do cliente ainda sem resposta nossa. Insistir não reinicia a contagem;
+	// histórico importado não conta e envio que falhou não vale como resposta.
+	WaitingSince *time.Time `json:"waitingSince,omitempty"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
 }
 
 const messageCols = `m.id, m.conversation_id, m.direction, m.kind, m.body, m.payload, m.status,
@@ -649,10 +655,14 @@ const listQuery = `
 	       s.key, s.name::text,
 	       coalesce((SELECT array_agg(t.name::text ORDER BY t.name) FROM conversation_tags cg
 	                  JOIN tags t ON t.id = cg.tag_id WHERE cg.conversation_id = c.id), '{}'),
-	       lm.id, lm.conversation_id, lm.direction, lm.kind, lm.body, lm.payload, lm.status,
+	       lm.id, lm.conversation_id, lm.direction, lm.kind, lm.body, lm.payload - 'thumb' - 'waveform' - 'quoted' - 'transcript' - 'transcriptState', lm.status,
 	       lm.sent_at, lm.sender_name, lm.delivered_at, lm.read_at, lm.edited_at, lm.deleted_at, lm.sender_user_id::text,
 	       coalesce((SELECT json_agg(json_build_object('id', pu.id, 'name', pu.name) ORDER BY cp.created_at)
-	                  FROM conversation_participants cp JOIN users pu ON pu.id = cp.user_id WHERE cp.conversation_id = c.id), '[]'::json)
+	                  FROM conversation_participants cp JOIN users pu ON pu.id = cp.user_id WHERE cp.conversation_id = c.id), '[]'::json),
+	       (SELECT min(w.sent_at) FROM messages w
+	         WHERE w.conversation_id = c.id AND w.direction = 'in' AND w.payload->>'historical' IS DISTINCT FROM 'true'
+	           AND w.sent_at > coalesce((SELECT max(o.sent_at) FROM messages o
+	                 WHERE o.conversation_id = c.id AND o.direction = 'out' AND o.status IS DISTINCT FROM 'failed'), '-infinity'))
 	  FROM conversations c
 	  JOIN contacts ct ON ct.id = c.contact_id
 	  LEFT JOIN segments s ON s.id = c.segment_id
@@ -682,7 +692,7 @@ func (s *Service) scanConversation(row pgx.Row) (Conversation, error) {
 	err := row.Scan(&c.ID, &c.Status, &c.UnreadCount, &c.UpdatedAt, &c.Classification, &c.SnoozedUntil, &c.AIMuted,
 		&c.Contact.ID, &name, &phone, &waID, &c.Contact.Company, &c.Contact.TaxID, &c.Contact.AsaasID, &c.Contact.Note, &kind, &avatarVer, &c.Contact.Saved,
 		&uID, &uName, &segKey, &segName, &c.Tags,
-		&lm.id, &lm.convID, &lm.dir, &lm.kind, &lm.body, &lm.payload, &lm.status, &lm.sentAt, &lm.sender, &lm.deliveredAt, &lm.readAt, &lm.editedAt, &lm.deletedAt, &lm.senderID, &parts)
+		&lm.id, &lm.convID, &lm.dir, &lm.kind, &lm.body, &lm.payload, &lm.status, &lm.sentAt, &lm.sender, &lm.deliveredAt, &lm.readAt, &lm.editedAt, &lm.deletedAt, &lm.senderID, &parts, &c.WaitingSince)
 	if err != nil {
 		return c, err
 	}
@@ -711,8 +721,25 @@ func (s *Service) scanConversation(row pgx.Row) (Conversation, error) {
 			payload: lm.payload, status: lm.status, sentAt: *lm.sentAt, deliveredAt: lm.deliveredAt, readAt: lm.readAt,
 			editedAt: lm.editedAt, deletedAt: lm.deletedAt, senderID: lm.senderID,
 		}.message()
+		// A lista só mostra uma linha: manda a prévia, não a mensagem inteira (a conversa aberta busca o texto completo).
+		for _, k := range []string{"text", "caption"} {
+			if t, ok := c.LastMessage[k].(string); ok {
+				c.LastMessage[k] = previewText(t)
+			}
+		}
 	}
 	return c, nil
+}
+
+// previewMax: tamanho máximo, em caracteres, do texto da última mensagem na lista de conversas.
+const previewMax = 240
+
+// previewText corta o texto da prévia (sem partir um caractere ao meio).
+func previewText(t string) string {
+	if r := []rune(t); len(r) > previewMax {
+		return string(r[:previewMax]) + "…"
+	}
+	return t
 }
 
 // fetch lê uma conversa sem checar visibilidade (uso interno, p.ex. para publicar eventos).
@@ -724,7 +751,8 @@ func (s *Service) fetch(ctx context.Context, db database.DBTX, id string) (Conve
 	return c, err
 }
 
-// List devolve até 300 conversas ativas e 300 adiadas que o viewer pode ver.
+// List devolve as conversas que o viewer pode ver: as 300 ativas mais recentes, as 300 que esperam resposta há mais
+// tempo (sem elas, o corte por recência esconderia justamente o começo da fila) e 300 adiadas.
 // Conversas encerradas não aparecem: o contato só volta à lista quando manda uma nova
 // mensagem (que abre uma nova conversa). O histórico continua acessível pelo detalhe.
 func (s *Service) List(ctx context.Context, v Viewer) ([]Conversation, error) {
@@ -734,6 +762,11 @@ func (s *Service) List(ctx context.Context, v Viewer) ([]Conversation, error) {
 		WHERE c.status <> 'closed' AND ` + forViewer
 	rows, err := s.db.Query(ctx, listQuery+` WHERE c.id IN ((`+visibleIDs+`
 		AND coalesce(c.snoozed_until, us.snoozed_until) IS NULL ORDER BY c.last_message_at DESC LIMIT 300) UNION ALL (`+visibleIDs+`
+		AND coalesce(c.snoozed_until, us.snoozed_until) IS NULL
+		AND EXISTS (SELECT 1 FROM contacts k WHERE k.id = c.contact_id AND k.kind <> 'group')
+		AND (SELECT w.direction = 'in' AND w.payload->>'historical' IS DISTINCT FROM 'true' FROM messages w
+		      WHERE w.conversation_id = c.id AND w.status IS DISTINCT FROM 'failed' ORDER BY w.sent_at DESC LIMIT 1)
+		ORDER BY c.last_message_at LIMIT 300) UNION ALL (`+visibleIDs+`
 		AND coalesce(c.snoozed_until, us.snoozed_until) IS NOT NULL ORDER BY coalesce(c.snoozed_until, us.snoozed_until) LIMIT 300))
 		ORDER BY c.last_message_at DESC`, v.ID, v.Admin)
 	if err != nil {
@@ -782,6 +815,13 @@ func (s *Service) Get(ctx context.Context, v Viewer, id string) (Conversation, e
 // atendimentos anteriores do mesmo contato, mas só os que o viewer poderia ver: quem
 // atende o cliente que volta enxerga o histórico, sem expor conversas de outras equipes.
 func (s *Service) Messages(ctx context.Context, v Viewer, conversationID string, limit int) ([]Message, error) {
+	out, _, err := s.MessagesPage(ctx, v, conversationID, limit, nil)
+	return out, err
+}
+
+// MessagesPage é Messages com paginação para trás: before (opcional) pede só as anteriores a esse horário, e hasMore diz se ainda
+// existem mensagens mais antigas que as devolvidas (a tela mostra "carregar mais" em vez de baixar o histórico todo de uma vez).
+func (s *Service) MessagesPage(ctx context.Context, v Viewer, conversationID string, limit int, before *time.Time) ([]Message, bool, error) {
 	if limit < 1 || limit > 5000 {
 		limit = 300
 	}
@@ -791,6 +831,7 @@ func (s *Service) Messages(ctx context.Context, v Viewer, conversationID string,
 		_, err := s.Get(ctx, v, conversationID)
 		access <- err
 	}()
+	// Pede uma a mais que o limite só para saber se há anteriores; ela não é devolvida.
 	rows, err := s.db.Query(ctx, `
 		SELECT * FROM (
 		    SELECT `+messageCols+`, m.created_at FROM messages m
@@ -798,16 +839,17 @@ func (s *Service) Messages(ctx context.Context, v Viewer, conversationID string,
 		      LEFT JOIN segments s ON s.id = c.segment_id
 		     WHERE c.contact_id = (SELECT contact_id FROM conversations WHERE id = $3) AND `+forViewer+`
 		       AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.message_id = m.id AND h.user_id = $1)
+		       AND ($5::timestamptz IS NULL OR m.sent_at < $5)
 		     ORDER BY m.sent_at DESC, m.created_at DESC LIMIT $4) x
-		 ORDER BY sent_at, created_at`, v.ID, v.Admin, conversationID, limit)
+		 ORDER BY sent_at, created_at`, v.ID, v.Admin, conversationID, limit+1, before)
 	if aerr := <-access; aerr != nil { // sem acesso: nada do que foi lido é devolvido
 		if err == nil {
 			rows.Close()
 		}
-		return nil, aerr
+		return nil, false, aerr
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	out := []Message{}
@@ -815,12 +857,19 @@ func (s *Service) Messages(ctx context.Context, v Viewer, conversationID string,
 		var r msgRow
 		var createdAt time.Time
 		if err := rows.Scan(append(r.dest(), &createdAt)...); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		r.body = s.openBody(r.body)
 		out = append(out, r.message())
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	hasMore := len(out) > limit
+	if hasMore {
+		out = out[1:] // a mais antiga é a sobra
+	}
+	return out, hasMore, nil
 }
 
 func (s *Service) message(ctx context.Context, id string) (Message, error) {

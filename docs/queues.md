@@ -130,6 +130,9 @@ Para todos: o responsável, gestores e administradores. Encerra a atribuição, 
 para a próxima mensagem do cliente. Ação idempotente. Quem está no atendimento também pode encerrar só a própria parte, e o
 atendimento continua para quem ficou (ver [participantes](atendimento-participantes.md)).
 
+A interface mostra "Atendimento encerrado · Desfazer" por 10 segundos; desfazer reabre a mesma conversa com o mesmo
+responsável (o servidor aceita até 2 minutos depois, se o cliente ainda não abriu outro atendimento).
+
 ## Etiquetas
 
 Catálogo editável só pelo admin (padrão: PENDENTE, URGENTE, PGDAS, CERTIFICADO, ACOMPANHAMENTO). Qualquer usuário
@@ -137,7 +140,7 @@ que veja a conversa aplica e remove. Etiquetas nunca alteram o segmento.
 
 ## Auditoria
 
-`conversation.claim`, `conversation.close`, `segment.*`, `tag.*` (sem conteúdo de mensagens).
+`conversation.claim`, `conversation.close`, `conversation.reopen`, `segment.*`, `tag.*` (sem conteúdo de mensagens).
 
 ## Limitações conhecidas
 

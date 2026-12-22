@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Copy, Download, Forward, Info, Pencil, Reply, Trash2 } from "lucide-react";
+import { Check, Copy, Download, Forward, Info, Pencil, Reply, Trash2 } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { Alert, Button, Modal } from "@/components/ui";
 import { errorMessage } from "@/lib/api";

@@ -49,9 +49,9 @@ export function useConversations() {
   });
 }
 
-/** Demonstração: as mensagens já estão na memória. */
-export function usePrefetchMessages() {
-  return () => {};
+/** Demonstração: as mensagens já estão todas na memória, não há "carregar mais". */
+export function useHasMoreMessages() {
+  return false;
 }
 
 export function useMessages(conversationId: string | undefined) {
@@ -168,6 +168,10 @@ export function useConversationActions() {
       patchConversation(id, (x) => ({ ...x, status: "closed" }));
       refresh();
     },
+    async reopen(before: Conversation) {
+      patchConversation(before.id, (x) => ({ ...x, status: before.status }));
+      await refresh();
+    },
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a demonstração não tem lembretes de outras pessoas para receber
     transfer(id: string, person: { id: string; name: string }, _shareReminder = false) {
       patchConversation(id, (x) => ({ ...x, status: "in_progress", assignee: { id: person.id, name: person.name } }));
@@ -222,6 +226,7 @@ export function useConversationActions() {
       patchConversation(id, (x) => ({ ...x, contact: { ...x.contact, ...refs } }));
       refresh();
     },
+    async loadOlderMessages() {},
     async loadAllMessages(id: string) {
       return [...(getDB(who.id, who.name).messages[id] ?? [])];
     },
@@ -284,6 +289,7 @@ export function useSendMessage(conversationId: string) {
       patchConversation(conversationId, (c) => ({
         ...c,
         lastMessage: sent,
+        waitingSince: undefined,
         status: "in_progress",
         assignee: c.assignee ?? { id: who.id, name: who.name },
       }));

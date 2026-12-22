@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import { getDocument, GlobalWorkerOptions, OPS, TextLayer, type PDFDocumentLoadingTask, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { Check, ChevronDown, ChevronUp, Download, KeyRound, LoaderCircle, Maximize2, MoveHorizontal, Search, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Download, KeyRound, LoaderCircle, Maximize2, MoveHorizontal, Search, X, ZoomIn, ZoomOut } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { formatBytes } from "@/lib/format";
 import type { Message } from "./types";

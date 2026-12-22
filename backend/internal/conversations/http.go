@@ -54,6 +54,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Put("/messages/{id}/reaction", h.reactMessage)
 	r.Post("/messages/{id}/forward", h.forwardMessage)
 	r.Post("/conversations/{id}/close", h.close)
+	r.Post("/conversations/{id}/reopen", h.reopen)
 	r.Post("/conversations/{id}/snooze", h.snooze)
 	r.Put("/conversations/{id}/ai-mute", h.aiMute)
 	r.Post("/conversations/{id}/resume", h.resume)
@@ -94,12 +95,22 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) messages(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	ms, err := h.svc.Messages(r.Context(), viewer(r), chi.URLParam(r, "id"), limit)
+	// before (RFC 3339): só as mensagens anteriores a esse horário ("carregar mais" da conversa).
+	var before *time.Time
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		t, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			httpx.Error(w, http.StatusBadRequest, "invalid_request", "before deve ser um horário no formato RFC 3339.")
+			return
+		}
+		before = &t
+	}
+	ms, hasMore, err := h.svc.MessagesPage(r.Context(), viewer(r), chi.URLParam(r, "id"), limit, before)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"messages": ms})
+	httpx.JSON(w, http.StatusOK, map[string]any{"messages": ms, "hasMore": hasMore})
 }
 
 // send: 201 mensagem nova; 200 repetição de um envio já feito (idempotente).
@@ -368,6 +379,15 @@ func (h *Handler) close(w http.ResponseWriter, r *http.Request) {
 	httpx.NoContent(w)
 }
 
+// reopen desfaz um encerramento recente (botão "Desfazer").
+func (h *Handler) reopen(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.Reopen(r.Context(), viewer(r), chi.URLParam(r, "id")); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	httpx.NoContent(w)
+}
+
 // transfer passa o atendimento para outra pessoa do escritório (corpo: {userId, shareReminder?}).
 func (h *Handler) transfer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -438,6 +458,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "Registro não encontrado.")
 	case errors.Is(err, ErrClosed):
 		httpx.Error(w, http.StatusConflict, "conversation_closed", "Este atendimento está encerrado. Aguarde uma nova mensagem do cliente.")
+	case errors.Is(err, ErrReopenExpired):
+		httpx.Error(w, http.StatusConflict, "reopen_expired", "O prazo para desfazer terminou. Abra o cliente em Clientes para iniciar outro atendimento.")
+	case errors.Is(err, ErrReopenNewer):
+		httpx.Error(w, http.StatusConflict, "conversation_reopened", "O cliente escreveu de novo e já tem outro atendimento aberto.")
 	case errors.Is(err, ErrNotInvolved):
 		httpx.Error(w, http.StatusForbidden, "not_involved", "Você não está neste atendimento. Para encerrá-lo, use \"Encerrar para todos\".")
 	case errors.Is(err, ErrForbidden):

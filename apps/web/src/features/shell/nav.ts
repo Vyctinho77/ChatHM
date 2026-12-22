@@ -1,7 +1,6 @@
-import { CalendarDays, Contact, Layers, MessageSquareText, MessagesSquare, Settings, Tag, UsersRound } from "lucide-react";
+import { Ai, CalendarDays, Contact, Layers, MessageSquareText, MessagesSquare, Settings, Tag, UsersRound } from "@/components/icons";
 import type { ComponentType } from "react";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
-import { AiIcon } from "@/components/AiIcon";
 import type { Role } from "@/features/auth/api";
 
 export type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; roles?: Role[] };
@@ -16,9 +15,9 @@ export const mainNav: NavItem[] = [
 
 export const secondaryNav: NavItem[] = [
   { to: "/equipe", label: "Equipe", icon: UsersRound },
-  { to: "/integracoes/mcp", label: "Agentes de IA", icon: AiIcon },
+  { to: "/integracoes/mcp", label: "Agentes de IA", icon: Ai },
   { to: "/interno", label: "Chat interno", icon: MessagesSquare },
-  { to: "/whatsapp", label: "Conectar", icon: WhatsAppIcon, roles: ["admin"] },
+  { to: "/whatsapp", label: "WhatsApp", icon: WhatsAppIcon, roles: ["admin"] },
 ];
 
 export const settingsNav: NavItem = { to: "/configuracoes", label: "Configurações", icon: Settings };

@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, LoaderCircle, Plus, SendHorizontal, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, LoaderCircle, Plus, SendHorizontal, Trash2, X } from "@/components/icons";
 import { DocBadge } from "./DocBadge";
 import { IMAGE_TYPES, docKind } from "./docKind";
 import { Button, IconButton, Modal } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { formatBytes } from "@/lib/format";
+import { hasKeyboard } from "@/lib/hasKeyboard";
 import type { OutgoingDraft } from "./store.types";
 import { finishWithPrefs } from "./accentController";
+import { isTextField, pastedFiles } from "./pastedFiles";
 import { useAccentTextarea } from "./useAccentTextarea";
 
 type Attachment = { id: string; file: File; kind: "image" | "document"; hd: boolean; caption: string };
 export type AttachmentSelection = { files: File[]; kind: "image" | "document"; hd: boolean };
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_FILES = 10;
+const MAX_CAPTION = 1024;
 
 function LocalImage({ file, alt, className }: { file: File; alt: string; className: string }) {
   const img = useRef<HTMLImageElement>(null);
@@ -115,18 +118,44 @@ export function AttachmentPreview({ selection, onClose, onSend }: { selection: A
   const panel = useRef<HTMLDivElement>(null);
   const item = items[active];
   const busyRef = useRef(false);
-  useEffect(() => { panel.current?.focus(); }, []);
   const captionRef = useRef<HTMLTextAreaElement>(null);
+  // Abre pronto para digitar a legenda.
+  useEffect(() => { (hasKeyboard() ? captionRef.current : panel.current)?.focus(); }, []);
   const captionAccent = useAccentTextarea({ ref: captionRef, onValue: (v) => patch({ caption: v }) });
 
   function patch(change: Partial<Attachment>) { setItems(old => old.map((it, i) => i === active ? { ...it, ...change } : it)); }
+  function select(index: number) {
+    captionAccent.reset(); // cada arquivo tem a sua legenda
+    setActive(index);
+  }
   function addFiles(files: File[]) {
     if (files.some(f => f.size > MAX_FILE)) return setError("Cada arquivo pode ter até 25 MB.");
+    if (files.some(f => f.size === 0)) return setError("Um dos arquivos está vazio.");
     if (items.length + files.length > MAX_FILES) return setError("Selecione até 10 arquivos por envio.");
     setError("");
     setItems(old => [...old, ...files.map(f => attachment(f, IMAGE_TYPES.includes(f.type) ? "image" : "document", false))]);
-    if (files.length) setActive(items.length);
+    if (files.length) select(items.length);
   }
+
+  // Ctrl+V com a prévia aberta junta mais arquivos à seleção; texto vai para a legenda, onde quer que esteja o foco.
+  useEffect(() => {
+    function onPaste(e: ClipboardEvent) {
+      if (busy || document.querySelector('[role="dialog"], dialog[open]')) return;
+      if (isTextField(e.target) && !panel.current?.contains(e.target as Node)) return;
+      const files = pastedFiles(e.clipboardData);
+      if (files.length) {
+        e.preventDefault();
+        return addFiles(files);
+      }
+      const text = e.clipboardData?.getData("text/plain");
+      if (!text || isTextField(e.target) || !item) return;
+      e.preventDefault();
+      patch({ caption: (item.caption + text).slice(0, MAX_CAPTION) });
+      captionRef.current?.focus();
+    }
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  });
   async function send() {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -145,23 +174,32 @@ export function AttachmentPreview({ selection, onClose, onSend }: { selection: A
   if (!item) return null;
 
   return <div ref={panel} role="region" aria-label="Preparar anexos" tabIndex={-1}
-    onKeyDown={e => { if (e.key === "Escape" && !busy) { e.stopPropagation(); setConfirm(true); } }}
+    onKeyDown={e => {
+      // preventDefault: sem ele, o mesmo Esc fecharia a pergunta que acabou de abrir. Com ela aberta, o Esc é do diálogo.
+      if (e.key === "Escape" && !busy && !confirm) { e.preventDefault(); e.stopPropagation(); setConfirm(true); }
+      // Digitar depois de clicar numa miniatura ou na imagem continua a legenda (a letra já cai no campo).
+      else if (!confirm && (e.key.length === 1 || e.key === "Dead") && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextField(e.target)) captionRef.current?.focus();
+    }}
     onDragEnter={e => e.stopPropagation()} onDragLeave={e => e.stopPropagation()} onDragOver={e => { e.preventDefault(); e.stopPropagation(); }} onDrop={e => { e.preventDefault(); e.stopPropagation(); if (!busy) addFiles(Array.from(e.dataTransfer.files)); }}
     className="absolute inset-x-0 bottom-0 top-14 z-30 flex min-h-0 flex-col bg-app outline-none">
     <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-3 sm:px-5">
       <IconButton label="Fechar prévia" disabled={busy} onClick={() => setConfirm(true)}><X className="size-5" /></IconButton>
       <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{item.file.name}</p><p className="text-xs text-muted">{formatBytes(item.file.size)} · {active + 1} de {items.length}</p></div>
       {item.kind === "image" && <button type="button" aria-pressed={item.hd} disabled={busy} onClick={() => patch({ hd: !item.hd })} className={cn("rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors", item.hd ? "bg-brand/15 text-brand-ink" : "bg-elevated text-muted hover:bg-hover")}>HD{item.hd ? " ativado" : ""}</button>}
-      <IconButton label="Remover arquivo" disabled={busy} onClick={() => { if (items.length === 1) return setConfirm(true); setItems(old => old.filter((_, i) => i !== active)); setActive(Math.max(0, active - 1)); }}><Trash2 className="size-4" /></IconButton>
+      <IconButton label="Remover arquivo" disabled={busy} onClick={() => { if (items.length === 1) return setConfirm(true); setItems(old => old.filter((_, i) => i !== active)); select(Math.max(0, active - 1)); }}><Trash2 className="size-4" /></IconButton>
     </div>
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 sm:p-7"><FilePreview key={item.id} item={item} /></div>
     <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
       {error && <p role="alert" className="mb-2 text-sm text-danger">{error}</p>}
-      <textarea ref={captionRef} aria-label="Legenda do anexo" placeholder="Adicione uma legenda…" value={item.caption} disabled={busy} maxLength={1024} rows={2} onChange={captionAccent.onChange} onKeyDown={e => { void captionAccent.onKeyDown(e); }} {...captionAccent.attrs} className="max-h-28 min-h-12 w-full resize-none rounded-2xl bg-panel px-4 py-3 text-sm outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-brand" />
+      <textarea ref={captionRef} aria-label="Legenda do anexo" placeholder="Adicione uma legenda…" value={item.caption} disabled={busy} maxLength={MAX_CAPTION} rows={2} onChange={captionAccent.onChange} onKeyDown={e => {
+        if (captionAccent.onKeyDown(e)) return;
+        // Como na caixa de mensagem: Enter envia, Shift+Enter pula linha.
+        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) void send(); }
+      }} {...captionAccent.attrs} className="max-h-28 min-h-12 w-full resize-none rounded-2xl bg-panel px-4 py-3 text-sm outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-brand" />
     </div>
     <div className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-3 sm:px-6">
       <div className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-x-auto p-1">
-        {items.map((it, i) => <button type="button" key={it.id} disabled={busy} aria-label={`Selecionar ${it.file.name}`} aria-pressed={i === active} onClick={() => setActive(i)} className={cn("flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border-2 bg-panel", i === active ? "border-brand ring-2 ring-brand/20" : "border-line hover:border-brand/50")}><Thumbnail item={it} /></button>)}
+        {items.map((it, i) => <button type="button" key={it.id} disabled={busy} aria-label={`Selecionar ${it.file.name}`} aria-pressed={i === active} onClick={() => select(i)} className={cn("flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border-2 bg-panel", i === active ? "border-brand ring-2 ring-brand/20" : "border-line hover:border-brand/50")}><Thumbnail item={it} /></button>)}
         <IconButton label="Adicionar arquivos" disabled={busy || items.length >= MAX_FILES} onClick={() => add.current?.click()} className="size-14 shrink-0 rounded-lg border border-line"><Plus className="size-5" /></IconButton>
       </div>
       <input ref={add} type="file" multiple hidden onChange={e => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }} />

@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { Check, StickyNote } from "lucide-react";
+import { Check, StickyNote } from "@/components/icons";
 import { Alert, Button, Modal } from "@/components/ui";
 import { errorMessage, fieldErrors } from "@/lib/api";
 import { cn } from "@/lib/cn";

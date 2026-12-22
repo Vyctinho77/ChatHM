@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { MessageSquarePlus, MessageSquareText, Search } from "lucide-react";
+import { MessageSquarePlus, MessageSquareText, Search } from "@/components/icons";
 import { ViewableAvatar } from "@/components/AvatarViewer";
-import { cn } from "@/lib/cn";
 import { Highlight } from "@/components/Highlight";
-import { Page, PageHeader } from "@/components/list";
+import { Page, PageHeader, SegmentedTabs } from "@/components/list";
 import { Alert, Button } from "@/components/ui";
 import { ListSkeleton } from "@/components/Skeleton";
 import { errorMessage } from "@/lib/api";
@@ -64,19 +63,13 @@ export function ContactsPage() {
         }
       />
       <div className="mx-auto max-w-4xl px-4 py-5 sm:px-6">
-        <div role="tablist" aria-label="Tipo de contato" className="mb-3 flex gap-1 text-[13px]">
-          {([["person", "Pessoas"], ["group", `Grupos${groupCount ? ` (${groupCount})` : ""}`]] as const).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              onClick={() => setTab(key)}
-              className={cn("rounded-lg px-3 py-1.5 transition-colors", tab === key ? "bg-selected font-semibold text-brand-ink" : "text-muted hover:bg-hover hover:text-fg")}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="mb-3">
+          <SegmentedTabs
+            label="Tipo de contato"
+            value={tab}
+            options={[["person", "Pessoas"], ["group", `Grupos${groupCount ? ` (${groupCount})` : ""}`]]}
+            onChange={setTab}
+          />
         </div>
         {failure && (
           <div className="mb-3">

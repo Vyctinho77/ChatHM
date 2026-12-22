@@ -55,6 +55,7 @@ const (
 	TagDelete            = "tag.delete"
 	ConversationClaim    = "conversation.claim"
 	ConversationClose    = "conversation.close"
+	ConversationReopen   = "conversation.reopen"
 	ConversationTransfer = "conversation.transfer"
 	// A pessoa saiu do atendimento (encerrou a própria parte); a conversa continua com quem ficou.
 	ConversationLeave = "conversation.leave"

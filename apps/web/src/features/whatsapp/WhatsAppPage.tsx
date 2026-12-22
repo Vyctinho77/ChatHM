@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import QRCode from "react-qr-code";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Copy, MessageSquarePlus, Pencil, Phone, Send, ShieldAlert, TriangleAlert } from "lucide-react";
+import { Check, Copy, MessageSquarePlus, Pencil, Phone, Send, ShieldAlert, TriangleAlert } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
+import { Page, PageHeader } from "@/components/list";
 import { DetailSkeleton } from "@/components/Skeleton";
 import { Alert, Button, Field, IconButton, Modal, Spinner } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
@@ -30,26 +31,24 @@ export function WhatsAppPage() {
   const secondsLeft = useSecondsLeft(conn?.qr?.expiresAt);
 
   return (
-    <div className="h-full overflow-y-auto bg-app">
-      <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6 sm:px-8">
-        <div>
-          <h1 className="text-xl font-semibold">Conexão WhatsApp</h1>
-          <p className="mt-1 text-[13px] text-muted">
-            Conecte o número do escritório lendo o QR Code no celular. As mensagens recebidas entram em Conversas.
-          </p>
-        </div>
+    <Page>
+      <PageHeader title="Conexão WhatsApp" />
+      <div className="mx-auto flex max-w-2xl flex-col px-4 py-5">
+        <p className="mb-5 text-[13px] text-muted">
+          Conecte o número do escritório lendo o QR Code no celular. As mensagens recebidas entram em Conversas.
+        </p>
 
         {isPending && <DetailSkeleton className="px-0" />}
         {error && <Alert>{errorMessage(error)}</Alert>}
 
         {conn && (
           <section className="border-y border-line">
-            <header className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">
+            <header className="flex flex-wrap items-center gap-3 border-b border-line py-3.5">
               <span className={cn("size-2.5 rounded-full", stateDot[conn.state], conn.state === "pending_qr" && "animate-pulse")} />
               <span className="font-medium">{conn.state === "pending_qr" && conn.pairingComplete ? "QR Code lido · Confirmando conexão" : stateLabel[conn.state]}</span>
             </header>
 
-            <div className="px-5 py-5">
+            <div className="py-5">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={conn.state}
@@ -188,7 +187,7 @@ export function WhatsAppPage() {
           </section>
         )}
 
-        <div className="flex gap-3 border-t border-line px-5 py-4 text-[12.5px] text-muted">
+        <div className="flex gap-3 py-4 text-[12.5px] text-muted">
           <ShieldAlert className="mt-0.5 size-4 shrink-0" />
           <p>
             A conexão usa o protocolo do WhatsApp Web (não oficial) e pode ficar instável ou sofrer restrições do
@@ -218,7 +217,7 @@ export function WhatsAppPage() {
           </Button>
         </div>
       </Modal>
-    </div>
+    </Page>
   );
 }
 
@@ -233,7 +232,7 @@ function Simulator() {
     sim.mutate({ ...form, phone: form.phone.replace(/\D/g, "") });
   }
   return (
-    <section className="border-t border-line px-5 py-6">
+    <section className="border-t border-line py-6">
       <h2 className="flex items-center gap-2 text-[14.2px] font-semibold">
         <MessageSquarePlus className="size-4 text-muted" /> Testar uma conversa
       </h2>

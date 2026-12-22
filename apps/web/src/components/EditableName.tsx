@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Check, Pencil, X } from "lucide-react";
+import { Check, Pencil, X } from "@/components/icons";
 import { IconButton } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";

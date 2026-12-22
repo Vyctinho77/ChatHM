@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { Lock, MessageSquareText } from "lucide-react";
+import { Lock, MessageSquareText } from "@/components/icons";
 import { ApiError } from "@/lib/api";
 import { contactTitle, useSharedConversation, type SharedConversation } from "./api";
 

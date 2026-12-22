@@ -1,4 +1,4 @@
-import { Users } from "lucide-react";
+import { Users } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { initials } from "@/lib/format";
 

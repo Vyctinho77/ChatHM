@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Lock, Reply, SendHorizontal, X } from "lucide-react";
+import { Lock, Reply, SendHorizontal, X } from "@/components/icons";
 import { Alert, IconButton } from "@/components/ui";
 import { RichText } from "@/components/RichText";
 import { cn } from "@/lib/cn";
@@ -71,7 +71,7 @@ export function TeamBubble({
                 {m.quoted.deleted ? "Mensagem apagada" : `${m.quoted.author ?? ""}: ${m.quoted.text ?? ""}`}
               </p>
             )}
-            <p className="whitespace-pre-wrap break-words">
+            <p className="whitespace-pre-wrap wrap-anywhere">
               <MessageText m={m} myId={myId} />
             </p>
             <p className="mt-0.5 text-right text-[10.5px] opacity-70">

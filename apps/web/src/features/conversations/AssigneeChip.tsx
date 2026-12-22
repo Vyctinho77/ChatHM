@@ -1,4 +1,4 @@
-import { UserRound } from "lucide-react";
+import { UserRound } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { colorVar, usePersonColorKey } from "@/features/team/personColor";
 
@@ -12,7 +12,7 @@ export function AssigneeChip({ id, name, mine, className }: { id: string; name: 
   return (
     <span
       title={mine ? "Você está atendendo" : `Atendendo: ${name}`}
-      className={cn("inline-flex min-w-0 max-w-[40%] shrink items-center gap-0.5 text-[11px] font-semibold leading-4", className)}
+      className={cn("inline-flex min-w-0 items-center gap-0.5 text-[11px] font-semibold leading-4", className)}
       style={key ? { color: colorVar(key) } : undefined}
     >
       <UserRound aria-hidden className="size-3 shrink-0" />

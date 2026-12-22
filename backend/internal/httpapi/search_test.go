@@ -3,7 +3,12 @@ package httpapi
 // Busca completa e início de conversa com clientes (Fase "contato ativo").
 
 import (
+	"net/url"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/vyctinho77/chathm/backend/internal/conversations"
 
 	"github.com/google/uuid"
 )
@@ -168,5 +173,113 @@ func TestOpenedEmptyConversationAppearsInRealtimeOnlyForOwner(t *testing.T) {
 	eventually(t, "dona recebe", func() bool { return anaWS.count("conversation.updated") >= 1 })
 	if ana2WS.count("conversation.updated") != 0 {
 		t.Fatal("colega não deveria receber a conversa privada")
+	}
+}
+
+// A busca lê em blocos e para ao achar 40: o resultado tem de ser o mesmo com um bloco só ou com vários.
+func TestSearchReadsInBlocksAndStopsAtForty(t *testing.T) {
+	w := setupWorld(t)
+	phone := w.receive("Cliente Blocos", "marcador-raro no começo")
+	for i := 0; i < 55; i++ {
+		w.receiveFrom(phone, "Cliente Blocos", "ruído de conversa "+itoa(i))
+	}
+	for i := 0; i < 45; i++ {
+		w.receiveFrom(phone, "Cliente Blocos", "pedido comum "+itoa(i))
+	}
+	search := func(q string) []any {
+		r := w.ana.do("GET", "/api/v1/search?q="+q, nil)
+		expect(t, r, 200)
+		return r.body["messages"].([]any)
+	}
+	oneBlock := search("pedido")
+	old := conversations.SearchBlock
+	conversations.SearchBlock = 7
+	t.Cleanup(func() { conversations.SearchBlock = old })
+	blocks := search("pedido")
+	if len(oneBlock) != 40 || len(blocks) != 40 {
+		t.Fatalf("o limite de 40 vale em qualquer tamanho de bloco: %d e %d", len(oneBlock), len(blocks))
+	}
+	for i := range oneBlock {
+		if oneBlock[i].(map[string]any)["id"] != blocks[i].(map[string]any)["id"] {
+			t.Fatalf("ordem diferente com blocos na posição %d", i)
+		}
+	}
+	// O achado mais antigo está além de vários blocos: a leitura continua até ele.
+	if got := search("marcador-raro"); len(got) != 1 {
+		t.Fatalf("mensagem antiga, depois de vários blocos: %d", len(got))
+	}
+	if got := search("nao-existe-mesmo"); len(got) != 0 {
+		t.Fatalf("sem resultado: %d", len(got))
+	}
+}
+
+// "Carregar mais": a conversa abre com as mais recentes e hasMore/before levam às anteriores, sem repetir nem pular.
+func TestMessagesPaginationBefore(t *testing.T) {
+	w := setupWorld(t)
+	phone := w.receive("Cliente Paginas", "folha de pagamento msg 0")
+	for i := 1; i < 12; i++ {
+		w.receiveFrom(phone, "Cliente Paginas", "msg "+itoa(i))
+		time.Sleep(3 * time.Millisecond)
+	}
+	id := mustConv(t, w.ana, "Cliente Paginas")["id"].(string)
+	page := func(q string) ([]any, bool) {
+		r := w.ana.do("GET", "/api/v1/conversations/"+id+"/messages"+q, nil)
+		expect(t, r, 200)
+		hm, _ := r.body["hasMore"].(bool)
+		return r.body["messages"].([]any), hm
+	}
+	first, more := page("?limit=5")
+	if len(first) != 5 || !more {
+		t.Fatalf("primeira página: %d, hasMore=%v", len(first), more)
+	}
+	seen := map[string]bool{}
+	for _, m := range first {
+		seen[m.(map[string]any)["id"].(string)] = true
+	}
+	oldest := first[0].(map[string]any)["sentAt"].(string)
+	second, more := page("?limit=5&before=" + url.QueryEscape(oldest))
+	if len(second) != 5 || !more {
+		t.Fatalf("segunda página: %d, hasMore=%v", len(second), more)
+	}
+	for _, m := range second {
+		if seen[m.(map[string]any)["id"].(string)] {
+			t.Fatal("a página anterior repetiu uma mensagem já carregada")
+		}
+		seen[m.(map[string]any)["id"].(string)] = true
+	}
+	oldest = second[0].(map[string]any)["sentAt"].(string)
+	third, more := page("?limit=5&before=" + url.QueryEscape(oldest))
+	if len(third) != 2 || more {
+		t.Fatalf("terceira página: %d, hasMore=%v (sobraram 2 e não há mais)", len(third), more)
+	}
+	if all, more := page("?limit=50"); len(all) != 12 || more {
+		t.Fatalf("limite maior que o histórico: %d, hasMore=%v", len(all), more)
+	}
+	expect(t, w.ana.do("GET", "/api/v1/conversations/"+id+"/messages?before=ontem", nil), 400)
+	// Sem acesso continua sem acesso, com ou sem paginação.
+	expect(t, w.bia.do("GET", "/api/v1/conversations/"+id+"/messages?limit=5&before="+url.QueryEscape(oldest), nil), 404)
+}
+
+// A lista de conversas leva só a prévia da última mensagem; a conversa aberta continua com o texto inteiro.
+func TestConversationListSendsOnlyPreview(t *testing.T) {
+	w := setupWorld(t)
+	long := "folha de pagamento " + strings.Repeat("palavra ", 120) // ~1000 caracteres
+	w.receive("Cliente Prévia", long)
+	var last map[string]any
+	for _, c := range list(t, w.ana) {
+		if c["contact"].(map[string]any)["name"] == "Cliente Prévia" {
+			last = c["lastMessage"].(map[string]any)
+		}
+	}
+	if last == nil {
+		t.Fatal("conversa não apareceu na lista")
+	}
+	if n := len([]rune(last["text"].(string))); n != 241 {
+		t.Fatalf("prévia deveria ter 240 caracteres + reticências, tem %d", n)
+	}
+	id := mustConv(t, w.ana, "Cliente Prévia")["id"].(string)
+	ms := w.ana.do("GET", "/api/v1/conversations/"+id+"/messages", nil).body["messages"].([]any)
+	if got := ms[len(ms)-1].(map[string]any)["text"].(string); got != long {
+		t.Fatalf("a conversa aberta tem de trazer o texto inteiro, veio %d caracteres", len(got))
 	}
 }

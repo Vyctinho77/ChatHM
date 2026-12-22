@@ -1,7 +1,7 @@
 # Frontend (`apps/web`)
 
 React 19 + TypeScript + Vite, Tailwind CSS v4, TanStack Query, React Router, painéis redimensionáveis
-(`react-resizable-panels`) e ícones `lucide-react`.
+(`react-resizable-panels`) e ícones próprios (`src/components/icons.tsx`, veja [`icones.md`](icones.md)).
 
 ## Estrutura
 
@@ -37,6 +37,10 @@ src/
   Em telas ≥1280px vira uma coluna; em telas menores sobrepõe o chat sem desmontá-lo.
 - Rascunhos ficam por conversa (sessionStorage): sobrevivem à troca de conversa e ao abrir/fechar o painel.
 - Abaixo de 1024px o menu vira gaveta (☰); abaixo de 768px lista e chat se alternam (botão voltar).
+- Toda tela (fora Conversas) usa `Page` + `PageHeader` de `components/list.tsx`: mesmo fundo, altura e título; a ajuda vai em
+  `info` e os botões em `actions`. Duas abas dentro da tela usam `SegmentedTabs`.
+- O cabeçalho do chat reage à largura do painel (container query), não da tela: abaixo de 576px as ações vão para o menu ⋮ e
+  os selos descem para baixo do nome.
 - Tema claro / escuro / sistema: tokens CSS em `index.css` (`bg-panel`, `text-muted`, `bg-out`…),
   aplicado antes do primeiro paint e salvo no usuário (`PATCH /me/preferences`).
 
@@ -114,7 +118,20 @@ O build normal não inclui esse código (a condição `import.meta.env.VITE_DEMO
   “Solte para enviar” e abre a mesma prévia de anexos de “Anexar” (até 10 arquivos de 25 MB; jpeg/png/webp vão como foto, o
   resto como documento). Se não dá para enviar (outra pessoa atende, encerrado, adiado), o aviso diz o motivo. Soltar fora do
   chat ou em pasta nunca abre o arquivo no navegador; pasta e arquivo vazio mostram aviso.
+- **Quem está atendendo** (`useBriefNotice.ts`): o aviso sob o cabeçalho aparece ao abrir a conversa e quando muda quem atende, e se
+  recolhe sozinho em 4 segundos (com o mouse ou o foco nele, espera). A seta no cabeçalho mostra de novo.
+- **Texto comprido sem espaços** (chave de NFS-e, código): quebra dentro do balão (`wrap-anywhere`); a conversa nunca rola para o lado.
+- **Colar arquivos** (`pastedFiles.ts`): Ctrl+V no chat abre a prévia de anexos com o cursor já na legenda (no celular não, para o
+  teclado não cobrir a prévia). Com a prévia aberta, cada Ctrl+V junta mais arquivos à seleção (até 10), e texto colado vai para a
+  legenda. Digitar depois de clicar numa miniatura também continua a legenda. Enter envia todos os arquivos e Shift+Enter pula linha. Ao fechar, o cursor volta para a caixa de mensagem.
 - **Digitando**: além do cabeçalho e da lista, uma bolha com três pontos aparece no fim das mensagens (e a conversa rola até ela
   se a pessoa já está no fim).
+- **Encerrar** (`useEndFlow.tsx`): ao encerrar para todos, um aviso (`lib/notices`) oferece “Desfazer” por 10 s; reabre a mesma
+  conversa no servidor, com o mesmo responsável, e refaz o adiamento que estava na tela.
+- **Ordem da lista** (`conversationFilter.ts`): por ordem de chegada. Quem espera resposta há mais tempo fica no topo e insistir não
+  muda o lugar; depois vêm as respondidas e os grupos, da mais recente para a mais antiga. Adiadas seguem pelo horário de retorno.
+- **Espera** (`waiting.ts`): na lista, “Esperando há 25 min” a partir de 5 min sem resposta, em destaque a partir de 30 min.
+  Grupos e adiadas não mostram.
+- **Nome no cabeçalho**: o mesmo da lista; contato não salvo mostra o telefone ao lado.
 - **Quem atende**: o primeiro nome do responsável aparece embaixo da hora na lista de conversas e, dentro da conversa, em um selo ao lado do nome do cliente (“Você” para
   o próprio usuário). A etiqueta da fila geral só diz “Não atribuídos” enquanto ninguém atende; com responsável, diz “Fila geral”.

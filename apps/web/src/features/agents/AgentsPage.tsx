@@ -1,5 +1,6 @@
 import { Navigate, useSearchParams } from "react-router";
 import { InfoTip } from "@/components/InfoTip";
+import { Page, PageHeader } from "@/components/list";
 import { cn } from "@/lib/cn";
 import { DEMO } from "@/lib/env";
 import { useMe } from "@/features/auth/api";
@@ -17,19 +18,14 @@ export function AgentsPage() {
   const tab = hubTab(params.get("aba"), admin);
   const go = (k: HubTab) => setParams(k === "agentes" ? {} : { aba: k }, { replace: true });
   return (
-    <div className="h-full overflow-y-auto bg-app">
-      <header className="flex items-start justify-between gap-4 border-b border-line px-4 py-4 sm:px-6">
-        <div>
-          <div className="flex items-center gap-1.5">
-            <h1 className="text-xl font-semibold">Agentes de IA</h1>
-            <InfoTip title="Agentes de IA">Os assistentes que trabalham no ChatHM: o que cada um pode, as regras que o servidor aplica a cada envio e o que eles fizeram.</InfoTip>
-          </div>
-          <p className="mt-1 text-sm text-muted">Quem pode o quê, as regras e o que já foi feito.</p>
-        </div>
-        {me && <McpHelp key={me.user.id} userId={me.user.id} />}
-      </header>
-      <div className="mx-auto max-w-4xl px-4 sm:px-8">
-        <div role="tablist" aria-label="Agentes de IA" className="sticky top-0 z-10 flex gap-2 overflow-x-auto border-b border-line bg-app [scrollbar-width:none] sm:gap-4">
+    <Page>
+      <PageHeader
+        title="Agentes de IA"
+        info={<InfoTip title="Agentes de IA">Os assistentes que trabalham no ChatHM: o que cada um pode, as regras que o servidor aplica a cada envio e o que eles fizeram.</InfoTip>}
+        actions={me && <McpHelp key={me.user.id} userId={me.user.id} />}
+      />
+      <div className="mx-auto max-w-4xl px-4 sm:px-6">
+        <div role="tablist" aria-label="Agentes de IA" className="sticky top-14 z-10 flex gap-2 overflow-x-auto border-b border-line bg-panel [scrollbar-width:none] sm:gap-4">
           {tabs.map(([k, label]) => (
             <button key={k} id={`agents-tab-${k}`} role="tab" tabIndex={tab === k ? 0 : -1} aria-controls="agents-panel" aria-selected={tab === k} onClick={() => go(k)}
               onKeyDown={(e) => {
@@ -65,7 +61,7 @@ export function AgentsPage() {
           )}
         </div>
       </div>
-    </div>
+    </Page>
   );
 }
 

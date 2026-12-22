@@ -180,3 +180,33 @@ describe("abrir uma fila de equipe", () => {
     expect(filterConversations([waiting, active], "all", "me", "nota").map((c) => c.id)).toEqual(["w", "a"]);
   });
 });
+
+describe("ordem de chegada", () => {
+  const at = (h: number) => `2026-12-22T${String(h).padStart(2, "0")}:00:00Z`;
+  const ids = (list: Conversation[], filter: "all" | "general" | "groups" = "all") => filterConversations(list, filter, "me", null).map((c) => c.id);
+
+  it("quem espera há mais tempo fica no topo; as respondidas vêm depois, na ordem recebida", () => {
+    const list = [
+      conversation("respondida-nova"),
+      conversation("chegou-agora", { waitingSince: at(12) }),
+      conversation("respondida-antiga"),
+      conversation("espera-mais", { waitingSince: at(8) }),
+      conversation("espera-media", { waitingSince: at(10) }),
+    ];
+    expect(ids(list)).toEqual(["espera-mais", "espera-media", "chegou-agora", "respondida-nova", "respondida-antiga"]);
+  });
+
+  it("insistir não muda o lugar: vale a primeira mensagem sem resposta, não a última", () => {
+    const last = (sentAt: string) => ({ id: "m", conversationId: "c", direction: "in", kind: "text", text: "oi", sentAt }) as Conversation["lastMessage"];
+    const list = [
+      conversation("insistiu", { waitingSince: at(8), lastMessage: last(at(13)) }),
+      conversation("quieto", { waitingSince: at(7), lastMessage: last(at(7)) }),
+    ];
+    expect(ids(list)).toEqual(["quieto", "insistiu"]);
+  });
+
+  it("grupos não passam na frente de clientes", () => {
+    const group = conversation("grupo", { waitingSince: at(1), contact: { id: "g", name: "Grupo", phone: "", note: "", kind: "group" } });
+    expect(ids([group, conversation("cliente", { waitingSince: at(12) })])).toEqual(["cliente", "grupo"]);
+  });
+});

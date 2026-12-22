@@ -1,4 +1,4 @@
-import { Bot } from "lucide-react";
+import { Bot } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { providerLabel } from "@/lib/providers";
 

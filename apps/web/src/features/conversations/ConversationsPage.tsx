@@ -2,7 +2,7 @@ import { safeStorage } from "@/lib/storage";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { MessageSquareText } from "lucide-react";
+import { MessageSquareText } from "@/components/icons";
 import { Group, Panel, useDefaultLayout } from "react-resizable-panels";
 import { useMediaQuery } from "@/lib/theme";
 import { ResizeHandle } from "@/features/shell/AppShell";

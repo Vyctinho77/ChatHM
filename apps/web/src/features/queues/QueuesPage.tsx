@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router";
-import { Layers, SlidersHorizontal, Tags } from "lucide-react";
+import { Layers, SlidersHorizontal, Tags } from "@/components/icons";
 import { CountBadge, ListRow, Page, PageBody, PageHeader, Section } from "@/components/list";
 import { Alert, IconButton } from "@/components/ui";
 import { ListSkeleton } from "@/components/Skeleton";
@@ -59,7 +59,7 @@ export function QueuesPage() {
   return (
     <Page>
       <PageHeader
-        title="Filas"
+        title="Filas / Segmentos"
         actions={
           isAdmin && (
             <IconButton label="Configurar filas" onClick={() => navigate("/filas/configurar")}>

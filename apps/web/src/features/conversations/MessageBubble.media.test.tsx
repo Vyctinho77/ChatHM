@@ -28,6 +28,23 @@ describe("mídia sem arquivo: o que a tela diz", () => {
   });
 });
 
+describe("áudio: lado da foto e largura do balão", () => {
+  const audio = { kind: "audio", durationSec: 5, authorName: "Ana" };
+  const photoFirst = (html: string) => html.indexOf("Áudio ainda não ouvido") + html.indexOf("Ainda não ouvido pelo cliente") + 1 < html.indexOf("Reproduzir áudio");
+
+  it("enviado: foto à esquerda; recebido: foto à direita", () => {
+    expect(photoFirst(bubble({ ...audio, direction: "out", status: "sent" }))).toBe(true);
+    expect(photoFirst(bubble(audio))).toBe(false);
+  });
+
+  it("a citação e o aviso não alargam o balão do áudio, mas a citação de um texto conta na largura", () => {
+    const quoted = { fromMe: false, author: "Rafael", kind: "text", text: "uma pergunta bem comprida" };
+    const widthless = (html: string) => html.split("w-0 min-w-full").length - 1;
+    expect(widthless(bubble({ ...audio, quoted, historical: true, mediaState: "expired" }))).toBe(2);
+    expect(widthless(bubble({ kind: "text", text: "ok", quoted }))).toBe(0);
+  });
+});
+
 describe("legenda repetida em arquivos enviados juntos", () => {
   const pdf = { kind: "document", fileName: "DARF PIS.pdf", mimeType: "application/pdf", caption: "Bom dia, segue em anexo as guias" };
   const photo = { kind: "image", url: "/api/v1/attachments/x", caption: "Bom dia, segue em anexo as guias" };

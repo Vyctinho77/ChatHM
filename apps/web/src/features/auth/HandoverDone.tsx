@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy } from "lucide-react";
+import { Copy } from "@/components/icons";
 import { Alert, Button } from "@/components/ui";
 import { AuthLayout } from "./AuthLayout";
 import type { HandoverResult } from "./handover";

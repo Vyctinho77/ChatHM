@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Building2, Phone, Plus, UserRound, X } from "lucide-react";
+import { Building2, Layers, Phone, Plus, UserRound, X } from "@/components/icons";
 import { ViewableAvatar } from "@/components/AvatarViewer";
 import { Menu, MenuItem } from "@/components/Menu";
 import { EditableName } from "@/components/EditableName";
@@ -42,20 +42,16 @@ export function ContactPanel({ conversation: c, onClose }: { conversation: Conve
           <p className="mt-1.5 flex max-w-full justify-center text-[15px] font-semibold">
             <EditableName value={c.contact.name} onSave={(name) => actions.setName(c.id, name)} />
           </p>
-          <p className="text-[12.5px] text-muted">{c.contact.phone}</p>
         </div>
 
         <dl className="flex flex-col gap-3.5 border-b border-line px-5 py-4 text-[13px]">
           <Row icon={<Phone />} label="Telefone" value={c.contact.phone} />
           {c.contact.company && <Row icon={<Building2 />} label="Empresa" value={c.contact.company} />}
-          <div>
-            <dt className="text-xs text-muted">Segmento atual</dt>
-            <dd className="mt-1">
-              <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", segmentClass(c.segment))}>
-                {segmentLabel(c)}
-              </span>
-            </dd>
-          </div>
+          <Row
+            icon={<Layers />}
+            label="Segmento atual"
+            value={<span className={cn("inline-block rounded-full px-2 py-0.5 text-[11px] font-medium", segmentClass(c.segment))}>{segmentLabel(c)}</span>}
+          />
           <Row
             icon={<UserRound />}
             label="Atendimento"
@@ -190,9 +186,9 @@ function Row({ icon, label, value }: { icon: React.ReactNode; label: string; val
   return (
     <div className="flex gap-3">
       <span className="mt-0.5 text-muted [&>svg]:size-4">{icon}</span>
-      <div>
+      <div className="min-w-0">
         <dt className="text-xs text-muted">{label}</dt>
-        <dd>{value}</dd>
+        <dd className="break-words">{value}</dd>
       </div>
     </div>
   );

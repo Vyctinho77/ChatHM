@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, MessagesSquare, Search, UserRound, UserRoundPlus, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, MessagesSquare, Search, UserRound, UserRoundPlus, UsersRound, X } from "@/components/icons";
 import { useSearchParams } from "react-router";
 import { fold, matches } from "@/lib/search";
 import { ViewableAvatar } from "@/components/AvatarViewer";
@@ -15,6 +15,7 @@ import { badgeText } from "@/features/teamthread/text";
 import { AssigneeChip } from "./AssigneeChip";
 import { PersonName } from "@/features/team/PersonName";
 import { DropOverlay } from "./DropOverlay";
+import { useBriefNotice } from "./useBriefNotice";
 import { useFileDrop } from "./useFileDrop";
 import { cn } from "@/lib/cn";
 import { formatDayDivider, formatTime, sameDay } from "@/lib/format";
@@ -35,7 +36,7 @@ import { DeleteDialog, ForwardDialog, MessageInfoDialog, MessageMenu } from "./M
 import { nextReaction } from "./reactions";
 import { pushNotice } from "@/lib/notices";
 import { ContactPickerModal } from "./ContactPicker";
-import { buildOutgoing, capabilities, useConversationActions, useMessages, useSendMessage, type OutgoingDraft } from "./store";
+import { buildOutgoing, capabilities, useConversationActions, useHasMoreMessages, useMessages, useSendMessage, type OutgoingDraft } from "./store";
 import { statusLabel } from "./receipts";
 import { segmentClass, segmentLabel, type Conversation, type Message, type Quoted } from "./types";
 import { SnoozeDialog, SnoozeNotice } from "./SnoozeDialog";
@@ -60,9 +61,13 @@ export function ChatPanel({
   onBack?: () => void;
 }) {
   const { data: messages, isPending } = useMessages(c.id);
+  const hasMore = useHasMoreMessages(c.id);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const actions = useConversationActions();
   const typing = useTyping(c.id);
-  const contactTitle = c.contact.kind === "group" || c.contact.saved ? c.contact.name : c.contact.phone || c.contact.name;
+  // Mesmo nome da lista. Contato não salvo usa o nome que a pessoa escolheu no WhatsApp: o telefone ao lado identifica quem é.
+  const digits = (s: string) => s.replace(/\D/g, "");
+  const showPhone = c.contact.kind !== "group" && !c.contact.saved && !!c.contact.phone && digits(c.contact.name) !== digits(c.contact.phone);
   const send = useSendMessage(c.id);
   const { data: me } = useMe();
   const { data: teamUnread } = useTeamUnread();
@@ -116,7 +121,8 @@ export function ChatPanel({
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [incoming, setIncoming] = useState<{ id: number; files: File[] } | null>(null);
   const [dropProblem, setDropProblem] = useState("");
-  const [statusExpanded, setStatusExpanded] = useState(true);
+  // Aparece ao abrir a conversa e quando muda quem atende; depois de alguns segundos vira só a seta no cabeçalho.
+  const attendance = useBriefNotice(`${c.id}:${c.assignee?.id ?? ""}`);
   // Muda ao devolver um texto recusado ao campo de mensagem (remonta o Composer).
   const [composerKey, setComposerKey] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
@@ -227,6 +233,7 @@ export function ChatPanel({
     return [...base, ...extra].sort((a, b) => a.at - b.at);
   }, [shown, teamMessages]);
   const anchorHeight = useRef(0);
+  const olderAnchor = useRef(0);
   useLayoutEffect(() => {
     startIdxRef.current = startIdx;
   });
@@ -237,6 +244,31 @@ export function ChatPanel({
       anchorHeight.current = 0;
     }
   }, [windowSize]);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && olderAnchor.current) {
+      el.scrollTop += el.scrollHeight - olderAnchor.current; // "carregar mais": idem
+      olderAnchor.current = 0;
+    }
+  }, [messages?.length]);
+  /** "Carregar mais": traz as 50 anteriores e mantém na tela o trecho que a pessoa estava lendo. */
+  async function loadOlder() {
+    if (loadingOlder) return;
+    setLoadingOlder(true);
+    olderAnchor.current = scroller.current?.scrollHeight ?? 0;
+    try {
+      await actions.loadOlderMessages(c.id);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+  // Buscar dentro da conversa precisa do histórico todo: carrega uma vez, só quando a pessoa começa a buscar.
+  useEffect(() => {
+    if (term.length > 0 && hasMore && !loadedAll.current) {
+      loadedAll.current = true;
+      void actions.loadAllMessages(c.id);
+    }
+  }, [term, hasMore, actions, c.id]);
   const matchIds = useMemo(() => {
     if (term.length < 1 || !messages) return [];
     return messages
@@ -404,13 +436,14 @@ export function ChatPanel({
   return (
     <section aria-label={`Conversa com ${c.contact.name}`} className="chat-wallpaper relative flex h-full min-w-0 flex-col" {...dropHandlers}>
       {dragging && <DropOverlay blocked={dropBlocked} />}
-      <header className="relative flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-panel px-2.5">
+      {/* O cabeçalho se adapta à largura do painel (não da tela): estreito, as ações vão para o menu ⋮ e os selos descem para baixo do nome. */}
+      <header className="@container relative z-10 flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-panel px-2.5">
         {onBack && (
           <IconButton label="Voltar para a lista" onClick={onBack}>
             <ArrowLeft className="size-5" />
           </IconButton>
         )}
-        <div className="flex min-w-0 items-center gap-1 pl-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1 pl-1">
         <ViewableAvatar name={c.contact.name} src={c.contact.avatarUrl} group={c.contact.kind === "group"} />
         <button
           type="button"
@@ -420,8 +453,10 @@ export function ChatPanel({
           className="flex min-w-0 items-center gap-2.5 rounded-lg py-1 pl-1.5 pr-2.5 text-left hover:bg-hover"
         >
           <span className="min-w-0">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-[14.2px] font-semibold">{contactTitle}</span>
+            <span className="flex min-w-0 flex-col @xl:flex-row @xl:items-center @xl:gap-2">
+              <span className="truncate text-[14.2px] font-semibold">{c.contact.name}</span>
+              <span className={cn("min-w-0 items-center gap-1.5 overflow-hidden @xl:flex @xl:shrink-0", typing ? "hidden" : "flex")}>
+              {showPhone && <span title="Contato não salvo" className="shrink-0 text-[11px] tabular-nums text-muted">{c.contact.phone}</span>}
               <span
                 title={
                   c.classification === "conflict"
@@ -431,29 +466,32 @@ export function ChatPanel({
                       : undefined
                 }
                 className={cn(
-                  "shrink-0 rounded-full px-1.5 py-px text-[10.5px] font-medium leading-4",
+                  "min-w-0 truncate rounded-full px-1.5 py-px text-[10.5px] font-medium leading-4 @xl:shrink-0",
                   segmentClass(c.segment),
+                  showPhone && c.assignee && "hidden @xl:inline", // estreito: telefone e responsável não deixam espaço (o segmento está nos dados do contato)
                 )}
               >
                 {segmentLabel(c)}
               </span>
-              {c.assignee && !closed && <AssigneeChip id={c.assignee.id} name={c.assignee.name} mine={mine} className="max-w-[9rem]" />}
+              {c.assignee && !closed && <AssigneeChip id={c.assignee.id} name={c.assignee.name} mine={mine} className="max-w-[9rem] shrink-0" />}
               {!!c.participants?.length && !closed && (
                 <span title={`Também no atendimento: ${c.participants.map((p) => p.name).join(", ")}`} className="max-w-[10rem] shrink-0 truncate text-[11px] text-muted">
                   + {c.participants.map((p) => (p.id === actions.me.id ? "você" : p.name.trim().split(/\s+/)[0])).join(", ")}
                 </span>
               )}
+              </span>
             </span>
             {typing && <TypingIndicator announce className="text-[11.5px]" />}
           </span>
         </button>
         </div>
-        <div className="ml-auto flex items-center">
-          {showAttendanceStatus && !statusExpanded && (
-            <IconButton label="Mostrar status do atendimento" aria-expanded={false} onClick={() => setStatusExpanded(true)}>
+        <div className="ml-auto flex shrink-0 items-center">
+          {showAttendanceStatus && !attendance.open && (
+            <IconButton label="Mostrar status do atendimento" aria-expanded={false} onClick={attendance.show}>
               <ChevronDown className="size-4" />
             </IconButton>
           )}
+          <div className="hidden items-center @xl:flex">
           {!closed && (
             <IconButton
               label="Transferir conversa"
@@ -518,6 +556,7 @@ export function ChatPanel({
               {c.aiMuted ? <BotOff className="size-5" /> : <Bot className="size-5" />}
             </IconButton>
           )}
+          </div>
           <IconButton
             label="Pesquisar na conversa"
             active={search !== null}
@@ -526,6 +565,7 @@ export function ChatPanel({
             <Search className="size-5" />
           </IconButton>
           <Menu
+            className="min-w-64"
             trigger={({ toggle }) => (
               <IconButton label="Mais opções" onClick={toggle}>
                 <EllipsisVertical className="size-5" />
@@ -563,18 +603,28 @@ export function ChatPanel({
                     Encerrar atendimento
                   </MenuItem>
                 )}
+                <MenuItem icon={<Clock3 />} disabled={closed || (!canClose && snoozedAll)} onClick={() => (setSnoozeOpen(true), close())}>
+                  {c.snoozedUntil ? "Alterar adiamento…" : "Adiar atendimento…"}
+                </MenuItem>
+                <MenuItem icon={c.aiMuted ? <BotOff /> : <Bot />} disabled={closed} onClick={() => (close(), void actions.setAIMuted(c.id, !c.aiMuted))}>
+                  {c.aiMuted ? "Liberar a IA nesta conversa" : "Silenciar a IA nesta conversa"}
+                </MenuItem>
               </>
             )}
           </Menu>
         </div>
         <AnimatePresence initial={false}>
-          {showAttendanceStatus && statusExpanded && (
+          {showAttendanceStatus && attendance.open && (
             <motion.button
               key="attendance-status"
               type="button"
               aria-label="Recolher status do atendimento"
               aria-expanded={true}
-              onClick={() => setStatusExpanded(false)}
+              onClick={attendance.hide}
+              onPointerEnter={(e) => { if (e.pointerType === "mouse") attendance.hold(true); }}
+              onPointerLeave={() => attendance.hold(false)}
+              onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) attendance.hold(true); }}
+              onBlur={() => attendance.hold(false)}
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -632,7 +682,7 @@ export function ChatPanel({
       <div className="relative min-h-0 flex-1">
       {/* overflow-anchor: none — a posição ao carregar o histórico antigo é corrigida à mão (anchorHeight); com a âncora automática
           do navegador ligada as duas correções se somavam e a lista pulava para o fim antes de voltar. */}
-      <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto px-3 py-3 sm:px-4 [overflow-anchor:none]">
+      <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden px-3 py-3 sm:px-4 [overflow-anchor:none]">
         {isPending && <ChatSkeleton />}
         <motion.div
           className="flex flex-col gap-2"
@@ -640,6 +690,13 @@ export function ChatPanel({
           animate={{ opacity: messages ? 1 : 0, y: messages ? 0 : 8 }}
           transition={{ duration: 0.25, ease: "easeOut" }}
         >
+          {hasMore && startIdx === 0 && (
+            <div className="flex justify-center pb-1">
+              <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="rounded-full border border-line bg-panel px-3 py-1 text-[12.5px] text-muted hover:bg-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                {loadingOlder ? "Carregando…" : "Carregar mensagens anteriores"}
+              </button>
+            </div>
+          )}
           {items.map((it, i) => {
             const prevAll = items[i - 1];
             if (it.team) {

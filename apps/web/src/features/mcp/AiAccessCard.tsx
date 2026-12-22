@@ -2,7 +2,7 @@ import { grokCurl, grokRequest } from "./connect";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Copy, KeyRound, Plus, Settings2, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Copy, KeyRound, Plus, Settings2, ShieldCheck, Trash2 } from "@/components/icons";
 import { Alert, Button, Field, Modal } from "@/components/ui";
 import { HeadingWithInfo, InfoTip } from "@/components/InfoTip";
 import { api, del, errorMessage, fieldErrors, get, post } from "@/lib/api";

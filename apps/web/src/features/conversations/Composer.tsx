@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, FileText, Image, LoaderCircle, MapPin, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, Sparkles, Trash2, X } from "lucide-react";
+import { Check, FileText, Image, LoaderCircle, MapPin, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, Sparkles, Trash2, X } from "@/components/icons";
 import { Menu, MenuItem } from "@/components/Menu";
 import { IconButton } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -10,6 +10,8 @@ import { useVoiceRecorder } from "./useVoiceRecorder";
 import { recordingError } from "./voiceCapture";
 import { getDraft, setDraft } from "./drafts";
 import type { OutgoingDraft } from "./store";
+import { hasKeyboard } from "@/lib/hasKeyboard";
+import { isTextField, pastedFiles } from "./pastedFiles";
 import { AttachmentPreview, type AttachmentSelection } from "./AttachmentPreview";
 import { MentionPopup } from "./MentionPopup";
 import { useAccentTextarea } from "./useAccentTextarea";
@@ -251,13 +253,9 @@ export function Composer({
     }
   }
 
-  /** Arquivos colados (Ctrl+V): imagens da área de transferência e arquivos copiados no computador. */
-  function pastedFiles(data: DataTransfer | null): File[] {
-    if (!data || disabled || mediaDisabledReason || recorder.recording || edit) return [];
-    if (data.getData("text/plain")) return []; // célula do Excel, texto do Word etc.: cola o texto
-    return Array.from(data.files ?? []).map((f, i) =>
-      f.name && f.name !== "image.png" ? f : new File([f], `imagem-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}${i ? `-${i + 1}` : ""}.${f.type.split("/")[1] || "png"}`, { type: f.type }),
-    );
+  /** Colar aqui abre a prévia de anexos, a menos que anexar esteja bloqueado agora. */
+  function filesToStage(data: DataTransfer | null): File[] {
+    return disabled || mediaDisabledReason || recorder.recording || edit ? [] : pastedFiles(data);
   }
 
   function stagePasted(files: File[]): boolean {
@@ -273,16 +271,15 @@ export function Composer({
   }
 
   function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
-    if (stagePasted(pastedFiles(e.clipboardData))) e.preventDefault();
+    if (stagePasted(filesToStage(e.clipboardData))) e.preventDefault();
   }
 
   // Ctrl+V com o foco fora de qualquer campo (por exemplo, depois de clicar na conversa): cola direto no chat.
   useEffect(() => {
     function onDocPaste(e: globalThis.ClipboardEvent) {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (attachments || isTextField(e.target)) return; // com a prévia aberta, quem recebe é ela
       if (document.querySelector('[role="dialog"]')) return;
-      if (stagePasted(pastedFiles(e.clipboardData))) return void e.preventDefault();
+      if (stagePasted(filesToStage(e.clipboardData))) return void e.preventDefault();
       const txt = e.clipboardData?.getData("text/plain");
       if (txt && ta.current) {
         e.preventDefault();
@@ -317,7 +314,7 @@ export function Composer({
 
   return (
     <div className="shrink-0 px-3 pb-3 pt-2 sm:px-4">
-      {attachments && <AttachmentPreview selection={attachments} onClose={() => setAttachments(null)} onSend={onSend} />}
+      {attachments && <AttachmentPreview selection={attachments} onClose={() => { setAttachments(null); if (hasKeyboard()) requestAnimationFrame(() => ta.current?.focus()); }} onSend={onSend} />}
       {error && <p className="px-2 pb-1 text-xs text-danger">{error}</p>}
       <div className="flex items-end gap-2">
       {leading}

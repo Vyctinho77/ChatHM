@@ -2,7 +2,7 @@ import { PersonName } from "@/features/team/PersonName";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { CheckCheck, Clock3, EllipsisVertical, ListFilter, MessagesSquare, Search, SquarePen, StickyNote } from "lucide-react";
+import { CheckCheck, Clock3, EllipsisVertical, ListFilter, MessagesSquare, Search, SquarePen, StickyNote } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { Logo } from "@/components/Logo";
 import { Menu, MenuItem } from "@/components/Menu";
@@ -12,11 +12,13 @@ import { canSupervise, useMe } from "@/features/auth/api";
 import { cn } from "@/lib/cn";
 import { formatListTime } from "@/lib/format";
 import { matches } from "@/lib/search";
+import { useNow } from "@/lib/useNow";
 import { useDebounced } from "@/lib/useDebounced";
 import { NewConversationModal } from "./NewConversation";
 import { MessagePreview } from "./preview";
 import { SearchResults } from "./SearchResults";
-import { useContactOpener, useConversationActions, useConversations, useMessageSearch, usePrefetchMessages, useSegmentOptions } from "./store";
+import { useContactOpener, useConversationActions, useConversations, useMessageSearch, useSegmentOptions } from "./store";
+import { waiting } from "./waiting";
 import { Ticks } from "./Ticks";
 import { TransferMenu } from "./TransferMenu";
 import { countsByTab, filterConversations, filterParam, parseFilter, type ConversationFilter as Filter } from "./conversationFilter";
@@ -33,7 +35,7 @@ const contactCountLabel = (count: number) => `${count} ${count === 1 ? "contato"
 
 export function ConversationList({ selectedId, onSelect }: { selectedId?: string; onSelect: (id: string) => void }) {
   const { data, isPending } = useConversations();
-  const warm = usePrefetchMessages();
+  const now = useNow();
   const actions = useConversationActions();
   const { data: meData } = useMe();
   const isAdmin = canSupervise(meData?.user.role); // administrador ou gestor
@@ -102,33 +104,6 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
   }, [all, filter, segment, query, actions.me.id]);
 
   const openMenu = useCallback((id: string, x: number, y: number) => setCtx({ id, x, y }), []);
-
-  // Quando a tela fica parada, adianta as mensagens das primeiras conversas da lista: o clique abre sem esperar.
-  // Uma de cada vez (e poucas): pedidos em paralelo disputam as conexões do banco com o que a pessoa realmente abriu.
-  const firstIds = visible.slice(0, 3).map((c) => c.id).join(",");
-  useEffect(() => {
-    if (!firstIds) return;
-    let cancelled = false;
-    const run = async () => {
-      for (const id of firstIds.split(",")) {
-        if (cancelled) return;
-        await warm(id);
-      }
-    };
-    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
-    if (w.requestIdleCallback) {
-      const h = w.requestIdleCallback(() => void run(), { timeout: 2000 });
-      return () => {
-        cancelled = true;
-        w.cancelIdleCallback?.(h);
-      };
-    }
-    const t = setTimeout(() => void run(), 800);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [firstIds, warm]);
 
   async function openContact(ct: ContactRecord) {
     try {
@@ -221,7 +196,7 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
         </label>
       </div>
 
-      <div role="tablist" aria-label="Filtros" className="flex gap-0.5 overflow-x-auto px-2 py-2.5 [scrollbar-width:none]">
+      <div role="tablist" aria-label="Filtros" className="flex gap-0.5 overflow-x-auto px-2 py-2.5 [mask-image:linear-gradient(to_right,transparent,black_8px,black_calc(100%-8px),transparent)] [scrollbar-width:none]">
         {chips.map((c) => (
           <button
             key={c.key}
@@ -230,12 +205,12 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
             aria-label={isPending ? c.label : `${c.label}: ${contactCountLabel(tabCounts[c.key].contacts)}${tabCounts[c.key].unread ? `, ${tabCounts[c.key].unread} com mensagens não lidas` : ""}`}
             onClick={() => setFilter(c.key)}
             className={cn(
-              "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs transition-colors",
+              "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-1.5 text-xs transition-colors",
               filter === c.key ? "font-semibold text-brand-ink" : "text-muted hover:bg-hover hover:text-fg",
             )}
           >
             {c.label}
-            {!isPending && c.showCount && <span aria-hidden="true" title={contactCountLabel(tabCounts[c.key].contacts)} className="text-[10px] tabular-nums text-muted">{tabCounts[c.key].contacts}</span>}
+            {!isPending && c.showCount && tabCounts[c.key].contacts > 0 && <span aria-hidden="true" title={contactCountLabel(tabCounts[c.key].contacts)} className="text-[10px] tabular-nums text-muted">{tabCounts[c.key].contacts}</span>}
             {!isPending && tabCounts[c.key].unread > 0 && <span aria-hidden="true" title={`${contactCountLabel(tabCounts[c.key].unread)} com mensagens novas`} className="size-1.5 shrink-0 rounded-full bg-unread" />}
           </button>
         ))}
@@ -257,21 +232,25 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
           <p className="px-4 py-10 text-center text-sm text-muted">Nenhuma conversa encontrada.</p>
         )}
         <ul className="flex flex-col">
-          {visible.map((c) => (
+          {visible.map((c) => {
+            const wait = waiting(c, now);
+            return (
             <ConversationRow
               key={c.id}
               c={c}
+              waitLabel={wait?.label}
+              waitLate={wait?.late}
               myId={actions.me.id}
               selected={c.id === selectedId}
               showReminder={filter === "mine" && c.assignee?.id === actions.me.id}
               reminder={reminders.data?.[c.id]}
               reminderReady={reminders.isSuccess}
               onEditReminder={setEditingReminder}
-              onWarm={warm}
               onSelect={onSelect}
               onMenu={openMenu}
             />
-          ))}
+            );
+          })}
         </ul>
         {debounced.length >= 2 && debounced === query.trim() && (
           <SearchResults
@@ -304,10 +283,11 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
 
 const ConversationRow = memo(function ConversationRow({
   c,
+  waitLabel,
+  waitLate,
   myId,
   selected,
   onSelect,
-  onWarm,
   onMenu,
   showReminder,
   reminder,
@@ -315,10 +295,12 @@ const ConversationRow = memo(function ConversationRow({
   onEditReminder,
 }: {
   c: Conversation;
+  /** Texto pronto (e não a hora) para a linha só redesenhar quando ele muda. */
+  waitLabel?: string;
+  waitLate?: boolean;
   myId: string;
   selected: boolean;
   onSelect: (id: string) => void;
-  onWarm: (id: string) => void;
   onMenu: (id: string, x: number, y: number) => void;
   showReminder: boolean;
   reminder?: Reminder;
@@ -335,9 +317,6 @@ const ConversationRow = memo(function ConversationRow({
     <li className="[contain-intrinsic-size:auto_60px] [content-visibility:auto]">
       <button
         type="button"
-        onPointerEnter={() => onWarm(c.id)}
-        onPointerDown={() => onWarm(c.id)}
-        onFocus={() => onWarm(c.id)}
         onClick={() => onSelect(c.id)}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -361,7 +340,7 @@ const ConversationRow = memo(function ConversationRow({
               {c.tags.length > 1 && <span title={c.tags.slice(1).join(", ")} aria-label={`Outras etiquetas: ${c.tags.slice(1).join(", ")}`} className="shrink-0 text-[10px] font-medium text-muted">+{c.tags.length - 1}</span>}
             </div>
             {last && (
-              <span className={cn("ml-auto shrink-0 text-[11px] tabular-nums", unread ? "font-semibold text-unread" : "text-muted")}>
+              <span className={cn("ml-auto shrink-0 text-[11px] tabular-nums", unread ? "font-semibold text-brand-ink" : "text-muted")}>
                 {formatListTime(last.sentAt)}
               </span>
             )}
@@ -423,6 +402,12 @@ const ConversationRow = memo(function ConversationRow({
                 </span>
               )}
             </div>
+          )}
+          {waitLabel && (
+            <p className={cn("mt-1 flex items-center gap-1 text-[11px]", waitLate ? "font-medium text-amber-700 dark:text-amber-300" : "text-muted")}>
+              <Clock3 className="size-3 shrink-0" aria-hidden />
+              {waitLabel}
+            </p>
           )}
           {c.snoozedUntil && <p className="mt-1 flex items-center gap-1 text-[11px] text-muted"><Clock3 className="size-3 shrink-0" />Retorna {new Date(c.snoozedUntil).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>}
         </div>

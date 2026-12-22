@@ -8,7 +8,7 @@ import { stateLabel, useConnection } from "@/features/whatsapp/api";
 import { mainNav, secondaryNav, settingsNav, type NavItem } from "./nav";
 import { UserMenu } from "./UserMenu";
 
-function Item({ item, extra, onNavigate, iconClassName, description, className }: { item: NavItem; extra?: React.ReactNode; onNavigate?: () => void; iconClassName?: string; description?: string; className?: string }) {
+function Item({ item, extra, onNavigate, description }: { item: NavItem; extra?: React.ReactNode; onNavigate?: () => void; description?: string }) {
   const Icon = item.icon;
   return (
     <NavLink
@@ -19,14 +19,13 @@ function Item({ item, extra, onNavigate, iconClassName, description, className }
       className={({ isActive }) =>
         cn(
           "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
-          isActive ? iconClassName ? "bg-selected font-medium text-fg" : "bg-accent font-medium text-accent-fg" : "text-fg/85 hover:bg-hover",
-          className,
+          isActive ? "bg-accent font-medium text-accent-fg" : "text-fg/85 hover:bg-hover",
         )
       }
     >
       {({ isActive }) => (
         <>
-          <Icon className={cn("size-[18px] shrink-0", iconClassName ?? (isActive ? "text-accent-fg" : "text-muted"))} />
+          <Icon className={cn("size-[18px] shrink-0", isActive ? "text-accent-fg" : "text-muted")} />
           <span className="truncate">{item.label}</span>
           {extra && <span className="ml-auto">{extra}</span>}
         </>
@@ -54,7 +53,7 @@ export function Sidebar({ me, onNavigate }: { me: Me; onNavigate?: () => void })
             onNavigate={onNavigate}
             extra={
               item.to === "/conversas" && unread > 0 ? (
-                <Badge className="bg-unread text-accent-fg">{unread}</Badge>
+                <Badge className="bg-unread text-accent-fg [[aria-current=page]_&]:bg-accent-fg [[aria-current=page]_&]:text-accent">{unread}</Badge>
               ) : undefined
             }
           />
@@ -65,21 +64,27 @@ export function Sidebar({ me, onNavigate }: { me: Me; onNavigate?: () => void })
         {secondaryNav.filter(allowed).map((item) => (
           <Item
             key={item.to}
-            item={item.to === "/whatsapp" ? { ...item, label: whatsappConnected ? "Conectado" : "Conectar" } : item}
+            item={item}
             onNavigate={onNavigate}
-            iconClassName={item.to === "/whatsapp" ? whatsappConnected ? "text-brand-ink" : "text-danger" : undefined}
+            extra={
+              item.to === "/whatsapp" ? (
+                <span className="flex items-center gap-1.5 text-[11px] text-muted [[aria-current=page]_&]:text-accent-fg">
+                  {!whatsappConnected && "Conectar"}
+                  <span className={cn("size-2 rounded-full", whatsappConnected ? "bg-brand [[aria-current=page]_&]:bg-accent-fg" : "bg-danger [[aria-current=page]_&]:bg-red-700")} />
+                </span>
+              ) : item.to === "/interno" && internalUnread > 0 ? (
+                <span className="flex items-center gap-1">
+                  {internalMentions > 0 && <Badge className="bg-amber-400 text-amber-950" aria-hidden>@</Badge>}
+                  <Badge className="bg-unread text-accent-fg [[aria-current=page]_&]:bg-accent-fg [[aria-current=page]_&]:text-accent">{internalUnread > 99 ? "99+" : internalUnread}</Badge>
+                </span>
+              ) : undefined
+            }
             description={item.to === "/whatsapp" ? `WhatsApp: ${stateLabel[wa?.state ?? "disconnected"]}` : item.to === "/interno" && internalUnread > 0 ? `Chat interno: ${internalUnread} ${internalUnread === 1 ? "mensagem não lida" : "mensagens não lidas"}${internalMentions > 0 ? `, ${internalMentions} mencionando você` : ""}` : undefined}
-            extra={item.to === "/interno" && internalUnread > 0 ? (
-              <span className="flex items-center gap-1">
-                {internalMentions > 0 && <Badge className="bg-amber-400 text-amber-950" aria-hidden>@</Badge>}
-                <Badge className="bg-unread text-accent-fg">{internalUnread > 99 ? "99+" : internalUnread}</Badge>
-              </span>
-            ) : undefined}
           />
         ))}
       </div>
-      <div className="mt-auto flex flex-col gap-3 border-t border-line pb-1 pt-4">
-        <Item item={settingsNav} onNavigate={onNavigate} className="h-10 gap-3.5 px-3" />
+      <div className="mt-auto flex flex-col gap-1 border-t border-line pt-3">
+        <Item item={settingsNav} onNavigate={onNavigate} />
         <UserMenu me={me} />
       </div>
     </nav>

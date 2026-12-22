@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "@/components/icons";
 import { Page, PageHeader } from "@/components/list";
 import { Alert, Button, IconButton } from "@/components/ui";
 import { CalendarSkeleton } from "@/components/Skeleton";
@@ -53,7 +53,7 @@ export function AgendaPage() {
         <PageHeader
           title="Agenda"
           actions={
-            <Button variant="secondary" disabled={isPending || !!error || teamNames.length === 0} onClick={(e) => show({ type: "form", date: todayISO }, e.currentTarget)}>
+            <Button disabled={isPending || !!error || teamNames.length === 0} onClick={(e) => show({ type: "form", date: todayISO }, e.currentTarget)}>
               <Plus className="size-4" /> Novo
             </Button>
           }

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { ShieldCheck, ShieldOff } from "lucide-react";
+import { ShieldCheck, ShieldOff } from "@/components/icons";
 import { Alert, Button, Field } from "@/components/ui";
+import { Page, PageHeader } from "@/components/list";
 import { InfoTip } from "@/components/InfoTip";
 import { ApiError, errorMessage, post } from "@/lib/api";
 import { APP_VERSION } from "@/lib/version";
@@ -13,6 +14,8 @@ import { HandoverCard } from "./HandoverCard";
 import { MicrophoneSettings } from "./MicrophoneSettings";
 import { SoundSettings } from "./SoundSettings";
 import { TransferSettings } from "./TransferSettings";
+
+const roleLabel = { admin: "Administrador", manager: "Gestor", agent: "Atendente" } as const;
 
 /** Cartão de configuração. A explicação (`info`) fica atrás do botão "i", para a tela mostrar só o que importa. */
 function Card({ title, info, children }: { title: string; info?: React.ReactNode; children: React.ReactNode }) {
@@ -31,10 +34,9 @@ export function SettingsPage() {
   const { data: me } = useMe();
   if (!me) return null;
   return (
-    <div className="h-full overflow-y-auto bg-app">
-      <div className="mx-auto flex max-w-2xl flex-col px-4 py-6 sm:px-8">
-        <h1 className="mb-6 text-xl font-semibold">Configurações</h1>
-
+    <Page>
+      <PageHeader title="Configurações" />
+      <div className="mx-auto flex max-w-2xl flex-col px-4 py-6">
         <Card title="Aparência" info="Claro, escuro ou acompanhar o sistema. Fica salvo no seu usuário.">
           <ThemeSwitcher className="w-fit" />
         </Card>
@@ -46,7 +48,7 @@ export function SettingsPage() {
             <dt className="text-muted">E-mail</dt>
             <dd>{me.user.email}</dd>
             <dt className="text-muted">Perfil</dt>
-            <dd>{me.user.role === "admin" ? "Administrador" : "Atendente"}</dd>
+            <dd>{roleLabel[me.user.role]}</dd>
           </dl>
         </Card>
 
@@ -101,7 +103,7 @@ export function SettingsPage() {
           {DEMO && <p className="mt-2 text-xs text-muted">Demonstração: nada é salvo.</p>}
         </Card>
       </div>
-    </div>
+    </Page>
   );
 }
 

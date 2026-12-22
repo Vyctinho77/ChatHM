@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check } from "lucide-react";
+import { Check } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { usePeople, type Person } from "@/features/team/api";
 import { useOnline } from "@/features/team/presence";

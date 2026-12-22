@@ -1,4 +1,4 @@
-import { FileText, ShieldCheck } from "lucide-react";
+import { FileText, ShieldCheck } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import type { DocKind } from "./docKind";
 

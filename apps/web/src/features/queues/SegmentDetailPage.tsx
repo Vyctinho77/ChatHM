@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Check } from "lucide-react";
+import { Check } from "@/components/icons";
 import { ListRow, Page, PageBody, PageHeader, Section } from "@/components/list";
 import { Alert, Button, Field, Modal } from "@/components/ui";
 import { DetailSkeleton } from "@/components/Skeleton";

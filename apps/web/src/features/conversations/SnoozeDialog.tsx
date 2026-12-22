@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Clock3 } from "lucide-react";
+import { Clock3 } from "@/components/icons";
 import { Alert, Button, Field, Modal } from "@/components/ui";
 import { errorMessage, fieldErrors } from "@/lib/api";
 import { useConversationActions } from "./store";

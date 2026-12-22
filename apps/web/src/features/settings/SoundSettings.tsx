@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Play, Volume2, VolumeX } from "lucide-react";
+import { Play, Volume2, VolumeX } from "@/components/icons";
 import { Button } from "@/components/ui";
 import { internalChatSounds, notificationTones, previewNotification, updateSoundPreferences, useSoundPreferences, type InternalChatSound, type NotificationTone } from "@/lib/sounds";
 

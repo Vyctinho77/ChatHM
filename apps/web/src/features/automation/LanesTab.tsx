@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, MessageSquareWarning } from "lucide-react";
+import { ChevronDown, MessageSquareWarning } from "@/components/icons";
 import { Alert, Button, Modal } from "@/components/ui";
 import { InfoTip } from "@/components/InfoTip";
 import { Skeleton } from "@/components/Skeleton";

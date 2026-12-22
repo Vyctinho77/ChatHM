@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
-import { Check, Layers, Plus, TriangleAlert } from "lucide-react";
+import { Check, Layers, Plus, TriangleAlert } from "@/components/icons";
 import { ListRow, Page, PageBody, PageHeader, Section } from "@/components/list";
 import { Alert, Button, Field, Modal } from "@/components/ui";
 import { ListSkeleton } from "@/components/Skeleton";

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle, Plus, X } from "lucide-react";
+import { LoaderCircle, Plus, X } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { Field } from "@/components/ui";
 import { cn } from "@/lib/cn";

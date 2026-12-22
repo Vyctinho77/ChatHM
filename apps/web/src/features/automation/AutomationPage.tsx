@@ -1,10 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Clock3, Pause, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Ai, ChevronDown, Clock3, Pause, Play, Plus, RotateCcw, Trash2 } from "@/components/icons";
 import { Alert, Button, IconButton } from "@/components/ui";
 import { ProviderLogo } from "@/components/ProviderLogo";
 import { FormattedText } from "@/components/FormattedText";
-import { AiIcon } from "@/components/AiIcon";
 import { InfoTip } from "@/components/InfoTip";
 import { providerLabel } from "@/lib/providers";
 import { Skeleton } from "@/components/Skeleton";
@@ -233,7 +232,7 @@ function ControlsForm({ s, onSaved }: { s: Settings; onSaved: () => void }) {
       {error && <Alert>{error}</Alert>}
       <section className="pb-5">
         <div className="mb-5 flex items-center gap-1.5">
-          <h3 className="flex items-center gap-2 text-[13px] font-medium"><AiIcon className="size-4 text-muted" />Identidade da IA</h3>
+          <h3 className="flex items-center gap-2 text-[13px] font-medium"><Ai className="size-4 text-muted" />Identidade da IA</h3>
           <InfoTip title="Identidade da IA">Escolha o nome em negrito que o cliente verá nas mensagens enviadas pela IA. Vale para novos avisos automáticos e respostas da IA pelo MCP; mensagens já enviadas mantêm o nome original.</InfoTip>
         </div>
         <div className="grid gap-5 sm:grid-cols-2 sm:gap-10">
