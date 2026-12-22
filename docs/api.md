@@ -170,7 +170,7 @@ Todas as rotas respeitam a visibilidade por equipe ([`queues.md`](queues.md)); o
 
 | Método | Rota | Corpo | Resposta |
 |---|---|---|---|
-| GET | `/conversations` | — | `200 {conversations: Conversation[]}` (até 300, mais recentes primeiro) |
+| GET | `/conversations` | — | `200 {conversations: Conversation[]}` (300 mais recentes + 300 que esperam resposta há mais tempo + 300 adiadas; mais recentes primeiro, a tela ordena a fila por `waitingSince`) |
 | GET | `/conversations/{id}` | — | `200 Conversation` · `404` |
 | GET | `/conversations/{id}/messages` | — | `200 {messages: Message[]}` (até 300 mais recentes, em ordem cronológica) |
 | POST | `/conversations/{id}/messages` | `{id?: uuid, text}` | `201 Message` (nova) · `200 Message` (repetição) · `409 conversation_taken` · `409 conversation_closed` · `409 id_conflict` · `422` · `503 whatsapp_unavailable` |

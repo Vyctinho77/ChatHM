@@ -17,6 +17,20 @@ export function parseFilter(v: string | null, queue: string | null = null): Conv
 /** O que vai na URL para o filtro: nada quando é o padrão. */
 export const filterParam = (f: ConversationFilter, queue: string | null = null): string | null => (f === defaultFilterFor(queue) ? null : f);
 
+// Grupos não entram na fila de espera: ninguém "responde" um grupo, e ele ficaria no topo para sempre.
+const queuedSince = (c: Conversation) => (c.waitingSince && c.contact.kind !== "group" ? Date.parse(c.waitingSince) : null);
+
+/**
+ * Ordem de chegada: primeiro quem espera resposta, do que espera há mais tempo ao mais recente (insistir não muda o lugar);
+ * depois as respondidas e os grupos, na ordem em que vieram do servidor (a última mensagem mais nova primeiro).
+ */
+function byQueue(a: Conversation, b: Conversation) {
+  const x = queuedSince(a);
+  const y = queuedSince(b);
+  if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+  return x - y;
+}
+
 export function filterConversations(conversations: Conversation[], filter: ConversationFilter, myId: string, segment: string | null) {
   return conversations.filter((c) => {
     if (c.status === "closed") return false;
@@ -30,7 +44,7 @@ export function filterConversations(conversations: Conversation[], filter: Conve
     if (filter === "groups" && c.contact.kind !== "group") return false;
     if (segment === "geral" && c.assignee) return false; // o chip "Não atribuídos" da fila geral segue a mesma regra
     return !segment || c.segment === segment;
-  }).sort((a, b) => filter === "snoozed" ? Date.parse(a.snoozedUntil!) - Date.parse(b.snoozedUntil!) : 0);
+  }).sort(filter === "snoozed" ? (a, b) => Date.parse(a.snoozedUntil!) - Date.parse(b.snoozedUntil!) : byQueue);
 }
 
 export type TabCounts = Record<ConversationFilter, { contacts: number; unread: number }>;

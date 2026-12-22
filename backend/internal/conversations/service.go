@@ -734,7 +734,8 @@ func (s *Service) fetch(ctx context.Context, db database.DBTX, id string) (Conve
 	return c, err
 }
 
-// List devolve até 300 conversas ativas e 300 adiadas que o viewer pode ver.
+// List devolve as conversas que o viewer pode ver: as 300 ativas mais recentes, as 300 que esperam resposta há mais
+// tempo (sem elas, o corte por recência esconderia justamente o começo da fila) e 300 adiadas.
 // Conversas encerradas não aparecem: o contato só volta à lista quando manda uma nova
 // mensagem (que abre uma nova conversa). O histórico continua acessível pelo detalhe.
 func (s *Service) List(ctx context.Context, v Viewer) ([]Conversation, error) {
@@ -744,6 +745,11 @@ func (s *Service) List(ctx context.Context, v Viewer) ([]Conversation, error) {
 		WHERE c.status <> 'closed' AND ` + forViewer
 	rows, err := s.db.Query(ctx, listQuery+` WHERE c.id IN ((`+visibleIDs+`
 		AND coalesce(c.snoozed_until, us.snoozed_until) IS NULL ORDER BY c.last_message_at DESC LIMIT 300) UNION ALL (`+visibleIDs+`
+		AND coalesce(c.snoozed_until, us.snoozed_until) IS NULL
+		AND EXISTS (SELECT 1 FROM contacts k WHERE k.id = c.contact_id AND k.kind <> 'group')
+		AND (SELECT w.direction = 'in' AND w.payload->>'historical' IS DISTINCT FROM 'true' FROM messages w
+		      WHERE w.conversation_id = c.id AND w.status IS DISTINCT FROM 'failed' ORDER BY w.sent_at DESC LIMIT 1)
+		ORDER BY c.last_message_at LIMIT 300) UNION ALL (`+visibleIDs+`
 		AND coalesce(c.snoozed_until, us.snoozed_until) IS NOT NULL ORDER BY coalesce(c.snoozed_until, us.snoozed_until) LIMIT 300))
 		ORDER BY c.last_message_at DESC`, v.ID, v.Admin)
 	if err != nil {

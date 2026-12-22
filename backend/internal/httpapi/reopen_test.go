@@ -97,3 +97,20 @@ func TestWaitingSince(t *testing.T) {
 		t.Fatal("envio que falhou não é resposta")
 	}
 }
+
+// O corte de 300 conversas é por recência: quem espera há mais tempo não pode cair fora dele.
+func TestListKeepsLongestWaiting(t *testing.T) {
+	w := setupWorld(t)
+	m := inbound(uuid.NewString(), "5511966665555", "Primeiro da fila", "folha de pagamento")
+	m.Timestamp = time.Now().Add(-48 * time.Hour)
+	if _, err := w.e.svcs.Conversations.Ingest(t.Context(), m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.e.pool.Exec(t.Context(), `
+		WITH ct AS (INSERT INTO contacts (wa_id, phone, name)
+			SELECT '55118' || lpad(i::text, 8, '0'), '55118' || lpad(i::text, 8, '0'), 'Recente ' || i FROM generate_series(1, 310) i RETURNING id)
+		INSERT INTO conversations (contact_id, last_message_at) SELECT id, now() FROM ct`); err != nil {
+		t.Fatal(err)
+	}
+	mustConv(t, w.admin, "Primeiro da fila")
+}

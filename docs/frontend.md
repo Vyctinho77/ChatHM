@@ -122,6 +122,8 @@ O build normal não inclui esse código (a condição `import.meta.env.VITE_DEMO
   se a pessoa já está no fim).
 - **Encerrar** (`useEndFlow.tsx`): ao encerrar para todos, um aviso (`lib/notices`) oferece “Desfazer” por 10 s; reabre a mesma
   conversa no servidor, com o mesmo responsável, e refaz o adiamento que estava na tela.
+- **Ordem da lista** (`conversationFilter.ts`): por ordem de chegada. Quem espera resposta há mais tempo fica no topo e insistir não
+  muda o lugar; depois vêm as respondidas e os grupos, da mais recente para a mais antiga. Adiadas seguem pelo horário de retorno.
 - **Espera** (`waiting.ts`): na lista, “Esperando há 25 min” a partir de 5 min sem resposta, em destaque a partir de 30 min.
   Grupos e adiadas não mostram.
 - **Nome no cabeçalho**: o mesmo da lista; contato não salvo mostra o telefone ao lado.
