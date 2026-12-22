@@ -121,6 +121,9 @@ O build normal não inclui esse código (a condição `import.meta.env.VITE_DEMO
 - **Quem está atendendo** (`useBriefNotice.ts`): o aviso sob o cabeçalho aparece ao abrir a conversa e quando muda quem atende, e se
   recolhe sozinho em 4 segundos (com o mouse ou o foco nele, espera). A seta no cabeçalho mostra de novo.
 - **Texto comprido sem espaços** (chave de NFS-e, código): quebra dentro do balão (`wrap-anywhere`); a conversa nunca rola para o lado.
+- **Mensagem com título** (`MessageText.tsx`, `lib/messageTitle.ts`): se a primeira linha é toda em negrito (emoji em volta não conta) e há
+  texto depois, ela vira título (16,4 px em telas grandes, 16 nas demais), o texto corrido fica a 88% da cor e os outros negritos viram
+  subtítulos. Sem título, a mensagem aparece como antes. O autor (grupo ou IA) é menor e mais leve, para não disputar com o título.
 - **Datas no chat** (`ChatDividers.tsx`): a data por extenso (“Quarta-feira, 9 de dezembro”) é o único marcador em destaque. O fundo do
   selo mostra a antiguidade (`dayAge`): branco até 7 dias, verde até 30, azul até 90 e lilás depois. “Novo
   atendimento” e a hora depois de uma pausa são texto pequeno e apagado; se o atendimento começa junto com o dia, vai no selo da data. Ao rolar o histórico, a data do trecho flutua no alto e some 1,5 s

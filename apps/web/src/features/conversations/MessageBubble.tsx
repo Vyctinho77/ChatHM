@@ -11,7 +11,7 @@ import { DocBadge } from "./DocBadge";
 import { docKind, docKindLabel, invoiceLabel, isInvoiceXml, officeApp } from "./docKind";
 import { receiptDetails } from "./receipts";
 import { Highlight } from "@/components/Highlight";
-import { RichText } from "@/components/RichText";
+import { MessageText } from "@/components/MessageText";
 import { FormattedText } from "@/components/FormattedText";
 import { Ticks } from "./Ticks";
 import { ContactCard } from "./ContactCard";
@@ -173,7 +173,7 @@ function ImageBody({
   renderAuthor?: (m: Message) => React.ReactNode;
 }) {
   const wantsAuthor = m.direction === "in" && m.group && showAuthor;
-  const author = wantsAuthor ? (renderAuthor ? renderAuthor(m) : m.authorName ? <p className="text-[length:calc(0.78125*var(--chat-rem))] font-semibold">{m.authorName}:</p> : null) : null;
+  const author = wantsAuthor ? (renderAuthor ? renderAuthor(m) : m.authorName ? <p className="mb-0.5 text-[length:calc(0.75*var(--chat-rem))] font-medium opacity-75">{m.authorName}:</p> : null) : null;
   const caption = hideCaption ? undefined : m.caption;
   const hasText = !!caption || !!author;
   return (
@@ -210,7 +210,7 @@ function ImageBody({
           <div className="flex flex-wrap items-end">
             {caption && (
               <p className="whitespace-pre-wrap wrap-anywhere">
-                <RichText text={caption} term={term} />
+                <MessageText text={caption} term={term} />
               </p>
             )}
             <Meta m={m} />
@@ -525,21 +525,21 @@ export function MessageBubble({
         ) : (
           <>
         {out && m.automated && (
-          <p className={cn("mb-0.5 flex flex-wrap items-center gap-x-1.5 text-[length:calc(0.78125*var(--chat-rem))] font-semibold", fit, m.kind === "document" && "px-1.5 pt-1")}>
+          <p className={cn("mb-1 flex flex-wrap items-center gap-x-1.5 text-[length:calc(0.75*var(--chat-rem))] font-medium opacity-85", fit, m.kind === "document" && "px-1.5 pt-1")}>
             <ProviderLogo provider={m.aiProvider} title={`Enviado por ${m.aiAgent ? `${m.aiAgent} (${m.aiApp || providerLabel(m.aiProvider)})` : m.aiApp || providerLabel(m.aiProvider)}`} />
             {m.aiAgent || m.aiApp || providerLabel(m.aiProvider)}
-            <span className="font-normal opacity-70">{m.aiMode === "attend" ? "· atendimento por IA" : "· envio automático"}</span>
+            <span className="font-normal opacity-80">{m.aiMode === "attend" ? "· atendimento por IA" : "· envio automático"}</span>
           </p>
         )}
         {m.kind !== "image" && !out && m.group && showAuthor && (renderAuthor ? <div className={cn(fit)}>{renderAuthor(m)}</div> : m.authorName && (
-          <p className={cn("text-[length:calc(0.78125*var(--chat-rem))] font-semibold", fit, m.kind === "document" && "px-1.5 pt-1")}>{m.authorName}</p>
+          <p className={cn("mb-0.5 text-[length:calc(0.75*var(--chat-rem))] font-medium opacity-75", fit, m.kind === "document" && "px-1.5 pt-1")}>{m.authorName}</p>
         ))}
         {m.quoted && <div className={cn(fit, m.kind === "image" ? "px-1.5 pt-1.5" : m.kind === "document" && "px-1 pt-1")}><QuotedBlock q={m.quoted} onJump={onJump} /></div>}
 
         {m.kind === "text" && (
           <div className="flex flex-wrap items-end">
             <p className="whitespace-pre-wrap wrap-anywhere">
-                {renderText ? renderText(m) : <RichText text={m.text} term={term} />}
+                {renderText ? renderText(m) : <MessageText text={m.text} term={term} />}
             </p>
             <Meta m={m} />
           </div>
@@ -548,7 +548,7 @@ export function MessageBubble({
         {m.kind === "conversation" && (
           <div className="flex flex-col gap-1 pt-1">
             {renderCard?.(m)}
-            {m.caption && <p className="whitespace-pre-wrap wrap-anywhere pt-1"><RichText text={m.caption} term={term} /></p>}
+            {m.caption && <p className="whitespace-pre-wrap wrap-anywhere pt-1"><MessageText text={m.caption} term={term} /></p>}
             <Meta m={m} />
           </div>
         )}
@@ -577,7 +577,7 @@ export function MessageBubble({
           <div className="flex flex-col">
             <DocumentCard m={m} onOpen={onOpenPdf} term={term} />
             {/* w-0 min-w-full: a legenda quebra na largura do cartão em vez de alargar o balão. */}
-            {m.caption && !hideCaption && <p className="w-0 min-w-full whitespace-pre-wrap wrap-anywhere px-2 pt-1.5"><RichText text={m.caption} term={term} /></p>}
+            {m.caption && !hideCaption && <p className="w-0 min-w-full whitespace-pre-wrap wrap-anywhere px-2 pt-1.5"><MessageText text={m.caption} term={term} /></p>}
             <div className="flex px-1.5 pb-0.5 pt-1">
               <Meta m={m} />
             </div>
