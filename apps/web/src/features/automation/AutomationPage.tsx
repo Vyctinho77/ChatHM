@@ -28,7 +28,7 @@ const STATUS: Record<string, string> = {
 const DAYS = ["", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
 const useInvalidate = () => { const qc = useQueryClient(); return () => void qc.invalidateQueries({ queryKey: ["automation"] }); };
-const inputClass = "h-10 min-w-0 rounded-xl border border-line/60 bg-app/50 px-3 text-[13px] text-fg outline-none transition-colors placeholder:text-muted/60 hover:border-line focus:border-brand focus:ring-2 focus:ring-brand/15";
+const inputClass = "h-10 min-w-0 rounded-xl border border-line/60 bg-app/50 px-3 text-[0.8125rem] text-fg outline-none transition-colors placeholder:text-muted/60 hover:border-line focus:border-brand focus:ring-2 focus:ring-brand/15";
 const numberClass = "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 const labelClass = "flex min-w-0 flex-col gap-2 text-xs font-medium text-muted";
 const statusTone: Record<string, string> = {
@@ -119,12 +119,12 @@ function SendList() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="text-sm font-semibold">{s.contactName}</h3>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted"><ProviderLogo provider={s.provider} className="size-3.5" /><span>{s.app || providerLabel(s.provider)}</span><span aria-hidden>·</span><span>{s.categoryLabel}</span><span aria-hidden>·</span><ShortDate value={s.sentAt ?? s.scheduledFor ?? s.createdAt} /></div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.6875rem] text-muted"><ProviderLogo provider={s.provider} className="size-3.5" /><span>{s.app || providerLabel(s.provider)}</span><span aria-hidden>·</span><span>{s.categoryLabel}</span><span aria-hidden>·</span><ShortDate value={s.sentAt ?? s.scheduledFor ?? s.createdAt} /></div>
             </div>
-            <span className={cn("shrink-0 rounded-full px-2 py-1 text-[10px] font-medium", statusTone[s.status] ?? "bg-elevated text-muted")}>{STATUS[s.status] ?? s.status}</span>
+            <span className={cn("shrink-0 rounded-full px-2 py-1 text-[0.625rem] font-medium", statusTone[s.status] ?? "bg-elevated text-muted")}>{STATUS[s.status] ?? s.status}</span>
           </div>
-          <p className="mt-4 whitespace-pre-wrap break-words border-l-2 border-brand/30 pl-3 text-[13px] leading-relaxed"><FormattedText text={s.preview || s.text} /></p>
-          <p className="mt-3 text-[11px] leading-relaxed text-muted">Motivo: {s.reason}</p>
+          <p className="mt-4 whitespace-pre-wrap break-words border-l-2 border-brand/30 pl-3 text-[0.8125rem] leading-relaxed"><FormattedText text={s.preview || s.text} /></p>
+          <p className="mt-3 text-[0.6875rem] leading-relaxed text-muted">Motivo: {s.reason}</p>
           {s.chargeLabel && <p className="mt-2 text-xs text-muted">Cobrança: {s.chargeLabel}</p>}
           {s.statusDetail && <p className="mt-2 text-xs text-muted">{s.statusDetail}</p>}
           <div className="mt-4 flex flex-wrap gap-2">
@@ -161,7 +161,7 @@ function CategoryRow({ c, onSave, busy }: { c: Category; onSave: (c: Category) =
       <div className="flex items-start gap-4">
       <details className="group min-w-0 flex-1">
         <summary className="flex cursor-pointer list-none items-start justify-between gap-3 rounded-sm [&::-webkit-details-marker]:hidden">
-          <span><span className="block text-sm font-medium">{c.label}</span><span className="mt-1.5 block text-[11px] leading-relaxed text-muted">{d.enabled ? "Automático" : "Desativado"} · {d.windowStart} às {d.windowEnd}{dirty && <span className="ml-2 text-brand-ink">Não salvo</span>}</span></span>
+          <span><span className="block text-sm font-medium">{c.label}</span><span className="mt-1.5 block text-[0.6875rem] leading-relaxed text-muted">{d.enabled ? "Automático" : "Desativado"} · {d.windowStart} às {d.windowEnd}{dirty && <span className="ml-2 text-brand-ink">Não salvo</span>}</span></span>
           <ChevronDown className="mt-1 size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
         </summary>
         <div className="mt-5 flex flex-col gap-4">
@@ -172,7 +172,7 @@ function CategoryRow({ c, onSave, busy }: { c: Category; onSave: (c: Category) =
       </div>
       <fieldset><legend className="mb-2 text-xs font-medium text-muted">Dias de envio</legend><div className="flex flex-wrap gap-1.5">
         {[1, 2, 3, 4, 5, 6, 7].map((n) => (
-          <button key={n} type="button" aria-pressed={d.weekdays.includes(n)} onClick={() => setD({ ...d, weekdays: d.weekdays.includes(n) ? d.weekdays.filter((x) => x !== n) : [...d.weekdays, n].sort() })} className={cn("rounded-full border px-2.5 py-1.5 text-[11px] transition-colors", d.weekdays.includes(n) ? "border-brand/30 bg-brand/10 text-brand-ink" : "border-line/60 text-muted hover:bg-hover")}>{DAYS[n]}</button>
+          <button key={n} type="button" aria-pressed={d.weekdays.includes(n)} onClick={() => setD({ ...d, weekdays: d.weekdays.includes(n) ? d.weekdays.filter((x) => x !== n) : [...d.weekdays, n].sort() })} className={cn("rounded-full border px-2.5 py-1.5 text-[0.6875rem] transition-colors", d.weekdays.includes(n) ? "border-brand/30 bg-brand/10 text-brand-ink" : "border-line/60 text-muted hover:bg-hover")}>{DAYS[n]}</button>
         ))}
       </div></fieldset>
       <label className={labelClass}>
@@ -220,7 +220,7 @@ function ControlsForm({ s, onSaved }: { s: Settings; onSaved: () => void }) {
   });
   const num = (k: keyof Settings, label: string, min: number, max: number, unit: string) => (
     <label className="flex min-w-0 items-center justify-between gap-3 py-3">
-      <span className="text-[13px]">{label}</span>
+      <span className="text-[0.8125rem]">{label}</span>
       <span className="flex shrink-0 items-center gap-2">
         <input aria-label={label} type="number" required min={min} max={max} value={d[k] as number} onChange={(e) => { setOk(false); setD({ ...d, [k]: Number(e.target.value) }); }} className={cn(inputClass, numberClass, "w-20 text-center tabular-nums")} />
         <span className="w-6 text-xs text-muted">{unit}</span>
@@ -232,13 +232,13 @@ function ControlsForm({ s, onSaved }: { s: Settings; onSaved: () => void }) {
       {error && <Alert>{error}</Alert>}
       <section className="pb-5">
         <div className="mb-5 flex items-center gap-1.5">
-          <h3 className="flex items-center gap-2 text-[13px] font-medium"><Ai className="size-4 text-muted" />Identidade da IA</h3>
+          <h3 className="flex items-center gap-2 text-[0.8125rem] font-medium"><Ai className="size-4 text-muted" />Identidade da IA</h3>
           <InfoTip title="Identidade da IA">Escolha o nome em negrito que o cliente verá nas mensagens enviadas pela IA. Vale para novos avisos automáticos e respostas da IA pelo MCP; mensagens já enviadas mantêm o nome original.</InfoTip>
         </div>
         <div className="grid gap-5 sm:grid-cols-2 sm:gap-10">
           <div>
             <label className="flex max-w-sm flex-col gap-2">
-              <span className="text-[13px] font-medium">Nome nas mensagens</span>
+              <span className="text-[0.8125rem] font-medium">Nome nas mensagens</span>
               <input value={d.signature} maxLength={60} placeholder="Assistente do escritório" onChange={(e) => { setOk(false); setD({ ...d, signature: e.target.value }); }} className={inputClass} />
             </label>
             <Button type="button" variant="ghost" className="mt-2 -ml-3 text-xs" disabled={!d.signature} onClick={() => { setOk(false); setD({ ...d, signature: "" }); }}>Usar nome padrão</Button>
@@ -246,7 +246,7 @@ function ControlsForm({ s, onSaved }: { s: Settings; onSaved: () => void }) {
           <div>
             <p className="mb-2 text-xs font-medium text-muted">Como o cliente vai ver</p>
             <div className="rounded-xl bg-elevated/50 p-4">
-              <div className="ml-auto w-fit max-w-full rounded-xl rounded-tr-sm bg-out px-3 py-2 text-[13px] leading-relaxed text-out-fg">
+              <div className="ml-auto w-fit max-w-full rounded-xl rounded-tr-sm bg-out px-3 py-2 text-[0.8125rem] leading-relaxed text-out-fg">
                 <strong className="block break-words" data-testid="agent-name-preview">{d.signature.trim().replace(/\s+/g, " ") || "Assistente do escritório"}:</strong>
                 <span>Olá! Como posso ajudar você hoje?</span>
               </div>
@@ -275,13 +275,13 @@ function ControlsForm({ s, onSaved }: { s: Settings; onSaved: () => void }) {
       </section>
       <section className="py-5">
         <label className="flex max-w-lg flex-col gap-2">
-          <span className="flex items-center gap-1.5 text-[13px] font-medium">Links permitidos<InfoTip title="Links permitidos">Domínios autorizados, separados por vírgula. Deixe vazio para bloquear links.</InfoTip></span>
+          <span className="flex items-center gap-1.5 text-[0.8125rem] font-medium">Links permitidos<InfoTip title="Links permitidos">Domínios autorizados, separados por vírgula. Deixe vazio para bloquear links.</InfoTip></span>
           <input value={domains} onChange={(e) => { setOk(false); setDomains(e.target.value); }} placeholder="meuescritorio.com.br, gov.br" className={inputClass} />
         </label>
       </section>
       <details className="group py-5">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-          <span className="text-[13px] font-medium">Dados fixos do escritório<span className="ml-1 text-xs font-normal text-muted">{fields.length || "opcional"}</span></span>
+          <span className="text-[0.8125rem] font-medium">Dados fixos do escritório<span className="ml-1 text-xs font-normal text-muted">{fields.length || "opcional"}</span></span>
           <ChevronDown className="size-4 text-muted transition-transform group-open:rotate-180" />
         </summary>
         <p className="mb-4 mt-2 text-xs text-muted">Ex.: {"{pix_escritorio}"}</p>

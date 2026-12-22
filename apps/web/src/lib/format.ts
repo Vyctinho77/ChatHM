@@ -26,6 +26,19 @@ export function formatDayDivider(iso: string, now = new Date()) {
   return date.format(d);
 }
 
+const dayMonth = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long" });
+
+/** Data por extenso para separar os dias no chat: "Hoje", "Ontem", "Quarta-feira, 9 de dezembro" (com o ano, se não for o atual). */
+export function formatDayHeading(iso: string, now = new Date()) {
+  const d = new Date(iso);
+  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86_400_000);
+  if (days === 0) return "Hoje";
+  if (days === 1) return "Ontem";
+  const w = weekday.format(d);
+  const year = d.getFullYear() === now.getFullYear() ? "" : ` de ${d.getFullYear()}`;
+  return `${w[0]!.toUpperCase()}${w.slice(1)}, ${dayMonth.format(d)}${year}`;
+}
+
 export const sameDay = (a: string, b: string) => startOfDay(new Date(a)) === startOfDay(new Date(b));
 
 export function formatDuration(sec: number) {

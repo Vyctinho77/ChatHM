@@ -46,7 +46,7 @@ export function DevicesCard() {
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">
                   {label}
-                  {d.current && <span className="ml-2 rounded-full bg-brand-ink/10 px-2 py-px text-[11px] font-semibold text-brand-ink">Este aparelho</span>}
+                  {d.current && <span className="ml-2 rounded-full bg-brand-ink/10 px-2 py-px text-[0.6875rem] font-semibold text-brand-ink">Este aparelho</span>}
                 </p>
                 <p className="truncate text-xs text-muted">
                   {d.current ? "Ativo agora" : `Visto ${sinceLabel(d.lastSeenAt)}`}

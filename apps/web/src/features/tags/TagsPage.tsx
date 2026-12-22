@@ -29,7 +29,7 @@ export function TagsPage() {
     <Page>
       <PageHeader title="Etiquetas" />
       <div className="mx-auto max-w-2xl px-4 py-5">
-        <p className="text-[13px] text-muted">
+        <p className="text-[0.8125rem] text-muted">
           Marcadores simples para organizar conversas (como PENDENTE ou URGENTE). Aplique pelo painel do contato, dentro
           da conversa. Etiquetas não mudam a fila da conversa.
         </p>
@@ -55,14 +55,14 @@ export function TagsPage() {
           {tags.isPending && <ListSkeleton avatar={false} rows={4} label="Carregando etiquetas" />}
           {tags.isError && <Alert>{errorMessage(tags.error)}</Alert>}
           <ul className="divide-y divide-line border-y border-line">
-            {tags.data?.length === 0 && <li className="px-4 py-6 text-center text-[13px] text-muted">Nenhuma etiqueta cadastrada.</li>}
+            {tags.data?.length === 0 && <li className="px-4 py-6 text-center text-[0.8125rem] text-muted">Nenhuma etiqueta cadastrada.</li>}
             {tags.data?.map((t) => (
               <li key={t.id} className="flex items-center gap-3 py-2.5">
-                <span className="rounded-full border border-line px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide">
+                <span className="rounded-full border border-line px-2.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wide">
                   {t.name}
                 </span>
                 {typeof t.inUse === "number" && (
-                  <span className="text-[12px] text-muted">
+                  <span className="text-[0.75rem] text-muted">
                     {t.inUse === 0 ? "sem uso" : `${t.inUse} ${t.inUse === 1 ? "conversa" : "conversas"}`}
                   </span>
                 )}
@@ -80,7 +80,7 @@ export function TagsPage() {
             ))}
           </ul>
           {!isAdmin && (
-            <p className="mt-3 text-[12px] text-muted">Somente administradores criam, renomeiam ou excluem etiquetas.</p>
+            <p className="mt-3 text-[0.75rem] text-muted">Somente administradores criam, renomeiam ou excluem etiquetas.</p>
           )}
         </div>
       </div>
@@ -122,7 +122,7 @@ function DeleteModal({ tag, onClose }: { tag: TagInfo; onClose: () => void }) {
   const remove = useDeleteTag();
   return (
     <Modal open onClose={onClose} title="Excluir etiqueta">
-      <p className="text-[13px]">
+      <p className="text-[0.8125rem]">
         Excluir <strong>{tag.name}</strong>? Ela será removida de todas as conversas
         {tag.inUse ? ` (${tag.inUse} no momento)` : ""}.
       </p>

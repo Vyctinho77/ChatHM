@@ -32,25 +32,25 @@ export function ContactPanel({ conversation: c, onClose }: { conversation: Conve
         <IconButton label="Fechar dados do contato" onClick={onClose}>
           <X className="size-5" />
         </IconButton>
-        <h2 className="text-[14.2px] font-semibold">Dados do contato</h2>
+        <h2 className="text-[0.8875rem] font-semibold">Dados do contato</h2>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col items-center gap-2 border-b border-line px-6 py-6 text-center">
           <ViewableAvatar name={c.contact.name} src={c.contact.avatarUrl} group={c.contact.kind === "group"} size="lg" />
           {!c.contact.saved && c.contact.kind !== "group" && <p className="mt-1 text-xs text-muted">Nome no WhatsApp</p>}
-          <p className="mt-1.5 flex max-w-full justify-center text-[15px] font-semibold">
+          <p className="mt-1.5 flex max-w-full justify-center text-[0.9375rem] font-semibold">
             <EditableName value={c.contact.name} onSave={(name) => actions.setName(c.id, name)} />
           </p>
         </div>
 
-        <dl className="flex flex-col gap-3.5 border-b border-line px-5 py-4 text-[13px]">
+        <dl className="flex flex-col gap-3.5 border-b border-line px-5 py-4 text-[0.8125rem]">
           <Row icon={<Phone />} label="Telefone" value={c.contact.phone} />
           {c.contact.company && <Row icon={<Building2 />} label="Empresa" value={c.contact.company} />}
           <Row
             icon={<Layers />}
             label="Segmento atual"
-            value={<span className={cn("inline-block rounded-full px-2 py-0.5 text-[11px] font-medium", segmentClass(c.segment))}>{segmentLabel(c)}</span>}
+            value={<span className={cn("inline-block rounded-full px-2 py-0.5 text-[0.6875rem] font-medium", segmentClass(c.segment))}>{segmentLabel(c)}</span>}
           />
           <Row
             icon={<UserRound />}
@@ -86,14 +86,14 @@ export function ContactPanel({ conversation: c, onClose }: { conversation: Conve
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {c.tags.length === 0 && (
-              <p className="text-[12.5px] text-muted">
+              <p className="text-[0.78125rem] text-muted">
                 {capabilities.tags ? "Nenhuma etiqueta." : "Etiquetas chegam com as filas automáticas."}
               </p>
             )}
             {c.tags.map((t) => (
               <span
                 key={t}
-                className="inline-flex items-center gap-1 rounded-full border border-line py-0.5 pl-2.5 pr-1 text-[11px] font-semibold uppercase"
+                className="inline-flex items-center gap-1 rounded-full border border-line py-0.5 pl-2.5 pr-1 text-[0.6875rem] font-semibold uppercase"
               >
                 {t}
                 {capabilities.tags && <button
@@ -127,7 +127,7 @@ export function ContactPanel({ conversation: c, onClose }: { conversation: Conve
             }}
             rows={4}
             placeholder="Visível apenas para a equipe"
-            className="mt-2 w-full resize-none rounded-lg border border-line bg-elevated p-2.5 text-[13px] outline-none placeholder:text-muted focus:border-accent"
+            className="mt-2 w-full resize-none rounded-lg border border-line bg-elevated p-2.5 text-[0.8125rem] outline-none placeholder:text-muted focus:border-accent"
           />
         </section>
       </div>

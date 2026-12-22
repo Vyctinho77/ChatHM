@@ -15,10 +15,11 @@ import { badgeText } from "@/features/teamthread/text";
 import { AssigneeChip } from "./AssigneeChip";
 import { PersonName } from "@/features/team/PersonName";
 import { DropOverlay } from "./DropOverlay";
+import { AttendanceDivider, DayDivider, FloatingDay, PauseDivider } from "./ChatDividers";
 import { useBriefNotice } from "./useBriefNotice";
 import { useFileDrop } from "./useFileDrop";
 import { cn } from "@/lib/cn";
-import { formatDayDivider, formatTime, sameDay } from "@/lib/format";
+import { formatTime, sameDay } from "@/lib/format";
 import { Composer } from "./Composer";
 import { getDraft, setDraft } from "./drafts";
 import { ImageViewer, type ViewableImage } from "./ImageViewer";
@@ -108,7 +109,7 @@ export function ChatPanel({
         <MessagesSquare className="size-6" />
       </button>
       {!internalOn && teamBadge && (
-        <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-unread px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">
+        <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-unread px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg">
           {teamBadge}
         </span>
       )}
@@ -454,9 +455,9 @@ export function ChatPanel({
         >
           <span className="min-w-0">
             <span className="flex min-w-0 flex-col @xl:flex-row @xl:items-center @xl:gap-2">
-              <span className="truncate text-[14.2px] font-semibold">{c.contact.name}</span>
+              <span className="truncate text-[0.8875rem] font-semibold">{c.contact.name}</span>
               <span className={cn("min-w-0 items-center gap-1.5 overflow-hidden @xl:flex @xl:shrink-0", typing ? "hidden" : "flex")}>
-              {showPhone && <span title="Contato não salvo" className="shrink-0 text-[11px] tabular-nums text-muted">{c.contact.phone}</span>}
+              {showPhone && <span title="Contato não salvo" className="shrink-0 text-[0.6875rem] tabular-nums text-muted">{c.contact.phone}</span>}
               <span
                 title={
                   c.classification === "conflict"
@@ -466,7 +467,7 @@ export function ChatPanel({
                       : undefined
                 }
                 className={cn(
-                  "min-w-0 truncate rounded-full px-1.5 py-px text-[10.5px] font-medium leading-4 @xl:shrink-0",
+                  "min-w-0 truncate rounded-full px-1.5 py-px text-[0.65625rem] font-medium leading-4 @xl:shrink-0",
                   segmentClass(c.segment),
                   showPhone && c.assignee && "hidden @xl:inline", // estreito: telefone e responsável não deixam espaço (o segmento está nos dados do contato)
                 )}
@@ -475,13 +476,13 @@ export function ChatPanel({
               </span>
               {c.assignee && !closed && <AssigneeChip id={c.assignee.id} name={c.assignee.name} mine={mine} className="max-w-[9rem] shrink-0" />}
               {!!c.participants?.length && !closed && (
-                <span title={`Também no atendimento: ${c.participants.map((p) => p.name).join(", ")}`} className="max-w-[10rem] shrink-0 truncate text-[11px] text-muted">
+                <span title={`Também no atendimento: ${c.participants.map((p) => p.name).join(", ")}`} className="max-w-[10rem] shrink-0 truncate text-[0.6875rem] text-muted">
                   + {c.participants.map((p) => (p.id === actions.me.id ? "você" : p.name.trim().split(/\s+/)[0])).join(", ")}
                 </span>
               )}
               </span>
             </span>
-            {typing && <TypingIndicator announce className="text-[11.5px]" />}
+            {typing && <TypingIndicator announce className="text-[0.71875rem]" />}
           </span>
         </button>
         </div>
@@ -532,7 +533,7 @@ export function ChatPanel({
                 <MenuItem key={kind} icon={<CircleCheck />} onClick={() => (close(), startEnd(kind))}>
                   <span className="min-w-0">
                     <span className="block">{endLabel[kind]}</span>
-                    <span className="block text-[11px] font-normal text-muted">{endHint(kind, end.others)}</span>
+                    <span className="block text-[0.6875rem] font-normal text-muted">{endHint(kind, end.others)}</span>
                   </span>
                 </MenuItem>
               ))}
@@ -629,7 +630,7 @@ export function ChatPanel({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.16 }}
-              className="absolute right-3 top-full z-20 mt-2 flex min-h-9 max-w-[min(20rem,calc(100%-1.5rem))] items-center justify-between gap-3 rounded-lg border border-line bg-elevated px-3 py-2 text-left text-[11.5px] leading-4 text-muted shadow-sm hover:bg-hover"
+              className="absolute right-3 top-full z-20 mt-2 flex min-h-9 max-w-[min(20rem,calc(100%-1.5rem))] items-center justify-between gap-3 rounded-lg border border-line bg-elevated px-3 py-2 text-left text-[0.71875rem] leading-4 text-muted shadow-sm hover:bg-hover"
             >
               <span aria-hidden className="absolute -top-1.5 right-8 size-2.5 rotate-45 border-l border-t border-line bg-elevated" />
               <span className={cn("relative", mine && "font-medium text-brand-ink")}>{banner}</span>
@@ -682,6 +683,7 @@ export function ChatPanel({
       <div className="relative min-h-0 flex-1">
       {/* overflow-anchor: none — a posição ao carregar o histórico antigo é corrigida à mão (anchorHeight); com a âncora automática
           do navegador ligada as duas correções se somavam e a lista pulava para o fim antes de voltar. */}
+      <FloatingDay scroller={scroller} />
       <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden px-3 py-3 sm:px-4 [overflow-anchor:none]">
         {isPending && <ChatSkeleton />}
         <motion.div
@@ -692,7 +694,7 @@ export function ChatPanel({
         >
           {hasMore && startIdx === 0 && (
             <div className="flex justify-center pb-1">
-              <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="rounded-full border border-line bg-panel px-3 py-1 text-[12.5px] text-muted hover:bg-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+              <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="rounded-full border border-line bg-panel px-3 py-1 text-[0.78125rem] text-muted hover:bg-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                 {loadingOlder ? "Carregando…" : "Carregar mensagens anteriores"}
               </button>
             </div>
@@ -706,9 +708,7 @@ export function ChatPanel({
               return (
                 <Fragment key={it.id}>
                   {newDayT && (
-                    <div className="my-3 flex justify-center">
-                      <span className="rounded-md bg-elevated px-2.5 py-0.5 text-[11px] text-fg/75 shadow-sm">{formatDayDivider(t.sentAt)}</span>
-                    </div>
+                    <DayDivider iso={t.sentAt} />
                   )}
                   <div className={cn(first && "mt-2")}>
                     <TeamBubble
@@ -733,27 +733,9 @@ export function ChatPanel({
             const showAuthor = (m.direction === "out" || !!m.group) && startsGroup;
             return (
               <Fragment key={m.id}>
-                {newDay && (
-                  <div className="my-3 flex justify-center">
-                    <span className="rounded-md bg-elevated px-2.5 py-0.5 text-[11px] text-fg/75 shadow-sm">
-                      {formatDayDivider(m.sentAt)}
-                    </span>
-                  </div>
-                )}
-                {newAttendance && (
-                  <div className="my-3 flex justify-center">
-                    <span className="rounded-md bg-elevated px-2.5 py-0.5 text-[11px] font-medium text-fg/75 shadow-sm">
-                      Novo atendimento
-                    </span>
-                  </div>
-                )}
-                {afterPause && !newDay && !newAttendance && (
-                  <div className="my-3 flex justify-center">
-                    <span className="rounded-md bg-elevated px-2.5 py-0.5 text-[11px] tabular-nums text-fg/75 shadow-sm">
-                      {formatTime(m.sentAt)}
-                    </span>
-                  </div>
-                )}
+                {newDay && <DayDivider iso={m.sentAt} attendance={newAttendance} />}
+                {newAttendance && !newDay && <AttendanceDivider />}
+                {afterPause && !newDay && !newAttendance && <PauseDivider>{formatTime(m.sentAt)}</PauseDivider>}
                 <div id={`msg-${m.id}`} className={cn(startsGroup && "mt-2", (m.id === flashId || m.id === jumpFlash) && "msg-flash")}>
                   <MessageBubble
                     m={m}
@@ -793,7 +775,7 @@ export function ChatPanel({
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="absolute bottom-4 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[13px] font-semibold text-accent-fg shadow-lg hover:brightness-110"
+            className="absolute bottom-4 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[0.8125rem] font-semibold text-accent-fg shadow-lg hover:brightness-110"
           >
             <ArrowDown className="size-4" aria-hidden="true" />
             {newCount === 1 ? "1 nova mensagem" : `${newCount} novas mensagens`}
@@ -966,7 +948,7 @@ function ReceiptLine({ m, onRetry }: { m: Message; onRetry: () => void }) {
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
           key={status}
-          className="text-[11px] text-muted"
+          className="text-[0.6875rem] text-muted"
           initial={{ opacity: 0, y: -4 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 4 }}

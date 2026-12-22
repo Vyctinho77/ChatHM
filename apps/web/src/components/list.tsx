@@ -23,7 +23,7 @@ export function PageHeader({ title, info, onBack, actions }: { title: string; in
             <ArrowLeft className="size-5" />
           </IconButton>
         )}
-        <h1 className={cn("truncate text-[17px] font-semibold", onBack ? "pl-1" : "pl-2")}>{title}</h1>
+        <h1 className={cn("truncate text-[1.0625rem] font-semibold", onBack ? "pl-1" : "pl-2")}>{title}</h1>
         {info}
         {actions && <div className="ml-auto flex items-center">{actions}</div>}
       </div>
@@ -47,7 +47,7 @@ export function SegmentedTabs<K extends string>({ label, value, options, onChang
           aria-selected={value === key}
           onClick={() => onChange(key)}
           className={cn(
-            "rounded-lg px-4 py-1.5 text-[13px] font-medium transition-colors",
+            "rounded-lg px-4 py-1.5 text-[0.8125rem] font-medium transition-colors",
             value === key ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg",
           )}
         >
@@ -62,9 +62,9 @@ export function SegmentedTabs<K extends string>({ label, value, options, onChang
 export function Section({ title, note, children }: { title?: string; note?: ReactNode; children: ReactNode }) {
   return (
     <section>
-      {title && <h2 className="px-4 pb-1 pt-6 text-[12.5px] font-medium text-brand-ink">{title}</h2>}
+      {title && <h2 className="px-4 pb-1 pt-6 text-[0.78125rem] font-medium text-brand-ink">{title}</h2>}
       <ul>{children}</ul>
-      {note && <p className="px-4 pt-2 text-[12px] leading-snug text-muted">{note}</p>}
+      {note && <p className="px-4 pt-2 text-[0.75rem] leading-snug text-muted">{note}</p>}
     </section>
   );
 }
@@ -112,16 +112,16 @@ export function ListRow({
         <span className="min-w-0 flex-1">
           <span
             className={cn(
-              "block truncate text-[14px] leading-snug",
+              "block truncate text-[0.875rem] leading-snug",
               tone === "danger" && "text-danger",
               tone === "brand" && "font-medium text-brand-ink",
             )}
           >
             {title}
           </span>
-          {subtitle && <span className="mt-0.5 block truncate text-[12.5px] text-muted">{subtitle}</span>}
+          {subtitle && <span className="mt-0.5 block truncate text-[0.78125rem] text-muted">{subtitle}</span>}
         </span>
-        {value && <span className="max-w-[45%] truncate text-[13px] text-muted">{value}</span>}
+        {value && <span className="max-w-[45%] truncate text-[0.8125rem] text-muted">{value}</span>}
         {trailing}
         {switchValue !== undefined && <SwitchGraphic checked={switchValue} />}
         {chevron && <ChevronRight className="size-4 shrink-0 text-muted/70" />}
@@ -182,7 +182,7 @@ function SwitchGraphic({ checked }: { checked: boolean }) {
 export function CountBadge({ n }: { n: number }) {
   if (n <= 0) return null;
   return (
-    <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-unread px-1.5 text-[11.5px] font-semibold leading-5 text-accent-fg tabular-nums">
+    <span className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-unread px-1.5 text-[0.71875rem] font-semibold leading-5 text-accent-fg tabular-nums">
       {n}
     </span>
   );

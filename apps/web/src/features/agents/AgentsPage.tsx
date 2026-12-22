@@ -37,7 +37,7 @@ export function AgentsPage() {
                 go(key);
                 document.getElementById(`agents-tab-${key}`)?.focus();
               }}
-              className={cn("shrink-0 whitespace-nowrap border-b-2 px-1 py-3 text-[13px] transition-colors", tab === k ? "border-brand font-medium text-fg" : "border-transparent text-muted hover:text-fg")}>
+              className={cn("shrink-0 whitespace-nowrap border-b-2 px-1 py-3 text-[0.8125rem] transition-colors", tab === k ? "border-brand font-medium text-fg" : "border-transparent text-muted hover:text-fg")}>
               {label}
             </button>
           ))}

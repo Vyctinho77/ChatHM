@@ -58,7 +58,7 @@ function Pill({ track, playing, pos, failed, onOpen }: { track: Track; playing: 
       <div className="flex w-full max-w-[21rem] items-center gap-1.5 rounded-full border border-line bg-panel py-1 pl-1.5 pr-1.5 text-fg shadow-sm" title={`Áudio de ${track.label}`}>
         <span className="relative shrink-0">
           <Avatar name={name} src={track.avatarSrc} group={track.group} size="sm" />
-          <span className="absolute -bottom-0.5 -right-0.5 flex size-[14px] items-center justify-center rounded-full bg-panel ring-2 ring-panel">
+          <span className="absolute -bottom-0.5 -right-0.5 flex size-[0.875rem] items-center justify-center rounded-full bg-panel ring-2 ring-panel">
             <Mic className={cn("size-2.5", tone.text)} strokeWidth={2.75} aria-hidden />
           </span>
         </span>
@@ -91,7 +91,7 @@ function Pill({ track, playing, pos, failed, onOpen }: { track: Track; playing: 
             <span key={i} className={cn("w-[2px] shrink-0 rounded-full", i / bars.length < progress ? tone.on : tone.off)} style={{ height: `${Math.round(14 + h * 72)}%` }} />
           ))}
         </div>
-        <span className={cn("w-8 shrink-0 text-right text-[11px] tabular-nums", failed ? "text-danger" : "opacity-75")}>
+        <span className={cn("w-8 shrink-0 text-right text-[0.6875rem] tabular-nums", failed ? "text-danger" : "opacity-75")}>
           {failed ? "Erro" : formatDuration(playing || pos ? pos : track.durationSec)}
         </span>
         <button

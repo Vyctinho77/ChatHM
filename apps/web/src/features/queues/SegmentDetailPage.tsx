@@ -38,8 +38,8 @@ export function TeamPicker({
               className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-hover"
             >
               <span className="min-w-0 flex-1">
-                <span className="block text-[14px]">{o.label}</span>
-                {o.hint && <span className="block text-[12px] text-muted">{o.hint}</span>}
+                <span className="block text-[0.875rem]">{o.label}</span>
+                {o.hint && <span className="block text-[0.75rem] text-muted">{o.hint}</span>}
               </span>
               {current === o.id && <Check className="size-4 text-brand-ink" />}
             </button>
@@ -70,7 +70,7 @@ export function SegmentDetailPage() {
     return (
       <Page>
         <PageHeader title="Segmento" onBack={back} />
-        <p className="p-8 text-center text-[13px] text-muted">Segmento não encontrado.</p>
+        <p className="p-8 text-center text-[0.8125rem] text-muted">Segmento não encontrado.</p>
       </Page>
     );
   }
@@ -181,7 +181,7 @@ function DeleteModal({
   const remove = useDeleteSegment();
   return (
     <Modal open={open} onClose={onClose} title="Excluir segmento">
-      <p className="text-[14.2px]">
+      <p className="text-[0.8875rem]">
         Excluir <strong className="font-medium">{segment.name}</strong>? As conversas dele voltam para a fila Não atribuídos e
         passam a ser visíveis a todos os usuários.
       </p>

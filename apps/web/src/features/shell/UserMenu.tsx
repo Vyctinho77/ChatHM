@@ -39,8 +39,8 @@ export function UserMenu({ me }: { me: Me }) {
         >
           <Avatar name={me.user.name} size="sm" className="size-8 bg-selected text-brand-ink" />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="block truncate text-[13px] font-semibold leading-4">{me.user.name}</span>
-            <span className="block truncate text-[11px] leading-4 text-muted">{roleLabel[me.user.role]}</span>
+            <span className="block truncate text-[0.8125rem] font-semibold leading-4">{me.user.name}</span>
+            <span className="block truncate text-[0.6875rem] leading-4 text-muted">{roleLabel[me.user.role]}</span>
           </span>
           <ChevronsUpDown className="ml-1 size-3.5 shrink-0 text-muted/70" />
         </button>
@@ -50,8 +50,8 @@ export function UserMenu({ me }: { me: Me }) {
         <>
           <ProfileSwitcher me={me} onSwitched={close} />
           <div className="border-b border-line px-3 py-2">
-            <p className="truncate text-[13px] font-medium">{me.user.name}</p>
-            <p className="truncate text-[11.5px] text-muted">{me.user.email}</p>
+            <p className="truncate text-[0.8125rem] font-medium">{me.user.name}</p>
+            <p className="truncate text-[0.71875rem] text-muted">{me.user.email}</p>
           </div>
           <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-3">
             <span className="text-xs text-muted">Tema</span>

@@ -141,7 +141,7 @@ export function AudioPlayer({
   const avatar = (
     <span className="relative h-10 shrink-0" title={status}>
       <Avatar name={avatarName} src={avatarSrc} group={group} size="md" />
-      <span className={cn("absolute -bottom-0.5 flex size-[18px] items-center justify-center rounded-full bg-in ring-2", outgoing ? "-right-1.5" : "-left-1.5", tone.ring)}>
+      <span className={cn("absolute -bottom-0.5 flex size-[1.125rem] items-center justify-center rounded-full bg-in ring-2", outgoing ? "-right-1.5" : "-left-1.5", tone.ring)}>
         <Mic className={cn("size-3", outgoing ? (playedAt ? "text-audio-heard" : "text-out") : tone.text)} strokeWidth={2.75} aria-hidden />
       </span>
       <span className="sr-only">{status}</span>
@@ -163,7 +163,7 @@ export function AudioPlayer({
             "play" in tone ? tone.play : tone.text,
           )}
         >
-          {playing ? <Pause className="size-[18px] fill-current" strokeLinejoin="round" strokeWidth={3} /> : <Play className="size-[18px] fill-current" strokeLinejoin="round" strokeWidth={3} />}
+          {playing ? <Pause className="size-[1.125rem] fill-current" strokeLinejoin="round" strokeWidth={3} /> : <Play className="size-[1.125rem] fill-current" strokeLinejoin="round" strokeWidth={3} />}
         </button>
       </div>
       <div className="min-w-0 flex-1">
@@ -194,7 +194,7 @@ export function AudioPlayer({
           ))}
         </div>
         {failed && url && (
-          <p className="text-[11px] leading-tight text-danger" role="alert">
+          <p className="text-[0.6875rem] leading-tight text-danger" role="alert">
             Este aparelho não consegue tocar este áudio.{" "}
             <a href={url} download className="underline">
               Baixar
@@ -202,7 +202,7 @@ export function AudioPlayer({
           </p>
         )}
         <div className="flex items-end justify-between gap-2">
-          <span className="text-[11px] tabular-nums opacity-75">{formatDuration(playing || pos ? pos : durationSec)}</span>
+          <span className="text-[0.6875rem] tabular-nums opacity-75">{formatDuration(playing || pos ? pos : durationSec)}</span>
           {metadata}
         </div>
       </div>

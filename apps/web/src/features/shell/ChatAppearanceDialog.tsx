@@ -77,8 +77,8 @@ function Editor({ onClose }: { onClose: () => void }) {
 
       {/* Prévia ao vivo: usa o mesmo fundo e as mesmas classes dos balões reais. */}
       <div className="chat-wallpaper flex flex-col gap-2 rounded-xl border border-line p-4" style={previewStyle} aria-label="Prévia">
-        <div className="max-w-[75%] self-start rounded-lg bg-in px-3 py-2 text-[13px] text-in-fg">Bom dia! Preciso da guia do imposto.</div>
-        <div className="max-w-[75%] self-end rounded-lg bg-out px-3 py-2 text-[13px] text-out-fg">Claro, já envio para você.</div>
+        <div className="max-w-[75%] self-start rounded-lg bg-in px-3 py-2 text-[0.8125rem] text-in-fg">Bom dia! Preciso da guia do imposto.</div>
+        <div className="max-w-[75%] self-end rounded-lg bg-out px-3 py-2 text-[0.8125rem] text-out-fg">Claro, já envio para você.</div>
       </div>
 
       <div>
@@ -93,7 +93,7 @@ function Editor({ onClose }: { onClose: () => void }) {
                 aria-pressed={active}
                 onClick={() => setDraft(p.value)}
                 className={cn(
-                  "flex flex-col items-center gap-1.5 rounded-lg border p-2 text-[11px] transition-colors hover:bg-hover",
+                  "flex flex-col items-center gap-1.5 rounded-lg border p-2 text-[0.6875rem] transition-colors hover:bg-hover",
                   active ? "border-brand bg-brand/10 text-brand-ink" : "border-line text-muted",
                 )}
               >
@@ -173,9 +173,9 @@ function ColorField({
           onChange={(e) => onChange(e.target.value)}
           className="h-9 w-12 cursor-pointer rounded-md border border-line bg-transparent p-0.5"
         />
-        <span className="font-mono text-[12px] uppercase text-fg">{value}</span>
+        <span className="font-mono text-[0.75rem] uppercase text-fg">{value}</span>
         {custom && (
-          <button type="button" onClick={onReset} className="ml-auto text-[11px] font-normal text-brand-ink hover:underline">
+          <button type="button" onClick={onReset} className="ml-auto text-[0.6875rem] font-normal text-brand-ink hover:underline">
             Usar padrão
           </button>
         )}

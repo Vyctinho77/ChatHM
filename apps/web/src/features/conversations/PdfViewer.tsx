@@ -499,7 +499,7 @@ export function PdfViewer({ pdf, onClose }: { pdf: ViewablePdf; onClose: () => v
       className="fixed inset-0 z-[100] flex flex-col bg-[#1a1d21]/[0.98] text-white"
     >
       <header className="flex shrink-0 items-center gap-1.5 border-b border-white/10 px-4 py-3 sm:gap-2">
-        <span className="inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-md bg-red-600 text-[10px] font-bold">PDF</span>
+        <span className="inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-md bg-red-600 text-[0.625rem] font-bold">PDF</span>
         <div className="mr-1 min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{pdf.fileName || "Documento"}</p>
           <p className="flex items-center gap-1 text-xs text-white/60">

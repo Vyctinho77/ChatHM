@@ -55,26 +55,26 @@ export function TeamBubble({
   return (
     <div aria-label="Mensagem interna da equipe" className={cn("group flex flex-col", mine ? "items-end" : "items-start")}>
       {showAuthor && (
-        <p className="mb-0.5 flex items-center gap-1 px-1 text-[11.5px] text-amber-800 dark:text-amber-300">
+        <p className="mb-0.5 flex items-center gap-1 px-1 text-[0.71875rem] text-amber-800 dark:text-amber-300">
           <Lock className="size-3" aria-hidden />
           <span className="font-medium">Interna · {mine ? "você" : m.authorName}</span>
           {!mine && <span className="opacity-80">· {roleLabel[m.authorRole as Role]}{!m.authorActive && " (desativado)"}</span>}
         </p>
       )}
-      <div className="relative max-w-[85%] rounded-2xl border border-dashed border-amber-400/70 bg-amber-100/90 px-3 py-1.5 text-[14px] leading-snug text-amber-950 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-50">
+      <div className="relative max-w-[85%] rounded-2xl border border-dashed border-amber-400/70 bg-amber-100/90 px-3 py-1.5 text-[0.875rem] leading-snug text-amber-950 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-50">
         {m.deleted ? (
           <p className="italic opacity-70">Mensagem interna apagada</p>
         ) : (
           <>
             {m.quoted && (
-              <p className="mb-1 truncate rounded border-l-2 border-amber-500/70 bg-amber-500/10 px-2 py-0.5 text-[11.5px] opacity-80">
+              <p className="mb-1 truncate rounded border-l-2 border-amber-500/70 bg-amber-500/10 px-2 py-0.5 text-[0.71875rem] opacity-80">
                 {m.quoted.deleted ? "Mensagem apagada" : `${m.quoted.author ?? ""}: ${m.quoted.text ?? ""}`}
               </p>
             )}
             <p className="whitespace-pre-wrap wrap-anywhere">
               <MessageText m={m} myId={myId} />
             </p>
-            <p className="mt-0.5 text-right text-[10.5px] opacity-70">
+            <p className="mt-0.5 text-right text-[0.65625rem] opacity-70">
               {m.editedAt && "editada · "}
               {formatTime(m.sentAt)}
             </p>
@@ -82,7 +82,7 @@ export function TeamBubble({
         )}
       </div>
       {!m.deleted && (
-        <div className="mt-0.5 flex gap-2 px-1 text-[11.5px] text-muted opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+        <div className="mt-0.5 flex gap-2 px-1 text-[0.71875rem] text-muted opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
           <button type="button" className="inline-flex items-center gap-1 hover:text-fg" onClick={() => onReply(m)}>
             <Reply className="size-3" aria-hidden /> Responder
           </button>
@@ -213,7 +213,7 @@ export function TeamComposer({
     <div className="relative shrink-0 px-3 pb-3 pt-2 sm:px-4">
       {mentionOpen && <MentionPopup people={options} index={idx} onPick={pick} onHover={setActive} />}
       {(replyTo || editing) && (
-        <div className="mb-1 flex items-center gap-2 rounded-2xl bg-amber-100 px-3 py-2 text-[12px] text-amber-900 dark:bg-amber-400/20 dark:text-amber-100">
+        <div className="mb-1 flex items-center gap-2 rounded-2xl bg-amber-100 px-3 py-2 text-[0.75rem] text-amber-900 dark:bg-amber-400/20 dark:text-amber-100">
           <span className="min-w-0 flex-1 truncate">{editing ? "Editando a mensagem interna" : `Respondendo a ${replyTo!.authorName}: ${replyTo!.text}`}</span>
           <button type="button" aria-label="Cancelar" onClick={() => (setText(editing ? "" : text), onClear())}>
             <X className="size-3.5" />
@@ -241,7 +241,7 @@ export function TeamComposer({
           }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
-          className="max-h-36 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[14.2px] leading-[19px] text-amber-950 outline-none placeholder:text-amber-900/60 dark:text-amber-50 dark:placeholder:text-amber-200/60"
+          className="max-h-36 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[0.8875rem] leading-[1.1875rem] text-amber-950 outline-none placeholder:text-amber-900/60 dark:text-amber-50 dark:placeholder:text-amber-200/60"
         />
         <IconButton label={editing ? "Salvar edição" : "Enviar mensagem interna"} disabled={!text.trim() || send.isPending || edit.isPending} onClick={() => void submit()} className="text-amber-700 hover:text-amber-800 dark:text-amber-300">
           <SendHorizontal className="size-4" />

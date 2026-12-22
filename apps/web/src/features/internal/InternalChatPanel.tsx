@@ -1,3 +1,4 @@
+import { DayDivider, FloatingDay, PauseDivider } from "@/features/conversations/ChatDividers";
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, ArrowLeft, Bell, BellOff, MessagesSquare, Share2 } from "@/components/icons";
@@ -7,7 +8,7 @@ import { errorMessage, isRejection } from "@/lib/api";
 import { DEMO } from "@/lib/env";
 import { updateSoundPreferences, useSoundPreferences } from "@/lib/sounds";
 import { cn } from "@/lib/cn";
-import { formatDayDivider, formatTime, sameDay } from "@/lib/format";
+import { formatTime, sameDay } from "@/lib/format";
 import { canSupervise, useMe } from "@/features/auth/api";
 import { usePeople } from "@/features/team/api";
 import { Composer } from "@/features/conversations/Composer";
@@ -249,8 +250,8 @@ export function InternalChatPanel({ onBack }: { onBack?: () => void }) {
             <MessagesSquare className="size-5" aria-hidden />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-[14.2px] font-semibold">Chat interno</span>
-            <span className="block truncate text-[11.5px] text-muted">{subtitle}</span>
+            <span className="block truncate text-[0.8875rem] font-semibold">Chat interno</span>
+            <span className="block truncate text-[0.71875rem] text-muted">{subtitle}</span>
           </span>
         </button>
         <IconButton
@@ -264,6 +265,7 @@ export function InternalChatPanel({ onBack }: { onBack?: () => void }) {
       </header>
 
       <div className="relative min-h-0 flex-1">
+        <FloatingDay scroller={scroller} />
         <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto px-3 py-3 sm:px-4">
           {isPending && <ChatSkeleton />}
           {isError && (
@@ -289,7 +291,7 @@ export function InternalChatPanel({ onBack }: { onBack?: () => void }) {
                 type="button"
                 disabled={loadingOlderUi}
                 onClick={() => void older()}
-                className="rounded-full bg-elevated px-3 py-1 text-[11.5px] text-fg/75 shadow-sm hover:bg-hover disabled:opacity-60"
+                className="rounded-full bg-elevated px-3 py-1 text-[0.71875rem] text-fg/75 shadow-sm hover:bg-hover disabled:opacity-60"
               >
                 {loadingOlderUi ? "Carregando…" : "Carregar mensagens anteriores"}
               </button>
@@ -305,14 +307,10 @@ export function InternalChatPanel({ onBack }: { onBack?: () => void }) {
               return (
                 <Fragment key={m.id}>
                   {newDay && (
-                    <div className="my-3 flex justify-center">
-                      <span className="rounded-md bg-elevated px-2.5 py-0.5 text-[11px] text-fg/75 shadow-sm">{formatDayDivider(m.sentAt)}</span>
-                    </div>
+                    <DayDivider iso={m.sentAt} />
                   )}
                   {afterPause && !newDay && (
-                    <div className="my-3 flex justify-center">
-                      <span className="rounded-md bg-elevated px-2.5 py-0.5 text-[11px] tabular-nums text-fg/75 shadow-sm">{formatTime(m.sentAt)}</span>
-                    </div>
+                    <PauseDivider>{formatTime(m.sentAt)}</PauseDivider>
                   )}
                   <div id={`msg-${m.id}`} className={cn(startsGroup && "mt-2", m.id === flashId && "msg-flash")}>
                     <MessageBubble
@@ -329,9 +327,9 @@ export function InternalChatPanel({ onBack }: { onBack?: () => void }) {
                       onMenu={(msg, x, y) => setMenu({ id: msg.id, x, y })}
                       onJump={jumpTo}
                     />
-                    {m.status === "pending" && <p className="mt-0.5 pr-1 text-right text-[11px] text-muted">Enviando…</p>}
+                    {m.status === "pending" && <p className="mt-0.5 pr-1 text-right text-[0.6875rem] text-muted">Enviando…</p>}
                     {m.status === "failed" && (
-                      <p className="mt-0.5 pr-1 text-right text-[11px] text-danger">
+                      <p className="mt-0.5 pr-1 text-right text-[0.6875rem] text-danger">
                         Não enviada ·{" "}
                         <button type="button" onClick={() => send.mutate({ msg: m })} className="font-medium underline-offset-2 hover:underline">
                           Tentar de novo
@@ -357,7 +355,7 @@ export function InternalChatPanel({ onBack }: { onBack?: () => void }) {
               className={cn(
                 "absolute bottom-4 inline-flex items-center justify-center shadow-lg",
                 unread > 0
-                  ? cn("left-1/2 -translate-x-1/2 gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold hover:brightness-110", mentions > 0 ? "bg-amber-400 text-amber-950" : "bg-accent text-accent-fg")
+                  ? cn("left-1/2 -translate-x-1/2 gap-1.5 rounded-full px-3.5 py-1.5 text-[0.8125rem] font-semibold hover:brightness-110", mentions > 0 ? "bg-amber-400 text-amber-950" : "bg-accent text-accent-fg")
                   : "right-5 size-10 rounded-full border border-line bg-elevated text-muted hover:text-fg",
               )}
             >

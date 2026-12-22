@@ -72,15 +72,15 @@ export function AgendaPage() {
           <IconButton label="Próximo mês" onClick={() => setMonth((m) => addMonths(m, 1))}>
             <ChevronRight className="size-5" />
           </IconButton>
-          <h2 className="ml-1 text-[16px] font-semibold">{cap(monthLabel(month))}</h2>
+          <h2 className="ml-1 text-[1rem] font-semibold">{cap(monthLabel(month))}</h2>
           <button
             type="button"
             onClick={goToday}
-            className="ml-2 rounded-lg px-2.5 py-1 text-[13px] font-medium text-brand-ink hover:bg-hover"
+            className="ml-2 rounded-lg px-2.5 py-1 text-[0.8125rem] font-medium text-brand-ink hover:bg-hover"
           >
             Hoje
           </button>
-          <div className="ml-auto hidden items-center gap-4 text-[12px] text-muted sm:flex">
+          <div className="ml-auto hidden items-center gap-4 text-[0.75rem] text-muted sm:flex">
             <span className="flex items-center gap-1.5">
               <span className={cn("size-2 rounded-full", kindDot("appointment"))} /> Compromisso
             </span>
@@ -96,7 +96,7 @@ export function AgendaPage() {
           <div className="flex min-h-0 flex-1 flex-col border-t border-line" role="grid" aria-label={cap(monthLabel(month))}>
             <div role="row" className="grid grid-cols-7 border-b border-line">
               {weekdayShort.map((w) => (
-                <div key={w} role="columnheader" className="px-2 py-1.5 text-[11.5px] font-medium uppercase tracking-wide text-muted">
+                <div key={w} role="columnheader" className="px-2 py-1.5 text-[0.71875rem] font-medium uppercase tracking-wide text-muted">
                   {w}
                 </div>
               ))}
@@ -123,7 +123,7 @@ export function AgendaPage() {
                         show({ type: "day", date: iso }, e.currentTarget);
                       }}
                       className={cn(
-                        "flex size-6 shrink-0 items-center justify-center self-start rounded-full text-[12px] tabular-nums",
+                        "flex size-6 shrink-0 items-center justify-center self-start rounded-full text-[0.75rem] tabular-nums",
                         isToday ? "bg-accent font-semibold text-accent-fg" : inMonth ? "text-fg hover:bg-hover" : "text-muted/60 hover:bg-hover",
                       )}
                     >
@@ -141,7 +141,7 @@ export function AgendaPage() {
                               show({ type: "item", id: i.id }, e.currentTarget);
                             }}
                             className={cn(
-                              "flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-[11.5px] leading-tight hover:bg-hover",
+                              "flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-[0.71875rem] leading-tight hover:bg-hover",
                               !inMonth && "opacity-60",
                               i.done && "text-muted line-through",
                             )}
@@ -160,7 +160,7 @@ export function AgendaPage() {
                               e.stopPropagation();
                               show({ type: "day", date: iso }, e.currentTarget);
                             }}
-                            className="rounded px-1.5 py-0.5 text-left text-[11.5px] font-medium text-muted hover:bg-hover hover:text-fg"
+                            className="rounded px-1.5 py-0.5 text-left text-[0.71875rem] font-medium text-muted hover:bg-hover hover:text-fg"
                           >
                             +{list.length - MAX_CHIPS} mais
                           </button>

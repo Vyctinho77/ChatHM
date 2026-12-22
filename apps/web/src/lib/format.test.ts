@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatDayDivider, formatDuration, formatListTime, initials } from "./format";
+import { formatBytes, formatDayDivider, formatDayHeading, formatDuration, formatListTime, initials } from "./format";
 
 describe("format", () => {
   it("initials", () => {
@@ -26,5 +26,13 @@ describe("format", () => {
     expect(formatListTime(new Date(2026, 10, 4, 20, 0).toISOString(), now)).toBe("Ontem");
     expect(formatDayDivider(new Date(2026, 10, 5, 1, 0).toISOString(), now)).toBe("Hoje");
     expect(formatDayDivider(new Date(2026, 9, 28, 10, 0).toISOString(), now)).toBe("28/10/2026");
+  });
+
+  it("data por extenso no chat", () => {
+    const now = new Date(2026, 11, 22, 15, 0);
+    expect(formatDayHeading(new Date(2026, 11, 22, 1, 0).toISOString(), now)).toBe("Hoje");
+    expect(formatDayHeading(new Date(2026, 11, 21, 23, 0).toISOString(), now)).toBe("Ontem");
+    expect(formatDayHeading(new Date(2026, 11, 9, 10, 0).toISOString(), now)).toBe("Quarta-feira, 9 de dezembro");
+    expect(formatDayHeading(new Date(2025, 11, 9, 10, 0).toISOString(), now)).toBe("Terça-feira, 9 de dezembro de 2025");
   });
 });

@@ -407,7 +407,7 @@ export function AiAccessCard() {
         </div>
       )}
       {admin && enabled && confirmAttend && <Modal open onClose={() => { if (!save.isPending) setConfirmAttend(false); }} title="Ativar autonomia total da IA?" className="max-w-lg">
-        <div className="space-y-4 text-[13px] leading-relaxed">
+        <div className="space-y-4 text-[0.8125rem] leading-relaxed">
           {error && <Alert>{error}</Alert>}
           <p>A IA conectada com permissão de atendente poderá <strong>enviar mensagens e responder aos clientes</strong>, inclusive quando você estiver fora do app.</p>
           <p className="text-muted">Nesse modo, ela usa texto livre e não depende dos assuntos e horários configurados para os avisos automáticos.</p>
@@ -444,7 +444,7 @@ function TokenLane({ token, onError }: { token: AiToken; onError: (m: string) =>
     onError: (e) => onError(errorMessage(e)),
   });
   return (
-    <label className="flex shrink-0 flex-col gap-1 text-[11px] text-muted">
+    <label className="flex shrink-0 flex-col gap-1 text-[0.6875rem] text-muted">
       <span className="flex items-center gap-1">Raia da IA<InfoTip title="Raia da IA">Presa a uma raia, este token só age pelas regras dela (fila, limites). Sem raia, é o atendente livre de antes. Configure as raias na aba Regras.</InfoTip></span>
       <select aria-label={`Raia de ${token.name}`} value={token.lane ?? ""} disabled={bind.isPending || lanes.isPending} onChange={(e) => bind.mutate(e.target.value)} className="h-8 max-w-44 rounded-lg border border-line/60 bg-app/50 px-2 text-xs text-fg outline-none focus:border-brand">
         <option value="">Sem raia (livre)</option>
@@ -463,7 +463,7 @@ function TokenPresence({ token, onError }: { token: AiToken; onError: (m: string
     onError: (e) => onError(errorMessage(e)),
   });
   return (
-    <label className="flex shrink-0 flex-col gap-1 text-[11px] text-muted">
+    <label className="flex shrink-0 flex-col gap-1 text-[0.6875rem] text-muted">
       <span className="flex items-center gap-1">Com atendente na conversa<InfoTip title="Presença humana">Respeitar: a IA não escreve quando uma pessoa é a responsável ou respondeu na última hora. Coexistir: a IA escreve mesmo assim. O botão “Silenciar a IA nesta conversa” da equipe vence as duas opções.</InfoTip></span>
       <select aria-label={`Presença de ${token.name}`} value={token.presence ?? "coexist"} disabled={set.isPending} onChange={(e) => set.mutate(e.target.value)} className="h-8 max-w-44 rounded-lg border border-line/60 bg-app/50 px-2 text-xs text-fg outline-none focus:border-brand">
         <option value="respect">Respeitar o atendente</option>

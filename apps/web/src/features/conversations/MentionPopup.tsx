@@ -22,8 +22,8 @@ export function MentionPopup({ people, index, onPick, onHover }: { people: Menti
         >
           <Avatar name={p.name} size="sm" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium">{p.name}</span>
-            {p.subtitle && <span className="block truncate text-[11px] text-muted">{p.subtitle}</span>}
+            <span className="block truncate text-[0.8125rem] font-medium">{p.name}</span>
+            {p.subtitle && <span className="block truncate text-[0.6875rem] text-muted">{p.subtitle}</span>}
           </span>
         </li>
       ))}

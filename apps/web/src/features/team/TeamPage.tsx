@@ -307,7 +307,7 @@ function ColorPicker({ userId, name, value, onChange }: { userId: string; name: 
   const shown = resolveColorKey(userId, value);
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="text-[13px] font-medium">Cor do nome</legend>
+      <legend className="text-[0.8125rem] font-medium">Cor do nome</legend>
       <p className="text-xs text-muted">
         Como a equipe vê <span className="font-semibold" style={{ color: colorVar(shown) }}>{name}</span> nas conversas, no chat interno e nas listas. Vale para qualquer perfil.
       </p>
@@ -437,8 +437,8 @@ function TeamsTab({ isAdmin, canEditMembers, creating, onCloseCreate }: { isAdmi
       {teams.data?.length === 0 && (
         <div className="flex flex-col items-center py-16 text-center">
           <span className="mb-4 flex size-12 items-center justify-center rounded-2xl bg-hover text-muted"><UsersRound className="size-6" /></span>
-          <h2 className="text-[15px] font-medium">{isAdmin ? "Nenhuma equipe por aqui" : "Você ainda não participa de uma equipe"}</h2>
-          <p className="mt-1.5 max-w-xs text-[13px] leading-relaxed text-muted">{isAdmin ? "Crie uma equipe para organizar os atendimentos." : "Peça ao administrador para adicionar você."}</p>
+          <h2 className="text-[0.9375rem] font-medium">{isAdmin ? "Nenhuma equipe por aqui" : "Você ainda não participa de uma equipe"}</h2>
+          <p className="mt-1.5 max-w-xs text-[0.8125rem] leading-relaxed text-muted">{isAdmin ? "Crie uma equipe para organizar os atendimentos." : "Peça ao administrador para adicionar você."}</p>
         </div>
       )}
       <div className="divide-y divide-line">
@@ -462,7 +462,7 @@ function TeamCard({ team, isAdmin, canEditMembers }: { team: Team; isAdmin: bool
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-hover text-muted"><UsersRound className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold">{team.name}</h2>
-          {team.description && <p className="mt-0.5 truncate text-[13px] text-muted" title={team.description}>{team.description}</p>}
+          {team.description && <p className="mt-0.5 truncate text-[0.8125rem] text-muted" title={team.description}>{team.description}</p>}
           <p className="mt-1 text-xs text-muted">
             {team.memberCount} {team.memberCount === 1 ? "membro" : "membros"}
           </p>
@@ -496,11 +496,11 @@ function TeamCard({ team, isAdmin, canEditMembers }: { team: Team; isAdmin: bool
         </div>
       </Modal>
       <div id={`team-members-${team.id}`} hidden={!expanded} className="pl-[52px]">
-      {team.description && <p className="mt-3 whitespace-pre-wrap text-[13px] text-muted sm:hidden">{team.description}</p>}
+      {team.description && <p className="mt-3 whitespace-pre-wrap text-[0.8125rem] text-muted sm:hidden">{team.description}</p>}
       {members.isPending && <Spinner className="mt-3" />}
       {members.error && <Alert>{errorMessage(members.error)}</Alert>}
       {(membership.add.error || membership.remove.error) && <Alert>{errorMessage(membership.add.error ?? membership.remove.error)}</Alert>}
-      {members.data?.length === 0 && <p className="mt-3 text-[13px] text-muted">Nenhuma pessoa nesta equipe.</p>}
+      {members.data?.length === 0 && <p className="mt-3 text-[0.8125rem] text-muted">Nenhuma pessoa nesta equipe.</p>}
       <ul className="mt-3 flex flex-col gap-3">
         {members.data?.map((m) => (
           <li key={m.userId} className="flex items-center gap-2 text-sm">
@@ -542,7 +542,7 @@ function AddMember({ members, membership }: { members: Member[]; membership: Ret
         aria-label="Adicionar pessoa à equipe"
         value={chosen}
         onChange={(e) => setChosen(e.target.value)}
-        className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-elevated px-2 text-[13px]"
+        className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-elevated px-2 text-[0.8125rem]"
       >
         <option value="">{candidates.length === 0 ? "Todas as pessoas já estão na equipe" : "Adicionar pessoa…"}</option>
         {candidates.map((p) => (
@@ -606,7 +606,7 @@ function TeamAccessCard() {
 
   return (
     <section>
-      <p className="text-[13px] leading-relaxed text-muted">Compartilhe o código para convidar pessoas ao escritório.</p>
+      <p className="text-[0.8125rem] leading-relaxed text-muted">Compartilhe o código para convidar pessoas ao escritório.</p>
       {access.isPending && <Spinner className="mt-3" />}
       {access.isError && <Alert>{errorMessage(access.error)}</Alert>}
       {access.data && (
@@ -651,7 +651,7 @@ function TeamAccessCard() {
             {rotate.error && <Alert>{errorMessage(rotate.error)}</Alert>}
           </div>
           <details className="mt-5 border-t border-line pt-4">
-            <summary className="cursor-pointer text-[13px] font-medium">Restringir por domínio {access.data.allowedDomain && <span className="ml-1 font-normal text-muted">· {access.data.allowedDomain}</span>}</summary>
+            <summary className="cursor-pointer text-[0.8125rem] font-medium">Restringir por domínio {access.data.allowedDomain && <span className="ml-1 font-normal text-muted">· {access.data.allowedDomain}</span>}</summary>
           <form
             className="mt-4 flex flex-wrap items-end gap-2"
             onSubmit={(e) => {

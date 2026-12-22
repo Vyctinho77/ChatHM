@@ -11,8 +11,8 @@ const style: Record<Exclude<DocKind, "other" | "certificate">, { bg: string; mar
 };
 
 const box = { sm: "size-5", md: "h-11 w-9", lg: "h-20 w-16" } as const;
-const glyph = { sm: "text-[11px]", md: "text-[20px]", lg: "text-[36px]" } as const;
-const pdfGlyph = { sm: "text-[6px]", md: "text-[10px]", lg: "text-[18px]" } as const;
+const glyph = { sm: "text-[0.6875rem]", md: "text-[1.25rem]", lg: "text-[2.25rem]" } as const;
+const pdfGlyph = { sm: "text-[0.375rem]", md: "text-[0.625rem]", lg: "text-[1.125rem]" } as const;
 const icon = { sm: "size-3", md: "size-5", lg: "size-9" } as const;
 
 /** Ícone do documento: cor e letra de cada aplicativo (estilo próprio, sem usar as marcas registradas). */

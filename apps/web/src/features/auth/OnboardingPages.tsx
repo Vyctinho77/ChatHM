@@ -78,7 +78,7 @@ function RecoveryStep({ result, onDone }: { result: MeWithCodes; onDone: () => v
   return (
     <AuthLayout title="Guarde seus códigos" subtitle="Se perder o celular, cada código entra uma única vez. Não aparecem de novo.">
       <div className="flex flex-col gap-4">
-        <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5 border-y border-line py-3 font-mono text-[13px]">
+        <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5 border-y border-line py-3 font-mono text-[0.8125rem]">
           {result.recoveryCodes.map((c) => (
             <li key={c}>{c}</li>
           ))}
@@ -154,7 +154,7 @@ function WhatsAppQrCard({ installCode, onConnected }: { installCode: string; onC
       <div className="flex flex-col items-center gap-8 md:flex-row md:justify-between">
         <div className="max-w-sm">
           <h1 className="text-2xl font-light sm:text-3xl">Escaneie para começar</h1>
-          <ol className="mt-6 space-y-3 text-[15px]">
+          <ol className="mt-6 space-y-3 text-[0.9375rem]">
             {["Abra o WhatsApp no celular do escritório", "Toque em Aparelhos conectados", "Aponte a câmera para o QR Code"].map((t, i) => (
               <li key={t} className="flex items-center gap-3">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-fg/60 text-xs">{i + 1}</span>

@@ -9,7 +9,7 @@ export function AuthorLine({ m }: { m: Message }) {
   const teams = people?.find((p) => p.id === m.authorId)?.teams ?? [];
   const inactive = people !== undefined && !people.some((p) => p.id === m.authorId); // a lista traz só pessoas ativas
   return (
-    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pb-0.5 text-[12.5px] leading-tight">
+    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pb-0.5 text-[0.78125rem] leading-tight">
       <PersonName id={m.authorId} ink>
         {m.authorName}
         {inactive && <span className="font-normal opacity-70"> (desativado)</span>}

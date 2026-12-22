@@ -23,7 +23,7 @@ export function ProviderLogo({ provider, className, title }: { provider?: string
   const o = OFFICIAL[provider ?? ""];
   if (o) {
     return (
-      <svg role="img" aria-label={title ?? providerLabel(provider)} viewBox="0 0 24 24" className={cn("size-[18px] shrink-0", className)} fill={o.color}>
+      <svg role="img" aria-label={title ?? providerLabel(provider)} viewBox="0 0 24 24" className={cn("size-[1.125rem] shrink-0", className)} fill={o.color}>
         <title>{title ?? providerLabel(provider)}</title>
         <path d={o.d} />
       </svg>
@@ -34,7 +34,7 @@ export function ProviderLogo({ provider, className, title }: { provider?: string
       role="img"
       aria-label={title ?? providerLabel(provider)}
       title={title ?? providerLabel(provider)}
-      className={cn("inline-flex size-4 shrink-0 select-none items-center justify-center rounded-full text-[10px] leading-none", !b && "bg-elevated text-muted ring-1 ring-line", className)}
+      className={cn("inline-flex size-4 shrink-0 select-none items-center justify-center rounded-full text-[0.625rem] leading-none", !b && "bg-elevated text-muted ring-1 ring-line", className)}
       style={b ? { background: b.bg, color: b.fg } : undefined}
     >
       {b ? b.glyph : <Bot className="size-2.5" />}
