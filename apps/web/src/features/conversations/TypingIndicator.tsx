@@ -4,7 +4,7 @@ export function TypingIndicator({ className, announce = false }: { className?: s
   return <span role={announce ? "status" : "img"} aria-label="Digitando" className={cn("typing inline-flex items-baseline whitespace-nowrap font-medium", className)}>
     <span aria-hidden="true" className="typing-gradient">Digitando</span>
     <span aria-hidden="true" className="ml-0.5 inline-flex text-muted">
-      {[0, 1, 2].map((dot) => <span key={dot} className="typing-dot" style={{ animationDelay: `${dot * 90}ms` }}>.</span>)}
+      {[0, 1, 2].map((dot) => <span key={dot} className="typing-dot">.</span>)}
     </span>
   </span>;
 }

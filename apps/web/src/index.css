@@ -178,7 +178,7 @@ body {
 }
 
 /* Indicador de digitação, como o "pensando" das IAs: um feixe estreito atravessa a palavra da esquerda para a direita e
-   chega aos três pontos, que acendem em sequência. Palavra e pontos usam a mesma duração para andarem juntos. */
+   chega aos três pontos, que surgem um por um enquanto ele passa. Palavra e pontos usam a mesma duração para andarem juntos. */
 .typing {
   --typing-time: 1.4s;
   --typing-base: var(--c-muted);
@@ -209,8 +209,11 @@ body {
   display: inline-block;
   width: 0.28em;
   color: var(--typing-base);
-  animation: typing-dot var(--typing-time) ease-in-out infinite;
+  animation: typing-dot-1 var(--typing-time) linear infinite;
 }
+
+.typing-dot:nth-child(2) { animation-name: typing-dot-2; }
+.typing-dot:nth-child(3) { animation-name: typing-dot-3; }
 
 /* Bolha no fim das mensagens: os pontos não saem do lugar; crescem e acendem numa onda, no mesmo ritmo do texto. */
 .typing-bubble {
@@ -239,10 +242,29 @@ body {
   to { background-position: 0% 0; }
 }
 
-/* O pico fica no instante em que o feixe sai da palavra. */
-@keyframes typing-dot {
-  0%, 62%, 100% { color: var(--typing-base); }
-  80% { color: var(--c-text); }
+/* Cada ponto surge no seu lugar (sem subir nem cair), acende quando o feixe chega e os três somem juntos no fim da volta. */
+@keyframes typing-dot-1 {
+  0%, 22% { opacity: 0; }
+  31%, 70% { opacity: 1; color: var(--typing-base); }
+  82% { opacity: 1; color: var(--c-text); }
+  94% { opacity: 1; }
+  100% { opacity: 0; color: var(--typing-base); }
+}
+
+@keyframes typing-dot-2 {
+  0%, 42% { opacity: 0; }
+  51%, 75% { opacity: 1; color: var(--typing-base); }
+  87% { opacity: 1; color: var(--c-text); }
+  94% { opacity: 1; }
+  100% { opacity: 0; color: var(--typing-base); }
+}
+
+@keyframes typing-dot-3 {
+  0%, 62% { opacity: 0; }
+  71%, 80% { opacity: 1; color: var(--typing-base); }
+  92% { opacity: 1; color: var(--c-text); }
+  94% { opacity: 1; }
+  100% { opacity: 0; color: var(--typing-base); }
 }
 
 /* Destaque rápido da linha de uma mensagem ao chegar nela (resposta citada, @menção): uma faixa que acende e apaga. */
