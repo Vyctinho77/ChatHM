@@ -6,15 +6,18 @@ import { useMediaQuery } from "@/lib/theme";
 import type { Me } from "@/features/auth/api";
 import { DEMO } from "@/lib/env";
 import { useRealtime } from "@/features/realtime/useRealtime";
-import { UndoClose } from "@/features/conversations/UndoClose";
 import { useAppSounds } from "@/lib/sounds";
+import { NoticeHost } from "@/components/NoticeHost";
+import { AudioBar } from "@/features/conversations/AudioBar";
 import { Sidebar } from "./Sidebar";
+import { useVersionCheck } from "./useVersionCheck";
 import { TopBar } from "./TopBar";
 
 export function ResizeHandle() {
   return (
-    <Separator className="group relative w-px bg-line outline-none">
-      <span className="absolute inset-y-0 -left-1 -right-1 transition-colors group-hover:bg-accent/40 group-data-[separator=active]:bg-accent/60" />
+    <Separator className="relative w-px bg-line outline-none">
+      {/* Área de arrasto um pouco maior que a linha; sem destaque colorido ao passar o mouse ou arrastar. */}
+      <span className="absolute inset-y-0 -left-1 -right-1" />
     </Separator>
   );
 }
@@ -30,10 +33,13 @@ export function AppShell({ me }: { me: Me }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [drawer]);
+  useVersionCheck(!DEMO);
   const layout = useDefaultLayout({ id: "chathm-shell", storage: safeStorage });
 
   return (
     <div className="flex h-full flex-col bg-app">
+      <NoticeHost />
+      <AudioBar />
       {!desktop && <TopBar onOpenMenu={() => setDrawer(true)} />}
 
       <div className="min-h-0 flex-1">
@@ -70,7 +76,6 @@ export function AppShell({ me }: { me: Me }) {
           </>
         )}
       </div>
-      <UndoClose />
     </div>
   );
 }

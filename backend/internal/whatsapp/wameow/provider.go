@@ -55,6 +55,7 @@ type Provider struct {
 	historyProgress whatsapp.HistoryProgress
 	contactsSyncing bool
 	groupNames      map[types.JID]groupNameEntry
+	onMediaRetry    whatsapp.MediaRetryHandler
 }
 
 func (p *Provider) HasSession(ctx context.Context) (bool, error) {
@@ -248,6 +249,30 @@ func (p *Provider) Revoke(ctx context.Context, chatJID, targetID string) error {
 	return err
 }
 
+// SendReaction reage a uma mensagem (emoji vazio remove a reação). Em conversa individual o autor da mensagem reagida é o próprio
+// contato (ou o escritório, fromMe); em grupo é preciso dizer quem escreveu.
+func (p *Provider) SendReaction(ctx context.Context, chatJID, targetID string, fromMe bool, senderJID, emoji string) error {
+	cli, err := p.client()
+	if err != nil {
+		return err
+	}
+	to, err := types.ParseJID(chatJID)
+	if err != nil {
+		return fmt.Errorf("conversa inválida: %w", err)
+	}
+	sender := types.EmptyJID // mensagem do escritório
+	if !fromMe {
+		sender = to
+		if senderJID != "" {
+			if sj, err := types.ParseJID(senderJID); err == nil {
+				sender = sj
+			}
+		}
+	}
+	_, err = cli.SendMessage(ctx, to, cli.BuildReaction(to, sender, types.MessageID(targetID), emoji))
+	return err
+}
+
 func (p *Provider) client() (*whatsmeow.Client, error) {
 	p.mu.Lock()
 	cli := p.cli
@@ -324,6 +349,22 @@ func (p *Provider) SendMedia(ctx context.Context, chatJID, messageID string, m w
 		return fmt.Errorf("tipo de mídia não suportado: %s", m.Kind)
 	}
 	_, err = cli.SendMessage(ctx, to, msg, whatsmeow.SendRequestExtra{ID: types.MessageID(messageID)})
+	return err
+}
+
+func (p *Provider) SendContacts(ctx context.Context, chatJID, messageID string, contacts []whatsapp.SharedContact) error {
+	if len(contacts) == 0 {
+		return fmt.Errorf("nenhum contato para enviar")
+	}
+	cli, err := p.client()
+	if err != nil {
+		return err
+	}
+	to, err := types.ParseJID(chatJID)
+	if err != nil {
+		return fmt.Errorf("conversa inválida: %w", err)
+	}
+	_, err = cli.SendMessage(ctx, to, contactsMessage(contacts), whatsmeow.SendRequestExtra{ID: types.MessageID(messageID)})
 	return err
 }
 
@@ -412,6 +453,8 @@ func (p *Provider) handle(cli *whatsmeow.Client) func(any) {
 			if r, ok := convertReceipt(e); ok {
 				p.h.OnReceipt(r)
 			}
+		case *events.MediaRetry:
+			go p.mediaRetry(cli, e) // resposta do celular a um pedido de reenvio de mídia
 		}
 	}
 }

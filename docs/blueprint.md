@@ -3,6 +3,11 @@
 **Objetivo:** central web de atendimento para escritórios contábeis, conectada ao WhatsApp por QR Code, que classifica mensagens recebidas e as distribui automaticamente por equipe.
 **Escopo:** MVP de um escritório, com arquitetura preparada para evolução.
 
+> **Status em 08/12/2026:** as fases 1 a 4 estão entregues e em produção. A fase 5 (validação, proteção de dados e piloto) está **parcial**: há testes de
+> integração, CI e deploy com rollback, mas **faltam** E2E em navegador, backup com restauração testada, métricas/alertas e a política de retenção (LGPD).
+> A seção "Fora do MVP" ficou para trás: **IA** entrou (veja [`mcp-blueprint-v2.md`](mcp-blueprint-v2.md)), assim como agenda, chat interno e cobranças.
+> Panorama atual por área: [`maturidade.md`](maturidade.md).
+
 ## Stack e arquitetura
 
 - **Frontend:** React + TypeScript + Vite; Tailwind CSS; TanStack Query; WebSocket para atualizações em tempo real.
@@ -80,6 +85,6 @@
 
 login + equipes → QR + receber texto → classificação + filas → respostas + mídias → testes e piloto. Sempre: migrações versionadas, testes automatizados e autorização no Go.
 
-## Fora do MVP
+## Fora do MVP (estado original; IA, agenda, chat interno e cobranças já foram feitos depois)
 
-IA, chatbot/menu automático, integração com ERP contábil, CRM, campanhas, dashboards avançados, localização em tempo real e múltiplos escritórios (SaaS).
+Chatbot/menu automático, integração com ERP contábil, CRM, campanhas, dashboards avançados, localização em tempo real e múltiplos escritórios (SaaS).

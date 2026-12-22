@@ -4,10 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMe } from "@/features/auth/api";
 import { buildMock } from "./mock";
 import type { Capabilities } from "./store.types";
-import type { Conversation, Message, SearchResult } from "./types";
+import type { Conversation, Message, SearchResult, SnoozeScope } from "./types";
 import { fold, matches } from "@/lib/search";
-import { setCloseNotice } from "./closeNotice";
 import { playSentSound } from "@/lib/sounds";
+import { withMyReaction } from "./reactions";
 
 export const capabilities: Capabilities = { send: true, tags: true, close: true, media: true };
 
@@ -142,12 +142,15 @@ export function useConversationActions() {
   const refresh = () => qc.invalidateQueries({ queryKey: keys.list });
 
   return useMemo(() => ({
-    async snooze(id: string, until: string) {
-      patchConversation(id, (c) => ({ ...c, snoozedUntil: until }));
+    async setAIMuted(id: string, muted: boolean) {
+      patchConversation(id, (c) => ({ ...c, aiMuted: muted }));
+    },
+    async snooze(id: string, until: string, scope: SnoozeScope = "all") {
+      patchConversation(id, (c) => ({ ...c, snoozedUntil: until, snoozedFor: scope }));
       await refresh();
     },
     async resume(id: string) {
-      patchConversation(id, (c) => ({ ...c, snoozedUntil: undefined }));
+      patchConversation(id, (c) => ({ ...c, snoozedUntil: undefined, snoozedFor: undefined }));
       await refresh();
     },
     markRead(id: string) {
@@ -160,17 +163,17 @@ export function useConversationActions() {
       db?.conversations.forEach((c) => patchConversation(c.id, (x) => ({ ...x, unreadCount: 0 })));
       refresh();
     },
-    close(id: string) {
-      const conversation = db?.conversations.find((x) => x.id === id);
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a demonstração tem uma pessoa só: sair e encerrar dão no mesmo
+    async close(id: string, _opts?: { scope?: "all" | "me"; passTo?: string; shareReminder?: boolean }) {
       patchConversation(id, (x) => ({ ...x, status: "closed" }));
       refresh();
-      if (conversation) setCloseNotice({ conversation, done: Promise.resolve() });
     },
-    async reopen(c: Conversation) {
-      patchConversation(c.id, (x) => ({ ...x, status: c.status }));
+    async reopen(before: Conversation) {
+      patchConversation(before.id, (x) => ({ ...x, status: before.status }));
       await refresh();
     },
-    transfer(id: string, person: { id: string; name: string }) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a demonstração não tem lembretes de outras pessoas para receber
+    transfer(id: string, person: { id: string; name: string }, _shareReminder = false) {
       patchConversation(id, (x) => ({ ...x, status: "in_progress", assignee: { id: person.id, name: person.name } }));
       refresh();
     },
@@ -191,6 +194,10 @@ export function useConversationActions() {
     },
     async editMessage(conversationId: string, messageId: string, text: string) {
       patchMessage(qc, conversationId, messageId, { text, editedAt: new Date().toISOString() } as Partial<Message>);
+    },
+    async reactToMessage(conversationId: string, messageId: string, emoji: string) {
+      const current = (db?.messages[conversationId] ?? []).find((m) => m.id === messageId)?.reactions;
+      patchMessage(qc, conversationId, messageId, { reactions: withMyReaction(current, emoji) } as Partial<Message>);
     },
     async deleteMessage(conversationId: string, messageId: string, scope: "me" | "everyone") {
       if (scope === "everyone") {
@@ -213,6 +220,10 @@ export function useConversationActions() {
     },
     setNote(id: string, note: string) {
       patchConversation(id, (x) => ({ ...x, contact: { ...x.contact, note } }));
+      refresh();
+    },
+    async setReferences(id: string, refs: { taxId?: string; asaasId?: string }) {
+      patchConversation(id, (x) => ({ ...x, contact: { ...x.contact, ...refs } }));
       refresh();
     },
     async loadAllMessages(id: string) {

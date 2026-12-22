@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { openVoiceCapture, type VoiceCapture } from "./voiceCapture";
+import { openVoiceCapture, SILENT_PEAK, type VoiceCapture } from "./voiceCapture";
 import { playRecordStartSound } from "@/lib/sounds";
 
 export function useVoiceRecorder(onDone: (blob: Blob, durationSec: number) => void, onError: (message: string) => void) {
@@ -51,10 +51,15 @@ export function useVoiceRecorder(onDone: (blob: Blob, durationSec: number) => vo
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       recorder.onstop = () => {
         const duration = (performance.now() - started.current) / 1000;
+        const peak = capture!.peak();
         capture!.dispose();
         if (active.current !== state) return;
         active.current = null;
         setRecording(false); setElapsed(0);
+        if (!state.cancelled && duration >= 1 && peak !== null && peak < SILENT_PEAK) {
+          onError("O microfone não captou som. Grave o áudio novamente.");
+          return;
+        }
         if (!state.cancelled && duration >= 0.5 && chunks.length) onDone(new Blob(chunks, { type: recorder.mimeType }), duration);
       };
       recorder.onerror = () => {

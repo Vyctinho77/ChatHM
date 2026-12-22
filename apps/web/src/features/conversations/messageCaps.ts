@@ -17,6 +17,7 @@ export function messageCapabilities(m: Message, now = Date.now()) {
     edit: live && out && m.kind === "text" && delivered && age <= EDIT_WINDOW_MS,
     deleteEveryone: live && out && delivered && age <= REVOKE_WINDOW_MS,
     info: live,
+    react: live && m.status !== "pending" && m.status !== "failed",
   };
 }
 
@@ -30,6 +31,8 @@ export function copyText(m: Message): string {
       return m.caption ?? "";
     case "document":
       return m.caption ?? "";
+    case "contact":
+      return (m.contacts ?? []).map((c) => [c.name, ...c.phones].join(" ")).join("\n");
     case "location":
       return `https://www.google.com/maps?q=${m.lat},${m.lng}`;
     default:

@@ -3,7 +3,6 @@ package automation
 import (
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -34,13 +33,11 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/automation/categories", h.categories)
 		r.Put("/automation/categories/{key}", h.putCategory)
 		r.Get("/automation/sends", h.sends)
-		r.Post("/automation/sends/approve", h.approve)
-		r.Post("/automation/sends/reject", h.reject)
 		r.Post("/automation/sends/cancel", h.cancel)
 		r.Post("/automation/sends/{id}/retry", h.retry)
-		r.Get("/automation/documents", h.documents)
-		r.Post("/automation/documents", h.upload)
-		r.Delete("/automation/documents/{id}", h.deleteDocument)
+		r.Get("/automation/lanes", h.lanes)
+		r.Put("/automation/lanes/{key}", h.putLane)
+		r.Get("/automation/handoffs", h.handoffs)
 		h.chargeRoutes(r)
 	})
 }
@@ -53,7 +50,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Validation(w, fe)
 	case errors.As(err, &ref):
 		httpx.Error(w, http.StatusUnprocessableEntity, ref.Code, ref.Message)
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNoLane), errors.Is(err, ErrNoConversation):
 		httpx.Error(w, http.StatusNotFound, "not_found", "Registro não encontrado.")
 	case errors.Is(err, ErrState):
 		httpx.Error(w, http.StatusConflict, "invalid_state", "Isso não é possível no estado atual (o item pode estar em uso ou já ter saído).")
@@ -146,39 +143,6 @@ func atoi(s string) int {
 	return n
 }
 
-func (h *Handler) approve(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		IDs   []string          `json:"ids"`
-		Edits map[string]string `json:"edits"`
-	}
-	if !httpx.Decode(w, r, &in) {
-		return
-	}
-	sess := auth.MustFromContext(r.Context())
-	ok, refused, err := h.svc.Approve(r.Context(), sess.UserID, httpx.ClientIP(r), in.IDs, in.Edits)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"approved": ok, "refused": refused})
-}
-
-func (h *Handler) reject(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		IDs    []string `json:"ids"`
-		Reason string   `json:"reason"`
-	}
-	if !httpx.Decode(w, r, &in) {
-		return
-	}
-	n, err := h.svc.Reject(r.Context(), auth.MustFromContext(r.Context()).UserID, httpx.ClientIP(r), in.IDs, in.Reason)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	httpx.JSON(w, http.StatusOK, map[string]int{"rejected": n})
-}
-
 func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		IDs []string `json:"ids"`
@@ -196,84 +160,6 @@ func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) retry(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Retry(r.Context(), auth.MustFromContext(r.Context()).UserID, httpx.ClientIP(r), chi.URLParam(r, "id")); err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	httpx.NoContent(w)
-}
-
-func (h *Handler) documents(w http.ResponseWriter, r *http.Request) {
-	list, err := h.svc.Documents(r.Context(), r.URL.Query().Get("contactId"))
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"documents": list})
-}
-
-// upload: multipart com os campos name, ownerContactId, shareable e o arquivo em "file".
-func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
-	limit := h.svc.media.Max
-	r.Body = http.MaxBytesReader(w, r.Body, limit+(1<<20))
-	mr, err := r.MultipartReader()
-	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "invalid_multipart", "Envio inválido.")
-		return
-	}
-	var name, owner, fileName string
-	var shareable bool
-	var data []byte
-	for {
-		part, err := mr.NextPart()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			var maxErr *http.MaxBytesError
-			if errors.As(err, &maxErr) {
-				httpx.Error(w, http.StatusRequestEntityTooLarge, "attachment_too_large", fmt.Sprintf("O arquivo passa do limite de %d MB.", limit>>20))
-			} else {
-				httpx.Error(w, http.StatusBadRequest, "invalid_multipart", "Envio inválido.")
-			}
-			return
-		}
-		switch part.FormName() {
-		case "file":
-			fileName = part.FileName()
-			data, err = io.ReadAll(io.LimitReader(part, limit+1))
-			if err != nil {
-				httpx.Error(w, http.StatusBadRequest, "invalid_multipart", "Envio inválido.")
-				return
-			}
-		default:
-			val, _ := io.ReadAll(io.LimitReader(part, 4<<10))
-			switch part.FormName() {
-			case "name":
-				name = string(val)
-			case "ownerContactId":
-				owner = string(val)
-			case "shareable":
-				shareable = string(val) == "true" || string(val) == "1"
-			}
-		}
-	}
-	if int64(len(data)) > limit {
-		httpx.Error(w, http.StatusRequestEntityTooLarge, "attachment_too_large", fmt.Sprintf("O arquivo passa do limite de %d MB.", limit>>20))
-		return
-	}
-	if name == "" {
-		name = fileName
-	}
-	d, err := h.svc.UploadDocument(r.Context(), auth.MustFromContext(r.Context()).UserID, httpx.ClientIP(r), name, data, owner, shareable)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	httpx.JSON(w, http.StatusCreated, d)
-}
-
-func (h *Handler) deleteDocument(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteDocument(r.Context(), auth.MustFromContext(r.Context()).UserID, httpx.ClientIP(r), chi.URLParam(r, "id")); err != nil {
 		h.fail(w, r, err)
 		return
 	}
@@ -303,4 +189,36 @@ func (h *Handler) setOptOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.NoContent(w)
+}
+
+func (h *Handler) lanes(w http.ResponseWriter, r *http.Request) {
+	list, err := h.svc.Lanes(r.Context())
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"lanes": list})
+}
+
+func (h *Handler) putLane(w http.ResponseWriter, r *http.Request) {
+	var in LaneInput
+	if !httpx.Decode(w, r, &in) {
+		return
+	}
+	l, err := h.svc.SaveLane(r.Context(), auth.MustFromContext(r.Context()).UserID, httpx.ClientIP(r), chi.URLParam(r, "key"), in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, l)
+}
+
+func (h *Handler) handoffs(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	list, err := h.svc.Handoffs(r.Context(), q.Get("open") == "1", atoi(q.Get("limit")))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"handoffs": list})
 }

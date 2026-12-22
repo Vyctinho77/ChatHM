@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/auth"
 	"github.com/vyctinho77/chathm/backend/internal/media"
 	"github.com/vyctinho77/chathm/backend/internal/platform/httpx"
+	"github.com/vyctinho77/chathm/backend/internal/whatsapp"
 )
 
 type Handler struct{ svc *Service }
@@ -49,10 +51,12 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/attachments/{id}", h.attachment)
 	r.Patch("/messages/{id}", h.editMessage)
 	r.Delete("/messages/{id}", h.deleteMessage)
+	r.Put("/messages/{id}/reaction", h.reactMessage)
 	r.Post("/messages/{id}/forward", h.forwardMessage)
 	r.Post("/conversations/{id}/close", h.close)
 	r.Post("/conversations/{id}/reopen", h.reopen)
 	r.Post("/conversations/{id}/snooze", h.snooze)
+	r.Put("/conversations/{id}/ai-mute", h.aiMute)
 	r.Post("/conversations/{id}/resume", h.resume)
 	r.Post("/conversations/{id}/transfer", h.transfer)
 	r.Post("/conversations/{id}/participants", h.addParticipant)
@@ -103,7 +107,8 @@ func (h *Handler) messages(w http.ResponseWriter, r *http.Request) {
 // A mensagem devolvida pode estar com status "failed" se o WhatsApp recusou o envio:
 // reenviar com o mesmo id tenta de novo sem duplicar.
 //
-// JSON: texto ({id, text}) ou localização ({id, kind:"location", lat, lng, name?, address?}).
+// JSON: texto ({id, text}), localização ({id, kind:"location", lat, lng, name?, address?}) ou
+// contatos ({id, kind:"contact", contacts:[{name, phones:[…]}]}).
 // multipart/form-data: anexo — campos id, kind (image|audio|document), text (legenda), hd,
 // waveform (JSON, 0–1) e o arquivo em "file".
 func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
@@ -124,15 +129,17 @@ func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
 			Name    string  `json:"name"`
 			Address string  `json:"address"`
 			ReplyTo string  `json:"replyTo"`
+
+			Contacts []whatsapp.SharedContact `json:"contacts"`
 		}
 		if !httpx.Decode(w, r, &body) {
 			return
 		}
-		if body.Kind != "" && body.Kind != "text" && body.Kind != "location" {
+		if body.Kind != "" && body.Kind != "text" && body.Kind != "location" && body.Kind != "contact" {
 			httpx.Validation(w, httpx.FieldErrors{"kind": "Anexos são enviados como multipart/form-data."})
 			return
 		}
-		in = SendInput{ID: body.ID, Kind: body.Kind, Text: body.Text, Lat: body.Lat, Lng: body.Lng, Name: body.Name, Address: body.Address, ReplyTo: body.ReplyTo}
+		in = SendInput{ID: body.ID, Kind: body.Kind, Text: body.Text, Lat: body.Lat, Lng: body.Lng, Name: body.Name, Address: body.Address, Contacts: body.Contacts, ReplyTo: body.ReplyTo}
 	}
 	m, created, err := h.svc.Send(r.Context(), viewer(r), chi.URLParam(r, "id"), in)
 	if err != nil {
@@ -252,6 +259,15 @@ func (h *Handler) attachment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	// ?format=m4a: o mesmo áudio em AAC, para aparelhos antigos que não tocam Ogg/Opus.
+	if r.URL.Query().Get("format") == "m4a" && !a.Preview && strings.HasPrefix(a.MimeType, "audio/") {
+		conv, err := h.svc.AudioM4A(r.Context(), a)
+		if err != nil {
+			audioConvertError(w, r, err)
+			return
+		}
+		a = conv
+	}
 	hd := w.Header()
 	hd.Set("X-Content-Type-Options", "nosniff")
 	hd.Set("Content-Security-Policy", "sandbox; default-src 'none'")
@@ -276,7 +292,22 @@ func (h *Handler) attachment(w http.ResponseWriter, r *http.Request) {
 		hd.Set("Cache-Control", "private, no-store")
 	}
 	hd.Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": downloadName(a.FileName, a.MimeType, chi.URLParam(r, "id"))}))
+	if !inline && r.Method == http.MethodGet && r.Header.Get("Range") == "" {
+		h.svc.auditDocument(r.Context(), viewer(r), chi.URLParam(r, "id"), a.MimeType) // quem abriu ou baixou o documento
+	}
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(a.Data))
+}
+
+// audioConvertError responde a uma falha na conversão do áudio (sem ffmpeg: 503; pedido cancelado: nada a responder).
+func audioConvertError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return
+	case errors.Is(err, media.ErrUnavailable):
+		httpx.Error(w, http.StatusServiceUnavailable, "media_unavailable", "Não foi possível converter o áudio agora. Tente novamente em instantes.")
+	default:
+		httpx.Internal(w, r, err)
+	}
 }
 
 func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
@@ -290,6 +321,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) snooze(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Until *time.Time `json:"until"`
+		Scope string     `json:"scope"` // "all" (padrão) ou "me"
 	}
 	if !httpx.Decode(w, r, &in) {
 		return
@@ -298,23 +330,39 @@ func (h *Handler) snooze(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, httpx.FieldErrors{"until": "Escolha quando retomar o atendimento."})
 		return
 	}
-	if err := h.svc.Snooze(r.Context(), viewer(r), chi.URLParam(r, "id"), in.Until); err != nil {
+	if err := h.svc.SnoozeFor(r.Context(), viewer(r), chi.URLParam(r, "id"), in.Until, in.Scope); err != nil {
 		writeError(w, r, err)
 		return
 	}
 	httpx.NoContent(w)
 }
 
+// resume: corpo opcional {scope: "all" (padrão) | "me"}.
 func (h *Handler) resume(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Snooze(r.Context(), viewer(r), chi.URLParam(r, "id"), nil); err != nil {
+	var in struct {
+		Scope string `json:"scope"`
+	}
+	if r.ContentLength != 0 && !httpx.Decode(w, r, &in) {
+		return
+	}
+	if err := h.svc.SnoozeFor(r.Context(), viewer(r), chi.URLParam(r, "id"), nil, in.Scope); err != nil {
 		writeError(w, r, err)
 		return
 	}
 	httpx.NoContent(w)
 }
 
+// close: corpo opcional {scope: "all" (padrão) | "me", passTo?, shareReminder?}. Sem corpo, encerra para todos.
 func (h *Handler) close(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Close(r.Context(), viewer(r), chi.URLParam(r, "id")); err != nil {
+	var in struct {
+		Scope         string `json:"scope"`
+		PassTo        string `json:"passTo"`
+		ShareReminder bool   `json:"shareReminder"`
+	}
+	if r.ContentLength != 0 && !httpx.Decode(w, r, &in) {
+		return
+	}
+	if err := h.svc.Close(r.Context(), viewer(r), chi.URLParam(r, "id"), CloseOptions{Scope: in.Scope, PassTo: in.PassTo, ShareReminder: in.ShareReminder}); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -330,15 +378,16 @@ func (h *Handler) reopen(w http.ResponseWriter, r *http.Request) {
 	httpx.NoContent(w)
 }
 
-// transfer passa o atendimento para outra pessoa do escritório (corpo: {userId}).
+// transfer passa o atendimento para outra pessoa do escritório (corpo: {userId, shareReminder?}).
 func (h *Handler) transfer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		UserID string `json:"userId"`
+		UserID        string `json:"userId"`
+		ShareReminder bool   `json:"shareReminder"`
 	}
 	if !httpx.Decode(w, r, &in) {
 		return
 	}
-	err := h.svc.Transfer(r.Context(), viewer(r), chi.URLParam(r, "id"), in.UserID)
+	err := h.svc.Transfer(r.Context(), viewer(r), chi.URLParam(r, "id"), in.UserID, in.ShareReminder)
 	var taken *TakenError
 	if errors.As(err, &taken) {
 		msg := "Só quem está atendendo (ou um administrador) pode transferir esta conversa."
@@ -403,6 +452,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Error(w, http.StatusConflict, "reopen_expired", "O prazo para desfazer terminou. Abra o cliente em Clientes para iniciar outro atendimento.")
 	case errors.Is(err, ErrReopenNewer):
 		httpx.Error(w, http.StatusConflict, "conversation_reopened", "O cliente escreveu de novo e já tem outro atendimento aberto.")
+	case errors.Is(err, ErrNotInvolved):
+		httpx.Error(w, http.StatusForbidden, "not_involved", "Você não está neste atendimento. Para encerrá-lo, use \"Encerrar para todos\".")
 	case errors.Is(err, ErrForbidden):
 		httpx.Error(w, http.StatusForbidden, "forbidden", "Somente o responsável pelo atendimento pode fazer isso.")
 	case errors.Is(err, ErrUnavailable):
@@ -509,6 +560,22 @@ func (h *Handler) editMessage(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, m)
 }
 
+// reactMessage: PUT /messages/{id}/reaction {emoji} — reage à mensagem (emoji vazio remove a reação do escritório).
+func (h *Handler) reactMessage(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Emoji string `json:"emoji"`
+	}
+	if !httpx.Decode(w, r, &body) {
+		return
+	}
+	m, err := h.svc.React(r.Context(), viewer(r), chi.URLParam(r, "id"), body.Emoji)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, m)
+}
+
 // deleteMessage: DELETE /messages/{id}?scope=me|everyone.
 func (h *Handler) deleteMessage(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.DeleteMessage(r.Context(), viewer(r), chi.URLParam(r, "id"), r.URL.Query().Get("scope")); err != nil {
@@ -600,4 +667,19 @@ func downloadName(name, mimeType, id string) string {
 		base = prefix + "-" + id
 	}
 	return base + ext
+}
+
+// aiMute: o botão "Silenciar IA nesta conversa". Corpo {muted: bool}. Qualquer pessoa que vê a conversa pode silenciar ou liberar.
+func (h *Handler) aiMute(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Muted bool `json:"muted"`
+	}
+	if !httpx.Decode(w, r, &in) {
+		return
+	}
+	if err := h.svc.SetAIMuted(r.Context(), viewer(r), chi.URLParam(r, "id"), in.Muted); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	httpx.NoContent(w)
 }

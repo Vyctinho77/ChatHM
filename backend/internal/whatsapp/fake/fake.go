@@ -27,6 +27,7 @@ type Provider struct {
 	sendErr error
 	// connected espelha o estado do "celular": só envia depois de conectado.
 	connected bool
+	ms        *mediaSim // mídia simulada (media.go)
 }
 
 // Sent é uma mensagem de texto enviada pelo sistema (para asserções em testes).
@@ -34,8 +35,10 @@ type Sent struct {
 	ChatJID, MessageID, Text string
 	Media                    *whatsapp.MediaSend
 	Location                 *whatsapp.Location
+	Contacts                 []whatsapp.SharedContact
 	Quote                    *whatsapp.Quote
 	EditOf, RevokeOf         string
+	ReactTo, Reaction        string
 }
 
 func New(h whatsapp.Handler) *Provider {
@@ -177,8 +180,17 @@ func (p *Provider) Revoke(_ context.Context, chatJID, targetID string) error {
 	return p.record(Sent{ChatJID: chatJID, MessageID: "REVOKE-" + targetID, RevokeOf: targetID})
 }
 
+// SendReaction registra a reação (ReactTo = mensagem reagida; Reaction vazio = removida).
+func (p *Provider) SendReaction(_ context.Context, chatJID, targetID string, _ bool, _ string, emoji string) error {
+	return p.record(Sent{ChatJID: chatJID, MessageID: "REACT-" + targetID + "-" + uuid.NewString(), ReactTo: targetID, Reaction: emoji})
+}
+
 func (p *Provider) SendMedia(_ context.Context, chatJID, messageID string, m whatsapp.MediaSend) error {
 	return p.record(Sent{ChatJID: chatJID, MessageID: messageID, Text: m.Caption, Media: &m})
+}
+
+func (p *Provider) SendContacts(_ context.Context, chatJID, messageID string, contacts []whatsapp.SharedContact) error {
+	return p.record(Sent{ChatJID: chatJID, MessageID: messageID, Contacts: contacts})
 }
 
 func (p *Provider) SendLocation(_ context.Context, chatJID, messageID string, l whatsapp.Location) error {

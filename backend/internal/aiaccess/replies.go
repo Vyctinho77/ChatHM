@@ -5,11 +5,13 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/vyctinho77/chathm/backend/internal/conversations"
 )
@@ -35,13 +37,38 @@ func agentKey(p Principal) string {
 	if prov == "" {
 		prov = "other"
 	}
+	// Dois agentes da mesma pessoa e do mesmo provedor (ex.: "Chefão" e "HM Financeiro", ambos Claude) têm filas de pendentes separadas.
+	// O nome vem do token e não muda ao renová-lo, desde que o novo token tenha o mesmo nome.
+	if a := agentSlug(p.Agent); a != "" {
+		return p.UserID + ":" + prov + ":" + a
+	}
 	return p.UserID + ":" + prov
+}
+
+// agentSlug: o nome do agente em minúsculas, sem acento nem símbolos (até 40 caracteres), para compor a chave.
+func agentSlug(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(norm.NFD.String(strings.TrimSpace(name))) {
+		switch {
+		case unicode.Is(unicode.Mn, r):
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+	}
+	out := strings.TrimSuffix(b.String(), "-")
+	if len(out) > 40 {
+		out = out[:40]
+	}
+	return out
 }
 
 type pendingRow struct {
 	ConversationID  string
 	Count           int
 	FirstAt, LastAt time.Time
+	Reason          string // "resposta" (o cliente respondeu à IA) ou "parada" (conversa sem atendimento há tempo demais; só em raia)
 }
 
 // pendingReplies devolve, entre as conversas visíveis, as que têm resposta de cliente depois da mensagem de uma IA e depois do que o agente já tratou.
@@ -118,92 +145,7 @@ func (s *Service) markReplies(ctx context.Context, key, convID, status, note str
 }
 
 func (m *MCP) registerReplies(s *mcp.Server, p Principal, v conversations.Viewer) {
-	type listIn struct {
-		IncludeHandled bool   `json:"include_handled,omitempty" jsonschema:"também devolve, em handled, as conversas que você já marcou como avisadas ou resolvidas e em que o cliente não escreveu de novo"`
-		Since          string `json:"since,omitempty" jsonschema:"só respostas depois deste instante (ISO 8601), para consultar de tempos em tempos"`
-		Limit          int    `json:"limit,omitempty" jsonschema:"máximo de conversas (padrão 20, até 50)"`
-	}
-	listFn := func(ctx context.Context, in listIn) (any, error) {
-		var since time.Time
-		if in.Since != "" {
-			t, err := time.Parse(time.RFC3339, in.Since)
-			if err != nil {
-				return nil, errors.New("since deve estar em ISO 8601, ex.: 2026-11-07T12:00:00Z")
-			}
-			since = t
-		}
-		all, err := m.convs.List(ctx, v)
-		if err != nil {
-			return nil, err
-		}
-		byID := map[string]conversations.Conversation{}
-		ids := make([]string, 0, len(all))
-		for _, c := range all {
-			if c.Status == "closed" || c.Contact.Kind == "group" {
-				continue
-			}
-			byID[c.ID] = c
-			ids = append(ids, c.ID)
-		}
-		key := agentKey(p)
-		rows, err := m.svc.pendingReplies(ctx, key, ids, since)
-		if err != nil {
-			return nil, err
-		}
-		limit := clampLimit(in.Limit, pendingDefault, pendingMax)
-		items := []any{}
-		for i, r := range rows {
-			if i >= limit {
-				break
-			}
-			c := byID[r.ConversationID]
-			item := map[string]any{
-				"conversationId": c.ID,
-				"contact":        contactView(c.Contact, nil),
-				"queue":          map[string]any{"key": c.Segment, "name": c.SegmentName},
-				"status":         statusPT[c.Status],
-				"pending":        map[string]any{"count": r.Count, "firstAt": r.FirstAt, "lastAt": r.LastAt},
-			}
-			if c.Assignee != nil {
-				item["assignee"] = c.Assignee.Name
-			}
-			if msgs, merr := m.convs.Messages(ctx, v, c.ID, 200); merr == nil {
-				var lastIn conversations.Message
-				for _, mm := range msgs {
-					if str(mm["direction"]) == "in" {
-						lastIn = mm
-					}
-				}
-				if lastIn != nil {
-					item["lastReply"] = msgView(lastIn, p, c.Contact.ID)
-					lastAt, _ := time.Parse(time.RFC3339Nano, str(lastIn["sentAt"]))
-					for _, mm := range msgs {
-						at, _ := time.Parse(time.RFC3339Nano, str(mm["sentAt"]))
-						if str(mm["direction"]) == "out" && at.After(lastAt) {
-							item["answeredAfter"] = map[string]any{"at": str(mm["sentAt"]), "from": authorOf(mm, p, c.Contact.ID)}
-							break
-						}
-					}
-				}
-			}
-			items = append(items, item)
-		}
-		out := map[string]any{"total": len(rows), "returned": len(items), "conversations": items,
-			"howToUse": "Avise a pessoa e depois chame mark_replies (status notified ou resolved). Quando o cliente escrever de novo, a conversa volta para esta lista."}
-		if in.IncludeHandled {
-			hs, err := m.svc.handledReplies(ctx, key, ids)
-			if err != nil {
-				return nil, err
-			}
-			handled := make([]any, 0, len(hs))
-			for _, h := range hs {
-				c := byID[h.ConversationID]
-				handled = append(handled, map[string]any{"conversationId": h.ConversationID, "contact": contactView(c.Contact, nil), "status": h.Status, "note": h.Note, "updatedAt": h.UpdatedAt})
-			}
-			out["handled"] = handled
-		}
-		return out, nil
-	}
+	listFn := func(ctx context.Context, in listIn) (any, error) { return m.pendingList(ctx, p, v, in) }
 	addTool(m, s, p, "list_pending_replies",
 		"Respostas de clientes a mensagens enviadas por IA que você ainda não tratou, por conversa, da mais recente para a mais antiga: quem respondeu, em qual fila, quantas respostas, a última resposta (com quem a escreveu em from) e se alguém já respondeu depois (answeredAfter). "+
 			"Fluxo: leia, avise a pessoa e use mark_replies para marcar o que já foi avisado ou resolvido. Esta ferramenta NÃO responde ao cliente.",
@@ -293,4 +235,105 @@ func (m *MCP) registerReplies(s *mcp.Server, p Principal, v conversations.Viewer
 			}
 			return map[string]any{"ok": okN == len(in.Items), "marked": okN, "results": results}, map[string]any{"count": len(in.Items), "marked": okN}, nil
 		})
+}
+
+// listIn: o que se pede da lista de respostas pendentes (ferramentas e a espera por HTTP usam a mesma).
+type listIn struct {
+	IncludeHandled bool   `json:"include_handled,omitempty" jsonschema:"também devolve, em handled, as conversas que você já marcou como avisadas ou resolvidas e em que o cliente não escreveu de novo"`
+	Since          string `json:"since,omitempty" jsonschema:"só respostas depois deste instante (ISO 8601), para consultar de tempos em tempos"`
+	Limit          int    `json:"limit,omitempty" jsonschema:"máximo de conversas (padrão 20, até 50)"`
+}
+
+// pendingList: as respostas de clientes ainda não tratadas por este agente, por conversa.
+func (m *MCP) pendingList(ctx context.Context, p Principal, v conversations.Viewer, in listIn) (any, error) {
+	var since time.Time
+	if in.Since != "" {
+		t, err := time.Parse(time.RFC3339, in.Since)
+		if err != nil {
+			return nil, errors.New("since deve estar em ISO 8601, ex.: 2026-11-07T12:00:00Z")
+		}
+		since = t
+	}
+	all, err := m.convs.List(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]conversations.Conversation{}
+	ids := make([]string, 0, len(all))
+	for _, c := range all {
+		if c.Status == "closed" || c.Contact.Kind == "group" {
+			continue
+		}
+		byID[c.ID] = c
+		ids = append(ids, c.ID)
+	}
+	key := agentKey(p)
+	rows, err := m.svc.pendingReplies(ctx, key, ids, since)
+	if err != nil {
+		return nil, err
+	}
+	if p.Lane != "" && m.auto != nil {
+		if rows, err = m.laneWake(ctx, p, key, byID, rows, since); err != nil {
+			return nil, err
+		}
+	}
+	limit := clampLimit(in.Limit, pendingDefault, pendingMax)
+	items := []any{}
+	for i, r := range rows {
+		if i >= limit {
+			break
+		}
+		c := byID[r.ConversationID]
+		item := map[string]any{
+			"conversationId": c.ID,
+			"contact":        contactView(c.Contact, nil),
+			"queue":          map[string]any{"key": c.Segment, "name": c.SegmentName},
+			"status":         statusPT[c.Status],
+			"pending":        map[string]any{"count": r.Count, "firstAt": r.FirstAt, "lastAt": r.LastAt},
+			"reason":         map[bool]string{true: "parada", false: "resposta"}[r.Reason == "parada"],
+		}
+		if c.Assignee != nil {
+			item["assignee"] = c.Assignee.Name
+		}
+		if msgs, merr := m.convs.Messages(ctx, v, c.ID, 200); merr == nil {
+			m.addTranscripts(ctx, msgs)
+			var lastIn conversations.Message
+			for _, mm := range msgs {
+				if str(mm["direction"]) == "in" {
+					lastIn = mm
+				}
+			}
+			if lastIn != nil {
+				item["lastReply"] = msgView(lastIn, p, c.Contact.ID)
+				lastAt, _ := time.Parse(time.RFC3339Nano, str(lastIn["sentAt"]))
+				for _, mm := range msgs {
+					at, _ := time.Parse(time.RFC3339Nano, str(mm["sentAt"]))
+					if str(mm["direction"]) == "out" && at.After(lastAt) {
+						item["answeredAfter"] = map[string]any{"at": str(mm["sentAt"]), "from": authorOf(mm, p, c.Contact.ID)}
+						break
+					}
+				}
+			}
+		}
+		items = append(items, item)
+	}
+	out := map[string]any{"total": len(rows), "returned": len(items), "conversations": items,
+		"howToUse": "Avise a pessoa e depois chame mark_replies (status notified ou resolved). Quando o cliente escrever de novo, a conversa volta para esta lista."}
+	if p.Lane != "" {
+		out["lane"] = p.Lane
+		out["howToUse"] = "Para cada conversa (reason: resposta = o cliente respondeu; parada = ninguém da equipe atendeu há tempo demais): leia o histórico, responda com send_as_attendant (conversation_id) ou passe para uma pessoa com request_human; depois chame mark_replies com resolved. Só a raia do seu token aparece aqui."
+	}
+	if in.IncludeHandled {
+		hs, err := m.svc.handledReplies(ctx, key, ids)
+		if err != nil {
+			return nil, err
+		}
+		handled := make([]any, 0, len(hs))
+		for _, h := range hs {
+			c := byID[h.ConversationID]
+			handled = append(handled, map[string]any{"conversationId": h.ConversationID, "contact": contactView(c.Contact, nil), "status": h.Status, "note": h.Note, "updatedAt": h.UpdatedAt})
+		}
+		out["handled"] = handled
+	}
+	return out, nil
 }

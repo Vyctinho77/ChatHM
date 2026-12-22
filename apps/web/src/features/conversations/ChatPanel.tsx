@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, CircleCheck, Clock3, EllipsisVertical, Search, UserRoundPlus, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, MessagesSquare, Search, UserRound, UserRoundPlus, UsersRound, X } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { fold, matches } from "@/lib/search";
 import { ViewableAvatar } from "@/components/AvatarViewer";
@@ -9,7 +9,11 @@ import { Alert, IconButton } from "@/components/ui";
 import { ChatSkeleton } from "@/components/Skeleton";
 import { errorMessage, isRejection } from "@/lib/api";
 import { canSupervise, useMe } from "@/features/auth/api";
+import { useMarkTeamRead, useTeamMessages, useTeamUnread, type TeamMessage } from "@/features/teamthread/api";
+import { TeamBubble, TeamComposer } from "@/features/teamthread/TeamInline";
+import { badgeText } from "@/features/teamthread/text";
 import { AssigneeChip } from "./AssigneeChip";
+import { PersonName } from "@/features/team/PersonName";
 import { DropOverlay } from "./DropOverlay";
 import { useFileDrop } from "./useFileDrop";
 import { cn } from "@/lib/cn";
@@ -18,18 +22,24 @@ import { Composer } from "./Composer";
 import { getDraft, setDraft } from "./drafts";
 import { ImageViewer, type ViewableImage } from "./ImageViewer";
 import { MessageBubble } from "./MessageBubble";
+import { repeatedCaptionIds } from "./repeatedCaptions";
 import type { ViewablePdf } from "./PdfViewer";
 
 // pdf.js é pesado: só é baixado quando alguém abre um PDF.
 const PdfViewer = lazy(() => import("./PdfViewer").then((mod) => ({ default: mod.PdfViewer })));
 import { TransferMenu } from "./TransferMenu";
-import { DEMO } from "@/lib/env";
-import { AiSuggestions } from "./AiSuggestions";
+import { endHint, endLabel } from "./closeOptions";
+import { useEndFlow } from "./useEndFlow";
+import { useTransferFlow } from "./transferFlow";
 import { DeleteDialog, ForwardDialog, MessageInfoDialog, MessageMenu } from "./MessageActions";
+import { nextReaction } from "./reactions";
+import { pushNotice } from "@/lib/notices";
+import { ContactPickerModal } from "./ContactPicker";
 import { buildOutgoing, capabilities, useConversationActions, useMessages, useSendMessage, type OutgoingDraft } from "./store";
 import { statusLabel } from "./receipts";
 import { segmentClass, segmentLabel, type Conversation, type Message, type Quoted } from "./types";
 import { SnoozeDialog, SnoozeNotice } from "./SnoozeDialog";
+import { snoozedForAll } from "./snoozeScope";
 import { useTyping } from "./typing";
 import { TypingBubble, TypingIndicator } from "./TypingIndicator";
 
@@ -57,7 +67,54 @@ export function ChatPanel({
   const showPhone = c.contact.kind !== "group" && !c.contact.saved && !!c.contact.phone && digits(c.contact.name) !== digits(c.contact.phone);
   const send = useSendMessage(c.id);
   const { data: me } = useMe();
+  const { data: teamUnread } = useTeamUnread();
+  const teamCounts = teamUnread?.get(c.id);
+  const teamBadge = teamCounts ? badgeText(teamCounts.unread, teamCounts.mentions) : "";
   const isAdmin = canSupervise(me?.user.role); // administrador ou gestor
+  // Mensagens internas (só da equipe): entram no histórico do cliente como bolhas âmbar, quando o botão do cabeçalho está ligado.
+  // Desligado, o histórico mostra só o que é do cliente e dos atendentes. O destino do campo de texto volta a ser o cliente.
+  const [internalOn, setInternalOn] = useState(false);
+  const [teamReply, setTeamReply] = useState<TeamMessage | null>(null);
+  const [teamEdit, setTeamEdit] = useState<TeamMessage | null>(null);
+  const [teamError, setTeamError] = useState("");
+  const { data: teamPage } = useTeamMessages(c.id, internalOn);
+  const { mutate: markTeamRead } = useMarkTeamRead(c.id);
+  const teamUnreadNow = teamPage?.summary.unread ?? 0;
+  useEffect(() => {
+    if (internalOn && teamUnreadNow > 0) markTeamRead();
+  }, [internalOn, teamUnreadNow, markTeamRead]);
+  const teamMessages = internalOn ? teamPage?.messages : undefined;
+  function clearTeam() {
+    setTeamReply(null);
+    setTeamEdit(null);
+  }
+  // Atalho dentro da caixa de texto: liga o modo equipe (mostra as mensagens internas e o campo passa a escrever para a equipe).
+  const teamToggle = (
+    <span className="relative inline-flex shrink-0 self-end">
+      <button
+        type="button"
+        title={internalOn ? "Voltar a responder ao cliente" : "Mensagem interna para a equipe"}
+        aria-label={internalOn ? "Voltar a responder ao cliente" : "Mensagem interna para a equipe"}
+        aria-pressed={internalOn}
+        onClick={toggleInternal}
+        className={cn(
+          "flex size-[3.25rem] items-center justify-center rounded-2xl shadow-lg shadow-black/5 outline-none focus-visible:ring-2 focus-visible:ring-brand",
+          internalOn ? "border border-dashed border-amber-400/70 bg-amber-200 text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/25 dark:text-amber-100" : "bg-panel text-muted hover:text-fg",
+        )}
+      >
+        <MessagesSquare className="size-6" />
+      </button>
+      {!internalOn && teamBadge && (
+        <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-unread px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">
+          {teamBadge}
+        </span>
+      )}
+    </span>
+  );
+  function toggleInternal() {
+    setInternalOn((on) => !on);
+    clearTeam();
+  }
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [incoming, setIncoming] = useState<{ id: number; files: File[] } | null>(null);
   const [dropProblem, setDropProblem] = useState("");
@@ -70,6 +127,8 @@ export function ChatPanel({
   // Posição escolhida na lista de ocorrências; vale só para o termo atual (ao digitar de novo volta para a mais recente).
   const [nav, setNav] = useState<{ term: string; idx: number }>({ term: "", idx: -1 });
   const [flashDone, setFlashDone] = useState<string | null>(null);
+  const [jumpFlash, setJumpFlash] = useState<string | null>(null); // destaque rápido ao chegar numa mensagem citada
+  const jumpFlashTimer = useRef<number | undefined>(undefined);
   const [params] = useSearchParams();
   const targetMsg = params.get("msg");
   const handledTarget = useRef<string | null>(null);
@@ -110,6 +169,12 @@ export function ChatPanel({
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     }
   }, [messages]);
+
+  // Mensagem interna nova (ou minha): acompanha o fim da conversa como as do cliente.
+  const teamCount = teamMessages?.length ?? 0;
+  useLayoutEffect(() => {
+    if (teamCount && atBottom.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
+  }, [teamCount]);
 
   // A bolha de "digitando" aparece no fim: acompanha se a pessoa já está lendo o fim da conversa.
   useEffect(() => {
@@ -154,6 +219,15 @@ export function ChatPanel({
   const renderAll = expanded || term.length > 0 || !!targetMsg;
   const startIdx = renderAll ? 0 : Math.max(0, all.length - windowSize);
   const shown = startIdx > 0 ? all.slice(startIdx) : all;
+  const repeatedCaptions = useMemo(() => repeatedCaptionIds(shown), [shown]);
+  // Linha do tempo: mensagens do cliente + (se ligado) as internas, por horário. As internas mais antigas que a janela exibida ficam de fora.
+  const items = useMemo(() => {
+    const base = shown.map((m) => ({ id: m.id, at: Date.parse(m.sentAt), m, team: undefined as TeamMessage | undefined }));
+    if (!teamMessages?.length) return base;
+    const from = base[0]?.at ?? 0;
+    const extra = teamMessages.filter((t) => Date.parse(t.sentAt) >= from).map((t) => ({ id: `t-${t.id}`, at: Date.parse(t.sentAt), m: undefined, team: t }));
+    return [...base, ...extra].sort((a, b) => a.at - b.at);
+  }, [shown, teamMessages]);
   const anchorHeight = useRef(0);
   useLayoutEffect(() => {
     startIdxRef.current = startIdx;
@@ -178,14 +252,15 @@ export function ChatPanel({
   const currentMatch = matchIds.length ? matchIds[matchIdx] : undefined;
 
   // Menu de botão direito e ações das mensagens.
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number; react?: boolean } | null>(null);
   const [reply, setReply] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
   const [deleting, setDeleting] = useState<Message | null>(null);
   const [forwarding, setForwarding] = useState<Message | null>(null);
+  const [sharing, setSharing] = useState(false); // janela "Compartilhar contato"
   const [infoFor, setInfoFor] = useState<Message | null>(null);
   const menuMsg = menu ? messages?.find((m) => m.id === menu.id) : undefined;
-  const openMenu = useCallback((m: Message, x: number, y: number) => setMenu({ id: m.id, x, y }), []);
+  const openMenu = useCallback((m: Message, x: number, y: number, mode?: "react") => setMenu({ id: m.id, x, y, react: mode === "react" }), []);
   const closeMenu = useCallback(() => setMenu(null), []);
 
   const scrollToMessage = useCallback((id: string) => {
@@ -224,12 +299,23 @@ export function ChatPanel({
   // Outra pessoa já assumiu: só ela responde (o servidor também garante isso).
   const participating = !!c.participants?.some((p) => p.id === actions.me.id); // incluída no atendimento: responde sem assumir
   const lockedByOther = !!c.assignee && !mine && !participating && !closed;
+  // Reagir segue a mesma regra de responder (o servidor confere de novo).
+  const canReact = capabilities.send && !closed && !lockedByOther;
+  function reactTo(m: Message, emoji: string) {
+    actions.reactToMessage(c.id, m.id, emoji).catch((e) => pushNotice({ id: "react-failed", text: errorMessage(e) }));
+  }
   // O responsável encerra; administradores e gestores também encerram qualquer atendimento que enxergam.
   const canClose = capabilities.close && !closed && (mine || isAdmin);
-  const showAttendanceStatus = !lockedByOther && !closed && !c.snoozedUntil;
+  // Encerrar: para todos ou só a própria parte (ver closeOptions e useEndFlow).
+  const endFlow = useEndFlow(c, actions, isAdmin);
+  const { end, canEnd, startEnd } = endFlow;
+  // Adiado para todos bloqueia a resposta; adiado só para mim apenas some da minha lista.
+  const snoozedAll = snoozedForAll(c);
+  const showAttendanceStatus = !lockedByOther && !closed && !c.snoozedUntil; // o aviso de adiamento ocupa o lugar do estado
 
   const canTransfer = !closed && (mine || isAdmin || !c.assignee);
   const [transferAt, setTransferAt] = useState<{ x: number; y: number } | null>(null);
+  const transferFlow = useTransferFlow(actions);
   const [participantsAt, setParticipantsAt] = useState<{ x: number; y: number } | null>(null);
   const canManageParticipants = !closed && (mine || participating || isAdmin);
   // Por que não dá para enviar arquivos agora (ou null): o mesmo que o campo de mensagem avisa.
@@ -239,7 +325,7 @@ export function ChatPanel({
       ? "Atendimento encerrado."
       : lockedByOther
         ? `${c.assignee?.name} está atendendo esta conversa.`
-        : c.snoozedUntil
+        : snoozedAll
           ? "Atendimento adiado. Retome para responder."
           : !capabilities.media
             ? (capabilities.mediaUnavailableReason ?? "O envio de arquivos está indisponível.")
@@ -266,7 +352,7 @@ export function ChatPanel({
   } else if (mine) {
     banner = <>Você está atendendo</>;
   } else {
-    banner = <>Em atendimento por {c.assignee.name}</>;
+    banner = <>Em atendimento por <PersonName id={c.assignee.id}>{c.assignee.name}</PersonName></>;
   }
 
   /** Prévia usada para citar a mensagem numa resposta. */
@@ -284,6 +370,11 @@ export function ChatPanel({
       await new Promise<void>((r) => requestAnimationFrame(() => r()));
     }
     scrollToMessage(id);
+    // Apaga e acende de novo, para o destaque repetir mesmo num segundo clique na mesma mensagem.
+    setJumpFlash(null);
+    requestAnimationFrame(() => setJumpFlash(id));
+    window.clearTimeout(jumpFlashTimer.current);
+    jumpFlashTimer.current = window.setTimeout(() => setJumpFlash((cur) => (cur === id ? null : cur)), 1800);
   }
 
   // Vários anexos de uma vez: só o primeiro leva a citação.
@@ -333,7 +424,7 @@ export function ChatPanel({
         >
           <span className="min-w-0">
             <span className="flex min-w-0 flex-col @xl:flex-row @xl:items-center @xl:gap-2">
-              <span className="truncate text-[13.5px] font-semibold">{c.contact.name}</span>
+              <span className="truncate text-[14.2px] font-semibold">{c.contact.name}</span>
               <span className={cn("min-w-0 items-center gap-1.5 overflow-hidden @xl:flex @xl:shrink-0", typing ? "hidden" : "flex")}>
               {showPhone && <span title="Contato não salvo" className="shrink-0 text-[11px] tabular-nums text-muted">{c.contact.phone}</span>}
               <span
@@ -352,7 +443,7 @@ export function ChatPanel({
               >
                 {segmentLabel(c)}
               </span>
-              {c.assignee && !closed && <AssigneeChip name={c.assignee.name} mine={mine} className="max-w-[9rem] shrink-0" />}
+              {c.assignee && !closed && <AssigneeChip id={c.assignee.id} name={c.assignee.name} mine={mine} className="max-w-[9rem] shrink-0" />}
               {!!c.participants?.length && !closed && (
                 <span title={`Também no atendimento: ${c.participants.map((p) => p.name).join(", ")}`} className="max-w-[10rem] shrink-0 truncate text-[11px] text-muted">
                   + {c.participants.map((p) => (p.id === actions.me.id ? "você" : p.name.trim().split(/\s+/)[0])).join(", ")}
@@ -394,18 +485,45 @@ export function ChatPanel({
               <UsersRound className="size-5" />
             </IconButton>
           )}
-          {canClose && (
-            <IconButton label="Encerrar atendimento" onClick={() => actions.close(c.id)}>
+          {canEnd && (end.actions.length === 1 ? (
+            <IconButton label={end.direct ? "Encerrar atendimento" : endLabel[end.actions[0]!]} onClick={() => startEnd(end.actions[0]!)}>
               <CircleCheck className="size-5" />
             </IconButton>
-          )}
-          {canClose && (
+          ) : (
+            <Menu
+              className="w-72"
+              trigger={({ toggle }) => (
+                <IconButton label="Encerrar atendimento" onClick={toggle}>
+                  <CircleCheck className="size-5" />
+                </IconButton>
+              )}
+            >
+              {(close) => end.actions.map((kind) => (
+                <MenuItem key={kind} icon={<CircleCheck />} onClick={() => (close(), startEnd(kind))}>
+                  <span className="min-w-0">
+                    <span className="block">{endLabel[kind]}</span>
+                    <span className="block text-[11px] font-normal text-muted">{endHint(kind, end.others)}</span>
+                  </span>
+                </MenuItem>
+              ))}
+            </Menu>
+          ))}
+          {!closed && (canClose || !snoozedAll) && (
             <IconButton
               label={c.snoozedUntil ? "Alterar adiamento" : "Adiar atendimento"}
               active={!!c.snoozedUntil || snoozeOpen}
               onClick={() => setSnoozeOpen(true)}
             >
               <Clock3 className="size-5" />
+            </IconButton>
+          )}
+          {!closed && (
+            <IconButton
+              label={c.aiMuted ? "Liberar a IA nesta conversa" : "Silenciar a IA nesta conversa"}
+              active={!!c.aiMuted}
+              onClick={() => void actions.setAIMuted(c.id, !c.aiMuted)}
+            >
+              {c.aiMuted ? <BotOff className="size-5" /> : <Bot className="size-5" />}
             </IconButton>
           )}
           </div>
@@ -446,15 +564,20 @@ export function ChatPanel({
                 >
                   Incluir pessoa no atendimento…
                 </MenuItem>
-                <MenuItem
-                  icon={<CircleCheck />}
-                  disabled={!canClose}
-                  onClick={() => (actions.close(c.id), close())}
-                >
-                  Encerrar atendimento
-                </MenuItem>
-                <MenuItem icon={<Clock3 />} disabled={!canClose} onClick={() => (setSnoozeOpen(true), close())}>
+                {canEnd ? end.actions.map((kind) => (
+                  <MenuItem key={kind} icon={<CircleCheck />} onClick={() => (close(), startEnd(kind))}>
+                    {end.direct ? "Encerrar atendimento" : endLabel[kind]}
+                  </MenuItem>
+                )) : (
+                  <MenuItem icon={<CircleCheck />} disabled>
+                    Encerrar atendimento
+                  </MenuItem>
+                )}
+                <MenuItem icon={<Clock3 />} disabled={closed || (!canClose && snoozedAll)} onClick={() => (setSnoozeOpen(true), close())}>
                   {c.snoozedUntil ? "Alterar adiamento…" : "Adiar atendimento…"}
+                </MenuItem>
+                <MenuItem icon={c.aiMuted ? <BotOff /> : <Bot />} disabled={closed} onClick={() => (close(), void actions.setAIMuted(c.id, !c.aiMuted))}>
+                  {c.aiMuted ? "Liberar a IA nesta conversa" : "Silenciar a IA nesta conversa"}
                 </MenuItem>
               </>
             )}
@@ -483,7 +606,7 @@ export function ChatPanel({
       </header>
 
       {c.snoozedUntil && <SnoozeNotice conversation={c} canManage={canClose} onEdit={() => setSnoozeOpen(true)} />}
-      {snoozeOpen && <SnoozeDialog conversation={c} onClose={() => setSnoozeOpen(false)} />}
+      {snoozeOpen && <SnoozeDialog conversation={c} canSnoozeAll={canClose} onClose={() => setSnoozeOpen(false)} />}
 
       {search !== null && (
         <div className="flex items-center gap-2 border-b border-line bg-panel px-4 py-2">
@@ -523,7 +646,9 @@ export function ChatPanel({
       )}
 
       <div className="relative min-h-0 flex-1">
-      <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto px-3 py-3 sm:px-4">
+      {/* overflow-anchor: none — a posição ao carregar o histórico antigo é corrigida à mão (anchorHeight); com a âncora automática
+          do navegador ligada as duas correções se somavam e a lista pulava para o fim antes de voltar. */}
+      <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto px-3 py-3 sm:px-4 [overflow-anchor:none]">
         {isPending && <ChatSkeleton />}
         <motion.div
           className="flex flex-col gap-2"
@@ -531,11 +656,38 @@ export function ChatPanel({
           animate={{ opacity: messages ? 1 : 0, y: messages ? 0 : 8 }}
           transition={{ duration: 0.25, ease: "easeOut" }}
         >
-          {shown.map((m, i) => {
-            const prev = shown[i - 1];
-            const newDay = !prev || !sameDay(prev.sentAt, m.sentAt);
+          {items.map((it, i) => {
+            const prevAll = items[i - 1];
+            if (it.team) {
+              const t = it.team;
+              const newDayT = !prevAll || !sameDay(new Date(prevAll.at).toISOString(), t.sentAt);
+              const first = !prevAll?.team || prevAll.team.authorId !== t.authorId || newDayT;
+              return (
+                <Fragment key={it.id}>
+                  {newDayT && (
+                    <div className="my-3 flex justify-center">
+                      <span className="rounded-md bg-elevated px-2.5 py-0.5 text-[11px] text-fg/75 shadow-sm">{formatDayDivider(t.sentAt)}</span>
+                    </div>
+                  )}
+                  <div className={cn(first && "mt-2")}>
+                    <TeamBubble
+                      m={t}
+                      myId={actions.me.id}
+                      moderator={isAdmin}
+                      showAuthor={first}
+                      onReply={(x) => (setTeamEdit(null), setTeamReply(x))}
+                      onEdit={(x) => (setTeamReply(null), setTeamEdit(x))}
+                      onError={setTeamError}
+                    />
+                  </div>
+                </Fragment>
+              );
+            }
+            const m = it.m!;
+            const prev = prevAll?.m;
+            const newDay = !prevAll || !sameDay(new Date(prevAll.at).toISOString(), m.sentAt);
             const newAttendance = !!prev && prev.conversationId !== m.conversationId;
-            const afterPause = !!prev && Date.parse(m.sentAt) - Date.parse(prev.sentAt) >= MESSAGE_PAUSE_MS;
+            const afterPause = !!prevAll && Date.parse(m.sentAt) - prevAll.at >= MESSAGE_PAUSE_MS;
             const startsGroup = !prev || newDay || newAttendance || afterPause || prev.direction !== m.direction || prev.authorName !== m.authorName || prev.kind === "sticker" || m.kind === "sticker";
             const showAuthor = (m.direction === "out" || !!m.group) && startsGroup;
             return (
@@ -561,19 +713,21 @@ export function ChatPanel({
                     </span>
                   </div>
                 )}
-                <div id={`msg-${m.id}`} className={cn(startsGroup && "mt-2")}>
+                <div id={`msg-${m.id}`} className={cn(startsGroup && "mt-2", (m.id === flashId || m.id === jumpFlash) && "msg-flash")}>
                   <MessageBubble
                     m={m}
                     contact={c.contact}
                     me={actions.me.name}
                     showAuthor={showAuthor}
+                    hideCaption={repeatedCaptions.has(m.id)}
                     startsGroup={startsGroup}
                     animateIn={new Date(m.sentAt).getTime() > openedAt}
                     term={term}
-                    emphasis={m.id === flashId || m.id === currentMatch}
+                    emphasis={m.id === currentMatch}
                     onOpenImage={setViewerId}
                     onOpenPdf={setPdfId}
                     onMenu={openMenu}
+                    onReact={canReact ? reactTo : undefined}
                     onJump={(id) => void jumpTo(id)}
                   />
                 </div>
@@ -645,17 +799,11 @@ export function ChatPanel({
           </Alert>
         </div>
       )}
-      {!DEMO && (
-        <AiSuggestions
-          conversationId={c.id}
-          canSend={!lockedByOther && !closed && !c.snoozedUntil && capabilities.send}
-          sendBlockedReason={closed ? "Atendimento encerrado." : c.snoozedUntil ? "Atendimento adiado." : lockedByOther ? `${c.assignee?.name} está atendendo.` : capabilities.sendUnavailableReason}
-          onUse={(text) => {
-            setDraft(c.id, text);
-            setComposerKey((k) => k + 1);
-          }}
-        />
+      {internalOn && teamError && <p className="px-4 pt-1 text-xs text-danger">{teamError}</p>}
+      {internalOn && (
+        <TeamComposer key={teamEdit?.id ?? "new"} conversationId={c.id} replyTo={teamReply} editing={teamEdit} initialText={teamEdit?.text ?? ""} onClear={clearTeam} onSent={clearTeam} leading={teamToggle} />
       )}
+      <div className={internalOn ? "hidden" : undefined}>
       <Composer
         key={`${c.id}:${composerKey}:${editing?.id ?? ""}`}
         conversationId={c.id}
@@ -668,7 +816,7 @@ export function ChatPanel({
           await actions.editMessage(c.id, editing.id, t);
           setEditing(null);
         }}
-        disabled={lockedByOther || closed || !!c.snoozedUntil || !capabilities.send}
+        disabled={lockedByOther || closed || snoozedAll || !capabilities.send}
         disabledReason={
           !capabilities.send
             ? capabilities.sendUnavailableReason
@@ -676,12 +824,16 @@ export function ChatPanel({
               ? "Atendimento encerrado. Uma nova mensagem do cliente abre um novo atendimento."
               : lockedByOther
                 ? `${c.assignee?.name} está atendendo esta conversa.${canClose ? "" : ""}`
-                : c.snoozedUntil ? "Atendimento adiado. Retome para responder." : undefined
+                : snoozedAll ? "Atendimento adiado. Retome para responder." : undefined
         }
         mediaDisabledReason={capabilities.media ? undefined : capabilities.mediaUnavailableReason}
         incoming={incoming}
+        leading={teamToggle}
         onSend={submit}
+        attachExtras={[{ label: "Contato", icon: <UserRound />, onClick: () => setSharing(true) }]}
       />
+      </div>
+      <ContactPickerModal open={sharing} onClose={() => setSharing(false)} onSend={(contacts) => submit({ kind: "contact", contacts })} />
       {menu && menuMsg && (
         <MessageMenu
           message={menuMsg}
@@ -692,6 +844,8 @@ export function ChatPanel({
           onEdit={() => (setReply(null), setEditing(menuMsg))}
           onDelete={() => setDeleting(menuMsg)}
           onInfo={() => setInfoFor(menuMsg)}
+          onReact={canReact ? (emoji) => reactTo(menuMsg, nextReaction(menuMsg, emoji)) : undefined}
+          reactOnly={menu.react}
           onClose={closeMenu}
         />
       )}
@@ -725,10 +879,12 @@ export function ChatPanel({
           y={transferAt.y}
           myId={actions.me.id}
           canTransfer={canTransfer}
-          onPick={(p) => actions.transfer(c.id, p)}
+          onPick={(p) => transferFlow.request(c, p)}
           onClose={() => setTransferAt(null)}
         />
       )}
+      {transferFlow.dialog}
+      {endFlow.dialog}
     </section>
   );
 }

@@ -16,6 +16,7 @@ let close: ReturnType<typeof vi.fn>;
 let resume: ReturnType<typeof vi.fn>;
 let filters: { type: string; frequency: { value: number }; Q: { value: number }; connect: ReturnType<typeof vi.fn> }[];
 let source: { connect: ReturnType<typeof vi.fn> };
+let contextState = "running";
 let destination: { stream: MediaStream; channelCount: number; channelCountMode: string };
 
 beforeEach(() => {
@@ -25,14 +26,16 @@ beforeEach(() => {
   output = { getTracks: () => [outputTrack] } as unknown as MediaStream;
   media = vi.fn(async () => input);
   close = vi.fn(async () => undefined); resume = vi.fn(async () => undefined);
+  contextState = "running";
   filters = []; source = { connect: vi.fn() };
   destination = { stream: output, channelCount: 2, channelCountMode: "max" };
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: media } });
   vi.stubGlobal("document", { querySelectorAll: () => [] });
   vi.stubGlobal("AudioContext", class {
-    state = "running";
+    state = contextState;
     close = close;
     resume = resume;
+    createAnalyser() { return { fftSize: 0, getFloatTimeDomainData: (a: Float32Array) => a.fill(0.1) }; }
     createMediaStreamSource() { return source; }
     createMediaStreamDestination() { return destination; }
     createBiquadFilter() {
@@ -60,6 +63,13 @@ describe("voice capture", () => {
     expect(release).toHaveBeenCalledOnce();
   });
 
+  it("follows the saved preference: noise suppression and echo cancellation can be turned off", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ noiseSuppression: false, echoCancellation: false }), setItem: () => undefined });
+    const capture = await openVoiceCapture();
+    expect(media).toHaveBeenCalledWith({ audio: expect.objectContaining({ noiseSuppression: { ideal: false }, echoCancellation: { ideal: false }, autoGainControl: { ideal: false } }) });
+    capture.dispose();
+  });
+
   it("keeps native capture available if the processing context is blocked", async () => {
     resume.mockRejectedValueOnce(new Error("blocked"));
     const capture = await openVoiceCapture();
@@ -69,6 +79,24 @@ describe("voice capture", () => {
     capture.dispose();
     expect(inputTrack.stop).toHaveBeenCalledOnce();
     expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("falls back to the native stream when the audio context stays suspended", async () => {
+    contextState = "suspended";
+    const capture = await openVoiceCapture();
+    expect(capture.stream).toBe(input);
+    expect(capture.peak()).toBeNull();
+    capture.dispose();
+  });
+
+  it("measures the signal level so silent recordings can be detected", async () => {
+    vi.useFakeTimers();
+    const capture = await openVoiceCapture();
+    expect(capture.peak()).toBe(0);
+    vi.advanceTimersByTime(250);
+    expect(capture.peak()).toBeCloseTo(0.1);
+    capture.dispose();
+    vi.useRealTimers();
   });
 
   it("does not mute sounds or leave resources open after a microphone permission failure", async () => {

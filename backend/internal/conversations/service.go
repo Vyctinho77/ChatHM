@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -37,6 +38,7 @@ import (
 	"github.com/vyctinho77/chathm/backend/internal/media"
 	"github.com/vyctinho77/chathm/backend/internal/platform/database"
 	"github.com/vyctinho77/chathm/backend/internal/platform/httpx"
+	"github.com/vyctinho77/chathm/backend/internal/platform/secretbox"
 	"github.com/vyctinho77/chathm/backend/internal/realtime"
 	"github.com/vyctinho77/chathm/backend/internal/segments"
 	"github.com/vyctinho77/chathm/backend/internal/storage"
@@ -90,9 +92,11 @@ type Sender interface {
 	SendText(ctx context.Context, chatJID, messageID, text string) error
 	SendMedia(ctx context.Context, chatJID, messageID string, m whatsapp.MediaSend) error
 	SendLocation(ctx context.Context, chatJID, messageID string, l whatsapp.Location) error
+	SendContacts(ctx context.Context, chatJID, messageID string, contacts []whatsapp.SharedContact) error
 	SendTextQuoted(ctx context.Context, chatJID, messageID, text string, q whatsapp.Quote) error
 	EditText(ctx context.Context, chatJID, targetID, text string) error
 	Revoke(ctx context.Context, chatJID, targetID string) error
+	SendReaction(ctx context.Context, chatJID, targetID string, fromMe bool, senderJID, emoji string) error
 	ProfilePicture(ctx context.Context, jid string, preview bool) ([]byte, error)
 }
 
@@ -113,12 +117,18 @@ type Service struct {
 	media      *media.Service
 	mediaSlots chan struct{}
 	// PDFs do histórico têm fila própria (poucos de cada vez) para nunca atrasar a mídia das conversas ao vivo.
-	histSlots  chan struct{}
-	histBudget int64 // bytes máximos de anexos antes de parar de baixar PDFs do histórico (<= 0 desliga)
-	db         *pgxpool.Pool
-	pub        Publisher
-	sender     Sender
-	inbound    InboundNotifier
+	histSlots     chan struct{}
+	transcriber   Transcriber
+	transcriptTTL time.Duration  // 0 ou negativo = o texto transcrito não expira
+	box           *secretbox.Box // cifra as referências de mídia
+	retryMu       sync.Mutex
+	retrySent     []time.Time // pedidos de reenvio de mídia na última hora
+	histBudget    int64       // bytes máximos de anexos antes de parar de baixar PDFs do histórico (<= 0 desliga)
+	db            *pgxpool.Pool
+	pub           Publisher
+	sender        Sender
+	inbound       InboundNotifier
+	repair        repairState // reparo automático da mídia sem arquivo (media_repair.go)
 }
 
 func NewService(db *pgxpool.Pool, pub Publisher) *Service {
@@ -133,6 +143,18 @@ func (s *Service) SetSender(sd Sender) { s.sender = sd }
 
 // SetMedia liga o armazenamento privado e o processamento de anexos.
 func (s *Service) SetMedia(st storage.Store, m *media.Service) { s.store, s.media = st, m }
+
+// Transcriber transcreve um áudio para texto (internal/transcribe). Sem ele, as mensagens de voz ficam sem transcrição.
+type Transcriber interface {
+	Transcribe(ctx context.Context, audio []byte, durationSec int) (string, error)
+	MaxSeconds() int
+}
+
+// SetTranscriber liga a transcrição das mensagens de voz recebidas (opcional).
+func (s *Service) SetTranscriber(t Transcriber) { s.transcriber = t }
+
+// SetTranscriptTTL define por quanto tempo o texto transcrito fica guardado (efêmero); 0 ou negativo = para sempre.
+func (s *Service) SetTranscriptTTL(d time.Duration) { s.transcriptTTL = d }
 
 // Eventos em tempo real. Só chegam a quem pode ver a conversa.
 const (
@@ -202,7 +224,7 @@ func (s *Service) publishState(ctx context.Context, convID string, before userSe
 			// Encerrada sai da lista de todos que a viam.
 			s.pub.Publish(EventConversationRemoved, map[string]string{"id": convID}, after.filter())
 		} else {
-			s.pub.Publish(EventConversationUpdated, c, after.filter())
+			s.publishViewers(ctx, c, after)
 		}
 	}
 	if len(before) > 0 {
@@ -241,8 +263,12 @@ func (s *Service) Ingest(ctx context.Context, m whatsapp.InboundMessage) (bool, 
 	if m.Timestamp.IsZero() {
 		m.Timestamp = time.Now()
 	}
+	m = s.resolveLIDContact(ctx, m)
 	if m.EditOf != "" || m.RevokeOf != "" {
 		return false, s.ingestChange(ctx, m) // altera uma mensagem existente; não cria nenhuma
+	}
+	if m.ReactTo != "" {
+		return false, s.ingestReaction(ctx, m) // reação a uma mensagem existente; não cria nenhuma
 	}
 	payload := m.Payload
 	if payload == nil {
@@ -257,21 +283,23 @@ func (s *Service) Ingest(ctx context.Context, m whatsapp.InboundMessage) (bool, 
 
 	var convID, msgID string
 	var retryID, retryConv string // PDF de histórico já importado, mas ainda sem arquivo
+	var wasDup bool               // a mensagem já existia (histórico entregue de novo)
 	var before userSet
 	err := database.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		var dup bool
 		if err := tx.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM messages WHERE chat_jid = $1 AND external_id = $2)`,
+			`SELECT EXISTS (SELECT 1 FROM messages WHERE `+sameMessage("")+`)`,
 			m.ChatJID, m.ExternalID).Scan(&dup); err != nil {
 			return err
 		}
 		if dup {
+			wasDup = true
 			// PDF de histórico reentregue (o administrador pediu o histórico de novo) cuja mensagem já existia sem o arquivo:
 			// tenta baixar agora. Nada mais da mensagem muda.
 			if m.Historical && m.Download != nil && m.Kind == whatsapp.KindDocument {
 				err := tx.QueryRow(ctx, `
 					SELECT m.id::text, m.conversation_id::text FROM messages m
-					 WHERE m.chat_jid = $1 AND m.external_id = $2
+					 WHERE `+sameMessage("m.")+`
 					   AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id)
 					   AND coalesce(m.payload->>'mediaState', '') <> 'blocked'`, m.ChatJID, m.ExternalID).Scan(&retryID, &retryConv)
 				if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -338,12 +366,16 @@ func (s *Service) Ingest(ctx context.Context, m whatsapp.InboundMessage) (bool, 
 		if err != nil {
 			return err
 		}
+		sealedBody, err := s.sealBody(m.Body)
+		if err != nil {
+			return err
+		}
 		err = tx.QueryRow(ctx, `
 			INSERT INTO messages (conversation_id, chat_jid, external_id, direction, kind, body, payload, sender_name, status, sent_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 			ON CONFLICT (chat_jid, external_id) DO NOTHING
 			RETURNING id`,
-			convID, m.ChatJID, m.ExternalID, dir, string(m.Kind), m.Body, pj,
+			convID, m.ChatJID, m.ExternalID, dir, string(m.Kind), sealedBody, pj,
 			senderLabel(m), status, m.Timestamp,
 		).Scan(&msgID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -364,6 +396,9 @@ func (s *Service) Ingest(ctx context.Context, m whatsapp.InboundMessage) (bool, 
 				if err := audit.Record(ctx, tx, audit.Entry{Action: "conversation.resume", TargetType: "conversation", TargetID: convID, Metadata: map[string]any{"reason": "inbound_message"}}); err != nil {
 					return err
 				}
+			}
+			if err := clearPersonal(ctx, tx, convID); err != nil { // cliente escreveu: volta para quem tinha adiado só para si
+				return err
 			}
 		}
 		if _, err := tx.Exec(ctx, `
@@ -386,42 +421,13 @@ func (s *Service) Ingest(ctx context.Context, m whatsapp.InboundMessage) (bool, 
 		if m.FromMe || m.Historical || text == "" {
 			return nil
 		}
-		var curSeg, assignee *string
-		var curStatus string
-		if err := tx.QueryRow(ctx, `SELECT segment_id, status, assignee_id FROM conversations WHERE id = $1`, convID).
-			Scan(&curSeg, &curStatus, &assignee); err != nil {
-			return err
-		}
-		if curSeg != nil || curStatus != "new" || assignee != nil {
-			// Conversa em andamento: não muda de dono nem de fila, mas a equipe do assunto entra como participante.
-			if !m.IsGroup && curStatus != "closed" {
-				return s.callTopicTeam(ctx, tx, convID, text, curSeg, assignee, &before)
-			}
-			return nil
-		}
-		kws, err := segments.LoadKeywords(ctx, tx)
-		if err != nil {
-			return err
-		}
-		res := segments.Classify(text, kws)
-		switch res.Reason {
-		case segments.ReasonKeyword:
-			if !created { // a conversa já era visível a todos; avisar quem sai da visão
-				if before, err = s.visibleUsers(ctx, tx, convID); err != nil {
-					return err
-				}
-			}
-			_, err = tx.Exec(ctx, `UPDATE conversations SET segment_id = $2, classification = 'keyword', classified_at = now() WHERE id = $1`,
-				convID, res.SegmentID)
-			return err
-		case segments.ReasonConflict:
-			_, err = tx.Exec(ctx, `UPDATE conversations SET classification = 'conflict', classified_at = now() WHERE id = $1`, convID)
-			return err
-		}
-		return nil
+		return s.routeByText(ctx, tx, convID, text, created, m.IsGroup, &before)
 	})
 	if err == nil && retryID != "" {
 		s.queueHistoricalPDF(retryID, retryConv, m)
+	}
+	if err == nil && wasDup && m.Historical && m.MediaRef != nil {
+		s.registerDupRef(ctx, m) // nova sincronização: as mensagens antigas sem arquivo ganham a referência
 	}
 	// "PARAR": o cliente não quer avisos automáticos. Vale na hora e é auditado; a mensagem segue o fluxo normal.
 	if err == nil && msgID != "" && !m.FromMe && !m.Historical && m.Kind == whatsapp.KindText && IsOptOut(m.Body) {
@@ -444,9 +450,11 @@ func (s *Service) Ingest(ctx context.Context, m whatsapp.InboundMessage) (bool, 
 			}
 		}
 	}
-	if m.Download != nil && s.store != nil && s.media != nil {
+	if m.Historical && m.MediaRef != nil && s.box != nil {
+		s.saveMediaRef(ctx, msgID, m.MediaRef, 0) // o importador baixa em segundo plano, devagar e dentro do teto de espaço
+	} else if m.Download != nil && s.store != nil && s.media != nil {
 		if m.Historical {
-			s.queueHistoricalPDF(msgID, convID, m) // o provedor só deixa o download nos PDFs do histórico
+			s.queueHistoricalPDF(msgID, convID, m) // provedor que ainda entrega o download pronto (só PDFs)
 		} else {
 			go func() {
 				s.mediaSlots <- struct{}{} // no máximo alguns downloads simultâneos
@@ -492,6 +500,9 @@ type Contact struct {
 	Name    string `json:"name"`
 	Phone   string `json:"phone"`
 	Company string `json:"company,omitempty"`
+	// TaxID: CPF ou CNPJ (só dígitos); AsaasID: id do cliente no Asaas (cus_...). Ligam o contato ao cadastro financeiro.
+	TaxID   string `json:"taxId,omitempty"`
+	AsaasID string `json:"asaasId,omitempty"`
 	Note    string `json:"note"`
 	Saved   bool   `json:"saved"`
 	// Kind: "person" ou "group". Avatar: URL da foto de perfil (vazio = iniciais).
@@ -528,7 +539,9 @@ type Conversation struct {
 	SegmentName    string     `json:"segmentName"` // nome para exibição
 	Classification string     `json:"classification"`
 	Status         string     `json:"status"`
+	AIMuted        bool       `json:"aiMuted"` // a equipe silenciou a IA nesta conversa (nenhum agente escreve)
 	SnoozedUntil   *time.Time `json:"snoozedUntil,omitempty"`
+	SnoozedFor     string     `json:"snoozedFor,omitempty"` // "all" (adiada para todos) ou "me" (só para quem está vendo)
 	Assignee       *Ref       `json:"assignee,omitempty"`
 	Participants   []Ref      `json:"participants"` // outras pessoas incluídas no atendimento
 	UnreadCount    int        `json:"unreadCount"`
@@ -542,7 +555,10 @@ type Conversation struct {
 
 const messageCols = `m.id, m.conversation_id, m.direction, m.kind, m.body, m.payload, m.status,
 	m.sent_at, m.sender_name, m.delivered_at, m.read_at, m.played_at,
-	(SELECT a.id::text FROM attachments a WHERE a.message_id = m.id), m.edited_at, m.deleted_at, m.sender_user_id::text`
+	(SELECT a.id::text FROM attachments a WHERE a.message_id = m.id), m.edited_at, m.deleted_at, m.sender_user_id::text,
+	(SELECT jsonb_agg(jsonb_build_object('emoji', q.emoji, 'count', q.n, 'mine', q.mine) ORDER BY q.first_at, q.emoji)
+	   FROM (SELECT emoji, count(*) AS n, bool_or(reactor = 'office') AS mine, min(created_at) AS first_at
+	           FROM message_reactions r WHERE r.message_id = m.id GROUP BY emoji) q)`
 
 type msgRow struct {
 	id, convID, dir, kind, body, sender string
@@ -553,10 +569,11 @@ type msgRow struct {
 	attachmentID                        *string
 	editedAt, deletedAt                 *time.Time
 	senderID                            *string // quem enviou (pessoa do escritório); vazio em mensagens do cliente e da IA
+	reactions                           []byte  // [{emoji, count, mine}] (nulo sem reações)
 }
 
 func (r *msgRow) dest() []any {
-	return []any{&r.id, &r.convID, &r.dir, &r.kind, &r.body, &r.payload, &r.status, &r.sentAt, &r.sender, &r.deliveredAt, &r.readAt, &r.playedAt, &r.attachmentID, &r.editedAt, &r.deletedAt, &r.senderID}
+	return []any{&r.id, &r.convID, &r.dir, &r.kind, &r.body, &r.payload, &r.status, &r.sentAt, &r.sender, &r.deliveredAt, &r.readAt, &r.playedAt, &r.attachmentID, &r.editedAt, &r.deletedAt, &r.senderID, &r.reactions}
 }
 
 func (r msgRow) message() Message {
@@ -586,11 +603,17 @@ func (r msgRow) message() Message {
 		m["authorName"] = r.sender
 	}
 	delete(m, "senderJid") // interno: só serve para citar a mensagem no WhatsApp
+	// A transcrição do áudio é só para os agentes de IA (MCP): a equipe não a vê, nem na tela nem por tempo real. O MCP a busca por Transcripts.
+	delete(m, "transcript")
+	delete(m, "transcriptState")
 	if q, ok := m["quoted"].(map[string]any); ok {
 		delete(q, "senderJid")
 	}
 	if r.editedAt != nil {
 		m["editedAt"] = r.editedAt.UTC().Format(time.RFC3339Nano)
+	}
+	if len(r.reactions) > 2 { // "null" ou "[]" = sem reações
+		m["reactions"] = json.RawMessage(r.reactions)
 	}
 	if r.deletedAt != nil {
 		// Apagada para todos: o conteúdo some, a marca fica.
@@ -626,8 +649,8 @@ func displayName(name, phone, waID string) string {
 }
 
 const listQuery = `
-	SELECT c.id, c.status, c.unread_count, c.last_message_at, c.classification, c.snoozed_until,
-	       ct.id, ct.name, ct.phone, ct.wa_id, ct.company, ct.note, ct.kind, (CASE WHEN ct.avatar IS NULL THEN 0 ELSE ct.avatar_version END), (ct.name_edited OR ct.whatsapp_saved),
+	SELECT c.id, c.status, c.unread_count, c.last_message_at, c.classification, c.snoozed_until, c.ai_muted_at IS NOT NULL,
+	       ct.id, ct.name, ct.phone, ct.wa_id, ct.company, ct.tax_id, ct.asaas_id, ct.note, ct.kind, (CASE WHEN ct.avatar IS NULL THEN 0 ELSE ct.avatar_version END), (ct.name_edited OR ct.whatsapp_saved),
 	       u.id, u.name,
 	       s.key, s.name::text,
 	       coalesce((SELECT array_agg(t.name::text ORDER BY t.name) FROM conversation_tags cg
@@ -648,7 +671,7 @@ const listQuery = `
 	       SELECT m.* FROM messages m WHERE m.conversation_id = c.id
 	        ORDER BY m.sent_at DESC, m.created_at DESC LIMIT 1) lm ON true`
 
-func scanConversation(row pgx.Row) (Conversation, error) {
+func (s *Service) scanConversation(row pgx.Row) (Conversation, error) {
 	var (
 		c                 Conversation
 		name, phone, waID string
@@ -666,12 +689,15 @@ func scanConversation(row pgx.Row) (Conversation, error) {
 			senderID                            *string
 		}
 	)
-	err := row.Scan(&c.ID, &c.Status, &c.UnreadCount, &c.UpdatedAt, &c.Classification, &c.SnoozedUntil,
-		&c.Contact.ID, &name, &phone, &waID, &c.Contact.Company, &c.Contact.Note, &kind, &avatarVer, &c.Contact.Saved,
+	err := row.Scan(&c.ID, &c.Status, &c.UnreadCount, &c.UpdatedAt, &c.Classification, &c.SnoozedUntil, &c.AIMuted,
+		&c.Contact.ID, &name, &phone, &waID, &c.Contact.Company, &c.Contact.TaxID, &c.Contact.AsaasID, &c.Contact.Note, &kind, &avatarVer, &c.Contact.Saved,
 		&uID, &uName, &segKey, &segName, &c.Tags,
 		&lm.id, &lm.convID, &lm.dir, &lm.kind, &lm.body, &lm.payload, &lm.status, &lm.sentAt, &lm.sender, &lm.deliveredAt, &lm.readAt, &lm.editedAt, &lm.deletedAt, &lm.senderID, &parts, &c.WaitingSince)
 	if err != nil {
 		return c, err
+	}
+	if c.SnoozedUntil != nil {
+		c.SnoozedFor = SnoozeAll
 	}
 	c.Participants = []Ref{}
 	_ = json.Unmarshal(parts, &c.Participants)
@@ -691,7 +717,7 @@ func scanConversation(row pgx.Row) (Conversation, error) {
 	}
 	if lm.id != nil {
 		c.LastMessage = msgRow{
-			id: *lm.id, convID: *lm.convID, dir: *lm.dir, kind: *lm.kind, body: *lm.body, sender: *lm.sender,
+			id: *lm.id, convID: *lm.convID, dir: *lm.dir, kind: *lm.kind, body: s.openBody(*lm.body), sender: *lm.sender,
 			payload: lm.payload, status: lm.status, sentAt: *lm.sentAt, deliveredAt: lm.deliveredAt, readAt: lm.readAt,
 			editedAt: lm.editedAt, deletedAt: lm.deletedAt, senderID: lm.senderID,
 		}.message()
@@ -701,7 +727,7 @@ func scanConversation(row pgx.Row) (Conversation, error) {
 
 // fetch lê uma conversa sem checar visibilidade (uso interno, p.ex. para publicar eventos).
 func (s *Service) fetch(ctx context.Context, db database.DBTX, id string) (Conversation, error) {
-	c, err := scanConversation(db.QueryRow(ctx, listQuery+` WHERE c.id = $1`, id))
+	c, err := s.scanConversation(db.QueryRow(ctx, listQuery+` WHERE c.id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Conversation{}, ErrNotFound
 	}
@@ -714,10 +740,11 @@ func (s *Service) fetch(ctx context.Context, db database.DBTX, id string) (Conve
 func (s *Service) List(ctx context.Context, v Viewer) ([]Conversation, error) {
 	// Separate limits keep postponed work from displacing the active queue.
 	visibleIDs := `SELECT c.id FROM conversations c LEFT JOIN segments s ON s.id = c.segment_id
+		LEFT JOIN conversation_user_state us ON us.conversation_id = c.id AND us.user_id = $1::uuid
 		WHERE c.status <> 'closed' AND ` + forViewer
 	rows, err := s.db.Query(ctx, listQuery+` WHERE c.id IN ((`+visibleIDs+`
-		AND c.snoozed_until IS NULL ORDER BY c.last_message_at DESC LIMIT 300) UNION ALL (`+visibleIDs+`
-		AND c.snoozed_until IS NOT NULL ORDER BY c.snoozed_until LIMIT 300))
+		AND coalesce(c.snoozed_until, us.snoozed_until) IS NULL ORDER BY c.last_message_at DESC LIMIT 300) UNION ALL (`+visibleIDs+`
+		AND coalesce(c.snoozed_until, us.snoozed_until) IS NOT NULL ORDER BY coalesce(c.snoozed_until, us.snoozed_until) LIMIT 300))
 		ORDER BY c.last_message_at DESC`, v.ID, v.Admin)
 	if err != nil {
 		return nil, err
@@ -725,13 +752,20 @@ func (s *Service) List(ctx context.Context, v Viewer) ([]Conversation, error) {
 	defer rows.Close()
 	out := []Conversation{}
 	for rows.Next() {
-		c, err := scanConversation(rows)
+		c, err := s.scanConversation(rows)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if err := s.personalize(ctx, v.ID, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Get devolve a conversa se o viewer puder vê-la; caso contrário, ErrNotFound
@@ -740,11 +774,18 @@ func (s *Service) Get(ctx context.Context, v Viewer, id string) (Conversation, e
 	if !httpx.ValidUUID(id) {
 		return Conversation{}, ErrNotFound
 	}
-	c, err := scanConversation(s.db.QueryRow(ctx, listQuery+` WHERE c.id = $3 AND `+forViewer, v.ID, v.Admin, id))
+	c, err := s.scanConversation(s.db.QueryRow(ctx, listQuery+` WHERE c.id = $3 AND `+forViewer, v.ID, v.Admin, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Conversation{}, ErrNotFound
 	}
-	return c, err
+	if err != nil {
+		return c, err
+	}
+	one := []Conversation{c}
+	if err := s.personalize(ctx, v.ID, one); err != nil {
+		return Conversation{}, err
+	}
+	return one[0], nil
 }
 
 // Messages devolve as mensagens mais recentes (até 300) em ordem cronológica. Inclui as de
@@ -786,6 +827,7 @@ func (s *Service) Messages(ctx context.Context, v Viewer, conversationID string,
 		if err := rows.Scan(append(r.dest(), &createdAt)...); err != nil {
 			return nil, err
 		}
+		r.body = s.openBody(r.body)
 		out = append(out, r.message())
 	}
 	return out, rows.Err()
@@ -796,6 +838,7 @@ func (s *Service) message(ctx context.Context, id string) (Message, error) {
 	if err := s.db.QueryRow(ctx, `SELECT `+messageCols+` FROM messages m WHERE m.id = $1`, id).Scan(r.dest()...); err != nil {
 		return nil, err
 	}
+	r.body = s.openBody(r.body)
 	return r.message(), nil
 }
 
@@ -803,12 +846,13 @@ func (s *Service) MarkRead(ctx context.Context, v Viewer, id string) error {
 	if _, err := s.Get(ctx, v, id); err != nil {
 		return err
 	}
-	tag, err := s.db.Exec(ctx, `UPDATE conversations SET unread_count = 0 WHERE id = $1 AND unread_count > 0`, id)
+	// Individual: só esta pessoa deixa de ver a conversa como não lida; as demais continuam com o contador delas.
+	changed, err := s.markReadFor(ctx, id, v.ID)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() > 0 {
-		s.publishState(ctx, id, nil)
+	if changed {
+		s.publishUser(ctx, id, v.ID)
 	}
 	return nil
 }
@@ -817,6 +861,9 @@ type ContactInput struct {
 	Name    *string `json:"name"`
 	Company *string `json:"company"`
 	Note    *string `json:"note"`
+	// TaxID (CPF/CNPJ) e AsaasID (cus_...): vazio apaga; ausente não muda.
+	TaxID   *string `json:"taxId"`
+	AsaasID *string `json:"asaasId"`
 }
 
 func (s *Service) UpdateContact(ctx context.Context, v Viewer, contactID string, in ContactInput) error {
@@ -863,15 +910,34 @@ func (s *Service) UpdateContact(ctx context.Context, v Viewer, contactID string,
 	if in.Note != nil && utf8.RuneCountInString(*in.Note) > 2000 {
 		f["note"] = "Observação deve ter até 2000 caracteres."
 	}
+	if in.TaxID != nil {
+		d, err := NormalizeTaxID(*in.TaxID)
+		if err != nil {
+			f["taxId"] = err.(httpx.FieldErrors)["taxId"]
+		}
+		in.TaxID = &d
+	}
+	if in.AsaasID != nil {
+		a, err := NormalizeAsaasID(*in.AsaasID)
+		if err != nil {
+			f["asaasId"] = err.(httpx.FieldErrors)["asaasId"]
+		}
+		in.AsaasID = &a
+	}
 	if err := f.Err(); err != nil {
 		return err
 	}
 	if _, err := s.db.Exec(ctx, `
 		UPDATE contacts SET name = coalesce($2, name), company = coalesce($3, company), note = coalesce($4, note),
+		       tax_id = coalesce($5, tax_id), asaas_id = coalesce($6, asaas_id),
 		       -- nome apagado = volta a seguir o nome do WhatsApp; nome digitado fica fixo
 		       name_edited = CASE WHEN $2::text IS NULL THEN name_edited ELSE $2::text <> '' END
-		 WHERE id = $1`, contactID, in.Name, in.Company, in.Note); err != nil {
+		 WHERE id = $1`, contactID, in.Name, in.Company, in.Note, in.TaxID, in.AsaasID); err != nil {
 		return err
+	}
+	// Cobranças do Asaas que ainda não tinham cliente e são deste cadastro passam a ser dele (a equipe nunca perde o vínculo que escolheu à mão).
+	if in.AsaasID != nil && *in.AsaasID != "" {
+		_, _ = s.db.Exec(ctx, `UPDATE billing_charges SET contact_id = $1 WHERE provider = 'asaas' AND customer_ref = $2 AND contact_id IS NULL`, contactID, *in.AsaasID)
 	}
 	if convID != "" {
 		s.publishState(ctx, convID, nil)
@@ -884,7 +950,7 @@ func (s *Service) UpdateContact(ctx context.Context, v Viewer, contactID string,
 
 type SendInput struct {
 	ID   string // opcional; torna o envio idempotente (reenvio com o mesmo ID não duplica)
-	Kind string // text (padrão) | image | audio | document | location
+	Kind string // text (padrão) | image | audio | document | location | contact
 	Text string // texto, ou legenda quando há anexo
 
 	Att      *media.Processed // image | audio | document (já validado)
@@ -893,6 +959,8 @@ type SendInput struct {
 
 	Lat, Lng      float64 // location
 	Name, Address string
+
+	Contacts []whatsapp.SharedContact // contact: 1 a maxSharedContacts cartões
 
 	ReplyTo string // id da mensagem respondida (opcional)
 }
@@ -928,6 +996,14 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 			return nil, false, httpx.FieldErrors{"text": fmt.Sprintf("A legenda pode ter até %d caracteres.", maxCaptionRunes)}
 		}
 		payload["mimeType"], payload["sizeBytes"] = in.Att.MimeType, len(in.Att.Data)
+		if in.Att.DocType != "" {
+			payload["docType"] = in.Att.DocType
+		}
+		if in.Att.MimeType == "application/pdf" {
+			if n := media.PDFPages(ctx, in.Att.Data); n > 0 {
+				payload["pages"] = n
+			}
+		}
 		switch kind {
 		case "image", "sticker":
 			payload["width"], payload["height"], payload["hd"] = in.Att.Width, in.Att.Height, in.HD
@@ -956,6 +1032,13 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 		}
 		payload["lat"], payload["lng"], payload["name"], payload["address"] = in.Lat, in.Lng, in.Name, in.Address
 		text = ""
+	case "contact":
+		cleaned, err := cleanSharedContacts(in.Contacts)
+		if err != nil {
+			return nil, false, err
+		}
+		payload["contacts"] = cleaned
+		text = ""
 	default:
 		return nil, false, httpx.FieldErrors{"kind": "Tipo de mensagem inválido."}
 	}
@@ -981,7 +1064,7 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 		storedNew           bool   // objeto gravado nesta chamada (apagar se a mensagem não for criada)
 	)
 	attID := uuid.NewString()
-	if in.Att != nil && kind != "text" && kind != "location" {
+	if in.Att != nil && kind != "text" && kind != "location" && kind != "contact" {
 		// Grava o binário antes da transação; se a mensagem não nascer, é apagado abaixo.
 		key := "attachments/" + attID
 		if err := s.store.Put(ctx, key, in.Att.Data); err != nil {
@@ -1056,6 +1139,7 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 			if err := tx.QueryRow(ctx, `SELECT kind, body, payload FROM messages WHERE id = $1`, msgID).Scan(&kind, &text, &raw); err != nil {
 				return err
 			}
+			text = s.openBody(text)
 			payload = map[string]any{}
 			_ = json.Unmarshal(raw, &payload)
 			var key *string
@@ -1100,7 +1184,7 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 				}
 			}
 			externalID = s.sender.NewMessageID()
-			if in.ReplyTo != "" && kind != "location" {
+			if in.ReplyTo != "" && kind != "location" && kind != "contact" {
 				q, err := s.resolveReply(ctx, tx, convID, in.ReplyTo)
 				if err != nil {
 					return err
@@ -1111,10 +1195,14 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 			if err != nil {
 				return err
 			}
+			sealedText, err := s.sealBody(text)
+			if err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO messages (id, conversation_id, chat_jid, external_id, direction, kind, body, payload, sender_name, sender_user_id, status, sent_at)
 				VALUES ($1, $2, $3, $4, 'out', $8, $5, $9, $6, $7, 'pending', now())`,
-				msgID, convID, chatJID, externalID, text, v.Name, v.ID, kind, pj); err != nil {
+				msgID, convID, chatJID, externalID, sealedText, v.Name, v.ID, kind, pj); err != nil {
 				return err
 			}
 			if storedNew {
@@ -1127,6 +1215,11 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 				}
 			}
 			if _, err := tx.Exec(ctx, `UPDATE conversations SET last_message_at = now(), unread_count = 0 WHERE id = $1`, convID); err != nil {
+				return err
+			}
+			// Responder atende a conversa para todos: o "lido até" de cada pessoa avança, e quem respondeu sai do adiamento só seu.
+			if _, err := tx.Exec(ctx, `UPDATE conversation_user_state SET read_through = `+readThrough+`,
+				snoozed_until = CASE WHEN user_id = $2 THEN NULL ELSE snoozed_until END WHERE conversation_id = $1`, convID, v.ID); err != nil {
 				return err
 			}
 			created = true
@@ -1225,6 +1318,8 @@ func (s *Service) dispatch(ctx context.Context, kind, chatJID, externalID, text 
 			return s.sender.SendTextQuoted(ctx, chatJID, externalID, text, *q)
 		}
 		return s.sender.SendText(ctx, chatJID, externalID, text)
+	case "contact":
+		return s.sender.SendContacts(ctx, chatJID, externalID, sharedContactsFromPayload(payload))
 	case "location":
 		f := func(k string) float64 { v, _ := payload[k].(float64); return v }
 		str := func(k string) string { v, _ := payload[k].(string); return v }
@@ -1278,107 +1373,16 @@ func (s *Service) currentAssignee(ctx context.Context, convID string) string {
 // ---------------------------------------------------------------------------
 // Encerrar e etiquetas
 
-// Close encerra o atendimento. Quem pode: o responsável e administradores.
-func (s *Service) Close(ctx context.Context, v Viewer, convID string) error {
-	if !httpx.ValidUUID(convID) {
-		return ErrNotFound
-	}
-	err := database.InTx(ctx, s.db, func(tx pgx.Tx) error {
-		var status string
-		var assignee *string
-		err := tx.QueryRow(ctx, `
-			SELECT c.status, c.assignee_id FROM conversations c LEFT JOIN segments s ON s.id = c.segment_id
-			 WHERE c.id = $3 AND `+forViewer+` FOR UPDATE OF c`, v.ID, v.Admin, convID).Scan(&status, &assignee)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if status == "closed" {
-			return nil
-		}
-		if !v.CanSupervise() && (assignee == nil || *assignee != v.ID) {
-			return ErrForbidden
-		}
-		if _, err := tx.Exec(ctx, `UPDATE conversations SET status = 'closed', closed_at = now(), snoozed_until = NULL, snoozed_by = NULL WHERE id = $1`, convID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE conversation_assignments SET ended_at = now(), ended_reason = 'closed'
-			WHERE conversation_id = $1 AND ended_at IS NULL`, convID); err != nil {
-			return err
-		}
-		return audit.Record(ctx, tx, audit.Entry{ActorID: v.ID, Action: audit.ConversationClose, TargetType: "conversation", TargetID: convID})
-	})
-	if err != nil {
-		return err
-	}
-	s.publishState(ctx, convID, nil) // encerrada: sai da lista de quem a via (ver publishState)
-	return nil
-}
-
-// reopenWindow é o prazo do "Desfazer": depois dele, um novo atendimento começa pela mensagem do cliente ou por Clientes.
-const reopenWindow = 2 * time.Minute
-
-// Reopen desfaz um encerramento recente: mesma conversa, mesmo responsável e mesma atribuição. Quem pode: quem
-// poderia encerrar. Idempotente se a conversa já estiver aberta. O adiamento, apagado ao encerrar, não volta.
-func (s *Service) Reopen(ctx context.Context, v Viewer, convID string) error {
-	if !httpx.ValidUUID(convID) {
-		return ErrNotFound
-	}
-	err := database.InTx(ctx, s.db, func(tx pgx.Tx) error {
-		var status string
-		var assignee *string
-		var recent bool
-		err := tx.QueryRow(ctx, `
-			SELECT c.status, c.assignee_id, coalesce(c.closed_at > now() - $4::interval, false)
-			  FROM conversations c LEFT JOIN segments s ON s.id = c.segment_id
-			 WHERE c.id = $3 AND `+forViewer+` FOR UPDATE OF c`, v.ID, v.Admin, convID, reopenWindow).Scan(&status, &assignee, &recent)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if !v.CanSupervise() && (assignee == nil || *assignee != v.ID) {
-			return ErrForbidden
-		}
-		if status != "closed" {
-			return nil
-		}
-		if !recent {
-			return ErrReopenExpired
-		}
-		// Encerrar grava o mesmo now() nas duas tabelas: só a atribuição encerrada junto com a conversa volta.
-		if _, err := tx.Exec(ctx, `UPDATE conversation_assignments a SET ended_at = NULL, ended_reason = NULL
-			  FROM conversations c
-			 WHERE c.id = $1 AND a.conversation_id = c.id AND a.ended_reason = 'closed' AND a.ended_at = c.closed_at`, convID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE conversations
-			   SET status = CASE WHEN assignee_id IS NULL THEN 'new' ELSE 'in_progress' END, closed_at = NULL
-			 WHERE id = $1`, convID); err != nil {
-			var pg *pgconn.PgError
-			if errors.As(err, &pg) && pg.ConstraintName == "conversations_one_open_per_contact" {
-				return ErrReopenNewer // o cliente escreveu nesse meio-tempo
-			}
-			return err
-		}
-		return audit.Record(ctx, tx, audit.Entry{ActorID: v.ID, Action: audit.ConversationReopen, TargetType: "conversation", TargetID: convID})
-	})
-	if err != nil {
-		return err
-	}
-	s.publishState(ctx, convID, nil)
-	return nil
-}
-
 // Transfer passa o atendimento para outra pessoa do escritório (mesmo de outra equipe).
 //
 // Quem pode: o responsável atual, um administrador ou, se a conversa ainda não tem
 // responsável, qualquer pessoa que a veja. A nova pessoa passa a enxergar e atender a
 // conversa; o histórico de atribuições registra a transferência.
-func (s *Service) Transfer(ctx context.Context, v Viewer, convID, targetID string) error {
+//
+// Com shareReminder, o lembrete pessoal de quem transfere (só quando é o responsável atual) vai
+// junto: vira o lembrete de quem recebe e fica gravado no novo atendimento. Sem isso, os
+// lembretes continuam privados de cada pessoa.
+func (s *Service) Transfer(ctx context.Context, v Viewer, convID, targetID string, shareReminder bool) error {
 	if !httpx.ValidUUID(convID) {
 		return ErrNotFound
 	}
@@ -1430,6 +1434,14 @@ func (s *Service) Transfer(ctx context.Context, v Viewer, convID, targetID strin
 		if before, err = s.visibleUsers(ctx, tx, convID); err != nil {
 			return err
 		}
+		// Só o lembrete de quem está atendendo é dele para compartilhar; um administrador que
+		// transfere a conversa de outra pessoa nunca lê nem repassa o lembrete dela.
+		var note, noteColor *string
+		if shareReminder && assignee != nil && *assignee == v.ID {
+			if note, noteColor, err = readReminder(ctx, tx, v.ID, convID); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `UPDATE conversation_assignments SET ended_at = now(), ended_reason = 'transferred'
 			WHERE conversation_id = $1 AND ended_at IS NULL`, convID); err != nil {
 			return err
@@ -1437,14 +1449,22 @@ func (s *Service) Transfer(ctx context.Context, v Viewer, convID, targetID strin
 		if _, err := tx.Exec(ctx, `UPDATE conversations SET assignee_id = $2, status = 'in_progress' WHERE id = $1`, convID, targetID); err != nil {
 			return err
 		}
+		var handoverBy *string
+		if note != nil {
+			handoverBy = &v.ID
+		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO conversation_assignments (conversation_id, user_id, team_id, segment_id) VALUES ($1, $2, $3, $4)`,
-			convID, targetID, teamID, segID); err != nil {
+			INSERT INTO conversation_assignments (conversation_id, user_id, team_id, segment_id, handover_note, handover_color, handover_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			convID, targetID, teamID, segID, note, noteColor, handoverBy); err != nil {
+			return err
+		}
+		if err := copyReminder(ctx, tx, targetID, convID, note, noteColor); err != nil {
 			return err
 		}
 		changed = true
 		return audit.Record(ctx, tx, audit.Entry{ActorID: v.ID, Action: audit.ConversationTransfer, TargetType: "conversation", TargetID: convID,
-			Metadata: map[string]any{"from": assignee, "to": targetID}})
+			Metadata: map[string]any{"from": assignee, "to": targetID, "reminderShared": note != nil}})
 	})
 	if err != nil {
 		return err
@@ -1544,6 +1564,32 @@ func (s *Service) ApplyReceipt(ctx context.Context, r whatsapp.Receipt) {
 		}
 	}
 	rows.Close()
+	if r.Status != whatsapp.ReceiptPlayed {
+		// Como no WhatsApp: se o cliente leu (ou recebeu) uma mensagem, as enviadas antes dela na mesma conversa também foram.
+		// O WhatsApp costuma avisar só da última; sem isto as anteriores ficariam como "entregue". Só avança mensagens que
+		// chegaram ao WhatsApp (enviada/entregue): pendente e falha não são tocadas.
+		more, err := s.db.Query(ctx, `
+			UPDATE messages m
+			   SET status = $2,
+			       delivered_at = coalesce(m.delivered_at, $3),
+			       read_at = CASE WHEN $2 = 'read' THEN coalesce(m.read_at, $3) ELSE m.read_at END
+			  FROM messages ref
+			 WHERE ref.external_id = ANY($1) AND ref.direction = 'out'
+			   AND m.conversation_id = ref.conversation_id AND m.direction = 'out'
+			   AND m.sent_at <= ref.sent_at AND m.id <> ref.id
+			   AND m.status IN ('sent', 'delivered')
+			   AND `+rank("m.status")+` < $4
+			RETURNING m.id, m.conversation_id`, r.MessageIDs, string(r.Status), ts, target)
+		if err == nil {
+			for more.Next() {
+				var p pair
+				if more.Scan(&p.msg, &p.conv) == nil {
+					changed = append(changed, p)
+				}
+			}
+			more.Close()
+		}
+	}
 	seen := map[string]userSet{}
 	for _, p := range changed {
 		after, ok := seen[p.conv]
@@ -1619,6 +1665,9 @@ func (s *Service) AttachmentPreview(ctx context.Context, v Viewer, id string) (A
 	m, err := s.attachmentMeta(ctx, v, id)
 	if err != nil {
 		return AttachmentFile{}, err
+	}
+	if m.mimeType == "application/pdf" {
+		return s.pdfPreview(ctx, m, id)
 	}
 	if !strings.HasPrefix(m.mimeType, "image/") || m.mimeType == "image/gif" {
 		return s.Attachment(ctx, v, id)
@@ -1712,21 +1761,34 @@ func (s *Service) fetchMedia(msgID, convID string, m whatsapp.InboundMessage) {
 	}()
 	data, err := m.Download(ctx)
 	if err != nil {
+		// Falhou ao chegar (celular sem rede, WhatsApp lento): guarda a referência para tentar de novo mais tarde, inclusive pedindo ao celular.
+		s.saveMediaRef(ctx, msgID, m.MediaRef, 5*time.Minute)
 		return
 	}
 	name, _ := m.Payload["fileName"].(string)
 	declared, _ := m.Payload["mimeType"].(string)
-	p, err := s.media.ProcessInbound(ctx, media.Kind(m.Kind), data, name, declared)
+	state = s.storeFetched(ctx, msgID, convID, m.Kind, data, name, declared)
+	if state == "failed" {
+		// Falha do nosso lado (antivírus fora do ar, disco, banco) com o arquivo já baixado: guarda a referência, como na falha
+		// de download, e o importador tenta de novo com espera crescente em vez de deixar a mensagem sem arquivo para sempre.
+		s.saveMediaRef(ctx, msgID, m.MediaRef, 5*time.Minute)
+	}
+}
+
+// storeFetched valida, guarda e registra o arquivo de uma mensagem de mídia (recebida na hora ou baixada depois). Devolve "" se deu certo,
+// "blocked" se a validação de segurança recusou ou "failed" se não deu para guardar.
+func (s *Service) storeFetched(ctx context.Context, msgID, convID string, kind whatsapp.Kind, data []byte, name, declared string) string {
+	p, err := s.media.ProcessInbound(ctx, media.Kind(kind), data, name, declared)
 	if err != nil {
 		var rej *media.RejectError
 		if errors.As(err, &rej) {
-			state = "blocked"
+			return "blocked"
 		}
-		return
+		return "failed"
 	}
 	key := "attachments/" + uuid.NewString()
 	if err := s.store.Put(ctx, key, p.Data); err != nil {
-		return
+		return "failed"
 	}
 	sum := sha256.Sum256(p.Data)
 	if _, err := s.db.Exec(ctx, `
@@ -1734,13 +1796,22 @@ func (s *Service) fetchMedia(msgID, convID string, m whatsapp.InboundMessage) {
 		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (message_id) DO NOTHING`,
 		msgID, key, p.MimeType, len(p.Data), hex.EncodeToString(sum[:]), p.FileName, p.ScanStatus); err != nil {
 		_ = s.store.Delete(ctx, key)
-		return
+		return "failed"
 	}
-	if m.Kind == whatsapp.KindImage {
+	if p.DocType != "" {
+		_, _ = s.db.Exec(ctx, `UPDATE messages SET payload = payload || jsonb_build_object('docType', $2::text) WHERE id = $1`, msgID, p.DocType)
+	}
+	if kind == whatsapp.KindDocument && p.MimeType == "application/pdf" {
+		s.recordPDFPages(ctx, msgID, p.Data) // o número de páginas que o balão mostra (o WhatsApp já manda, mas nem sempre)
+	}
+	if kind == whatsapp.KindAudio {
+		s.startTranscription(msgID, convID, p.Data, p.DurationSec)
+	}
+	if kind == whatsapp.KindImage {
 		thumb, _ := media.Thumb(p.Data)
 		_, _ = s.db.Exec(ctx, `UPDATE messages SET payload = payload || jsonb_build_object('thumb', $2::text) WHERE id = $1`, msgID, thumb)
 	}
-	state = ""
+	return ""
 }
 
 // AddParticipant inclui uma pessoa (de outra equipe, ou um administrador) no atendimento: ela passa a ver a conversa e a responder,
@@ -1848,6 +1919,45 @@ func (s *Service) RemoveParticipant(ctx context.Context, v Viewer, convID, userI
 	}
 	if changed {
 		s.publishState(ctx, convID, before)
+	}
+	return nil
+}
+
+// routeByText encaminha a conversa pelo assunto de um texto do cliente: sem fila, sem responsável e ainda "nova", as palavras-chave
+// escolhem a fila (a equipe do assunto passa a vê-la em Não atribuídos); conversa em andamento não muda de dono nem de fila,
+// mas a equipe do assunto entra como participante. Serve ao texto da mensagem e à transcrição dos áudios.
+func (s *Service) routeByText(ctx context.Context, tx pgx.Tx, convID, text string, created, group bool, before *userSet) error {
+	var curSeg, assignee *string
+	var curStatus string
+	if err := tx.QueryRow(ctx, `SELECT segment_id, status, assignee_id FROM conversations WHERE id = $1`, convID).
+		Scan(&curSeg, &curStatus, &assignee); err != nil {
+		return err
+	}
+	if curSeg != nil || curStatus != "new" || assignee != nil {
+		// Conversa em andamento: não muda de dono nem de fila, mas a equipe do assunto entra como participante.
+		if !group && curStatus != "closed" {
+			return s.callTopicTeam(ctx, tx, convID, text, curSeg, assignee, before)
+		}
+		return nil
+	}
+	kws, err := segments.LoadKeywords(ctx, tx)
+	if err != nil {
+		return err
+	}
+	res := segments.Classify(text, kws)
+	switch res.Reason {
+	case segments.ReasonKeyword:
+		if !created { // a conversa já era visível a todos; avisar quem sai da visão
+			if *before, err = s.visibleUsers(ctx, tx, convID); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `UPDATE conversations SET segment_id = $2, classification = 'keyword', classified_at = now() WHERE id = $1`,
+			convID, res.SegmentID)
+		return err
+	case segments.ReasonConflict:
+		_, err = tx.Exec(ctx, `UPDATE conversations SET classification = 'conflict', classified_at = now() WHERE id = $1`, convID)
+		return err
 	}
 	return nil
 }

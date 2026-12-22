@@ -38,6 +38,7 @@ const (
 	KindSticker     Kind = "sticker"
 	KindDocument    Kind = "document"
 	KindLocation    Kind = "location"
+	KindContact     Kind = "contact"
 	KindUnsupported Kind = "unsupported"
 )
 
@@ -57,6 +58,9 @@ type InboundMessage struct {
 	// Edição/apagar vindos do WhatsApp: o evento não é uma mensagem nova, altera a original (EditOf/RevokeOf = ID externo).
 	EditOf   string
 	RevokeOf string
+	// Reação a uma mensagem: ReactTo = ID externo da mensagem reagida; Reaction = o emoji (vazio remove a reação).
+	ReactTo  string
+	Reaction string
 	// Resposta a outra mensagem.
 	Quote      *InboundQuote
 	SenderID   string
@@ -68,6 +72,8 @@ type InboundMessage struct {
 	Payload    map[string]any // metadados (mídia, localização); nunca o binário
 	// Download baixa o arquivo da mídia (nil quando a mensagem não tem arquivo).
 	Download func(ctx context.Context) ([]byte, error) `json:"-"`
+	// MediaRef: a referência para baixar a mídia depois (e pedir o reenvio ao celular se o WhatsApp já a apagou). Nil sem mídia.
+	MediaRef *MediaRef `json:"-"`
 }
 
 // InboundQuote é a mensagem que a recebida responde (citação).
@@ -105,6 +111,12 @@ type MediaSend struct {
 type Location struct {
 	Lat, Lng      float64
 	Name, Address string
+}
+
+// SharedContact é um cartão de contato (nome e telefones) compartilhado numa conversa.
+type SharedContact struct {
+	Name   string   `json:"name"`
+	Phones []string `json:"phones"`
 }
 
 // ReceiptStatus é o avanço de uma mensagem enviada, informado pelo WhatsApp.
@@ -174,12 +186,17 @@ type Provider interface {
 	SendMedia(ctx context.Context, chatJID, messageID string, m MediaSend) error
 	// SendLocation envia uma localização estática.
 	SendLocation(ctx context.Context, chatJID, messageID string, l Location) error
+	// SendContacts envia um ou mais cartões de contato.
+	SendContacts(ctx context.Context, chatJID, messageID string, contacts []SharedContact) error
 	// SendTextQuoted envia texto como resposta (citação) a outra mensagem.
 	SendTextQuoted(ctx context.Context, chatJID, messageID, text string, q Quote) error
 	// EditText edita um texto já enviado pelo escritório (janela de 20 minutos do WhatsApp).
 	EditText(ctx context.Context, chatJID, targetID, text string) error
 	// Revoke apaga para todos uma mensagem enviada pelo escritório.
 	Revoke(ctx context.Context, chatJID, targetID string) error
+	// SendReaction reage a uma mensagem (emoji vazio remove a reação). fromMe: a mensagem é do escritório; senderJID: em grupo, quem
+	// escreveu a mensagem de um integrante.
+	SendReaction(ctx context.Context, chatJID, targetID string, fromMe bool, senderJID, emoji string) error
 	// ProfilePicture baixa a foto de perfil: miniatura (preview) ou tamanho grande. nil, nil quando não há foto ou ela é privada.
 	ProfilePicture(ctx context.Context, jid string, preview bool) ([]byte, error)
 }

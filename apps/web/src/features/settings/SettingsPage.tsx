@@ -8,8 +8,12 @@ import { APP_VERSION } from "@/lib/version";
 import { DEMO } from "@/lib/env";
 import { regenerateRecoveryCodes, useMe } from "@/features/auth/api";
 import { ThemeSwitcher } from "@/features/shell/ThemeSwitcher";
+import { DevicesCard } from "./DevicesCard";
+import { DuplicatesCard } from "./DuplicatesCard";
 import { HandoverCard } from "./HandoverCard";
+import { MicrophoneSettings } from "./MicrophoneSettings";
 import { SoundSettings } from "./SoundSettings";
+import { TransferSettings } from "./TransferSettings";
 
 const roleLabel = { admin: "Administrador", manager: "Gestor", agent: "Atendente" } as const;
 
@@ -48,7 +52,7 @@ export function SettingsPage() {
           </dl>
         </Card>
 
-        <Card title="Verificação em duas etapas" info="Pede um código do aplicativo autenticador além da senha. É exigida de administradores em produção e opcional para atendentes.">
+        <Card title="Verificação em duas etapas" info="Pede um código do aplicativo autenticador além da senha. Em produção é exigida de todos os usuários.">
           <p className="flex items-center gap-2 text-sm">
             {me.user.mfaEnabled ? (
               <>
@@ -65,12 +69,33 @@ export function SettingsPage() {
 
         {me.user.mfaEnabled && <RecoveryCodes />}
 
+        <Card title="Meus aparelhos" info="Onde a sua conta está aberta agora. Se não reconhecer um aparelho, encerre a sessão dele; para sair de todos os outros de uma vez, use o botão abaixo da lista.">
+          <DevicesCard />
+        </Card>
+
         <ChangePassword />
+
+        {me.user.role === "admin" && (
+          <Card
+            title="Duplicatas"
+            info="Ao reconectar o WhatsApp, o mesmo chat pode chegar por dois endereços (o número e um identificador oculto) e as mensagens, os arquivos e até o contato ficam repetidos. Aqui você vê o que está repetido e, se quiser, corrige: fica uma cópia de cada e os contatos são unidos. Antes de corrigir, mostra o que será feito."
+          >
+            <DuplicatesCard />
+          </Card>
+        )}
 
         {me.user.role === "admin" && <HandoverCard />}
 
         <Card title="Sons e notificações" info="Efeitos ao enviar e receber mensagens e avisos sonoros de novas mensagens. As preferências ficam salvas neste navegador para a sua conta.">
           <SoundSettings />
+        </Card>
+
+        <Card title="Microfone" info="Ajusta a gravação das mensagens de voz e permite testar o microfone: grava 5 segundos, toca de volta e mostra a qualidade que o aparelho entrega. Se a voz sair oca, tente desligar a redução de ruído.">
+          <MicrophoneSettings />
+        </Card>
+
+        <Card title="Transferências" info="O que acontece com o seu lembrete quando você transfere uma conversa. A preferência fica salva neste navegador para a sua conta.">
+          <TransferSettings userId={me.user.id} />
         </Card>
 
         <Card title="Sobre o app">

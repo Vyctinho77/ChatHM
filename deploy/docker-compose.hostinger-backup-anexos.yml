@@ -1,0 +1,26 @@
+# Cópia diária dos anexos para o Backblaze B2 (Hostinger, Docker Manager). Projeto SEPARADO do app: não reinicia nem muda o app.
+# A imagem chathm-anexos-backup:latest é construída antes, na VPS (deploy/hostinger-backup-anexos-build.yml).
+# Variáveis no campo "environment" do projeto, nunca no repositório. O banco tem backup à parte (Supabase; docs/backup.md).
+name: chathm-anexos-backup
+
+services:
+  anexos:
+    image: chathm-anexos-backup:latest
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      TZ: America/Manaus
+      BACKUP_ENDPOINT: ${BACKUP_ENDPOINT:?endpoint S3 do B2 (https://s3.REGIAO.backblazeb2.com)}
+      BACKUP_BUCKET: ${BACKUP_BUCKET:?nome do bucket}
+      BACKUP_ACCESS_KEY: ${BACKUP_ACCESS_KEY:?keyID da chave de aplicação}
+      BACKUP_SECRET_KEY: ${BACKUP_SECRET_KEY:?applicationKey}
+      BACKUP_PREFIX: ${BACKUP_PREFIX:-anexos}
+      BACKUP_HOUR: ${BACKUP_HOUR:-03:50}
+      MAX_BUCKET_GB: ${MAX_BUCKET_GB:-9}
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+    # Somente leitura: a cópia nunca altera o volume do app. O app monta o volume em /data e guarda os arquivos em /data/attachments.
+    volumes: ["chathm_attachments:/data:ro"]
+
+volumes:
+  chathm_attachments:
+    external: true   # volume do app; confira o nome com `docker volume ls` (normalmente chathm_attachments)

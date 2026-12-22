@@ -4,15 +4,11 @@ package httpapi
 
 import (
 	"bytes"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -205,19 +201,19 @@ func TestAIAccessVisibilityMaskingAndAudit(t *testing.T) {
 		t.Fatal("falta o aviso de conteúdo de terceiros")
 	}
 	text := out["messages"].([]any)[0].(map[string]any)["text"].(string)
-	if strings.Contains(text, "123.456.789-01") || strings.Contains(text, "12.345.678/0001-95") || !strings.Contains(text, "[CPF oculto]") || !strings.Contains(text, "[CNPJ oculto]") {
-		t.Fatalf("documentos deveriam estar mascarados: %q", text)
+	if strings.Contains(text, "123.456.789-01") || !strings.Contains(text, "[CPF oculto]") {
+		t.Fatalf("CPF de pessoa física nunca sai: %q", text)
 	}
-	if !strings.Contains(text, "92988001111") {
-		t.Fatalf("celular não deveria ser ocultado com maskPhones desligado: %q", text)
+	if !strings.Contains(text, "12.345.678/0001-95") || !strings.Contains(text, "92988001111") {
+		t.Fatalf("CNPJ (empresa) e celular (contato) ficam livres para token pessoal: %q", text)
 	}
 
-	// Administrador pode liberar os documentos.
+	// Não existe opção para liberar o CPF, e as opções antigas de ocultar telefone/e-mail não valem mais para token pessoal.
 	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": false, "maskPhones": true}), 200)
 	out, _ = w.tool(adminTok, "read_messages", map[string]any{"conversation_id": cid})
 	text = out["messages"].([]any)[0].(map[string]any)["text"].(string)
-	if !strings.Contains(text, "123.456.789-01") || strings.Contains(text, "92988001111") {
-		t.Fatalf("documentos liberados e telefone mascarado: %q", text)
+	if strings.Contains(text, "123.456.789-01") || !strings.Contains(text, "92988001111") {
+		t.Fatalf("CPF segue oculto e o telefone segue livre: %q", text)
 	}
 
 	// Outras ferramentas respondem.
@@ -331,7 +327,7 @@ func TestAIAccessWithRealMCPClient(t *testing.T) {
 		// mesmo quando exigem uma permissão (listar cobranças e envios automáticos só lê).
 		mutating := map[string]bool{"add_tag": true, "remove_tag": true, "append_note": true, "rename_contact": true, "snooze": true, "resume": true,
 			"transfer": true, "set_reminder": true, "create_agenda_event": true, "draft_reply": true, "send_message": true, "send_as_attendant": true,
-			"send_automatic_message": true, "cancel_automatic_send": true, "mark_replies": true}
+			"send_automatic_message": true, "cancel_automatic_send": true, "mark_replies": true, "set_contact_reference": true, "request_human": true}
 		if mutating[tl.Name] == tl.Annotations.ReadOnlyHint {
 			t.Fatalf("anotação readOnly errada em %s (altera=%v, readOnly=%v)", tl.Name, mutating[tl.Name], tl.Annotations.ReadOnlyHint)
 		}
@@ -672,151 +668,6 @@ func (w *world) mkScopedToken(c *client, name string, scopes ...string) string {
 	return r.body["token"].(string)
 }
 
-func TestAIAccessDraftAndSendNeedHumanApproval(t *testing.T) {
-	w := setupWorld(t)
-	set := func(send bool) {
-		expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": true, "allowWrite": true, "allowSend": send}), 200)
-	}
-	set(false)
-	// Pedir envio exige a liberação do administrador.
-	expect(t, w.ana.do("POST", "/api/v1/ai/tokens", map[string]any{"name": "x", "scopes": []string{"send"}}), 422)
-	set(true)
-	writeTok := w.mkWriteToken(w.ana, "rascunho")
-	sendTok := w.mkScopedToken(w.ana, "envio", "send")
-	biaTok := w.mkWriteToken(w.bia, "bia")
-
-	// Mesma lista para os dois tokens; o de rascunho não pede envio (recusado, com o motivo).
-	w.expectDenied(writeTok, "send_message", map[string]any{"conversation_id": "x", "text": "oi"}, "escopo send")
-	if rw, rs := toolNames(w, writeTok), toolNames(w, sendTok); !rw["draft_reply"] || !rw["send_message"] || !rs["draft_reply"] || !rs["send_message"] {
-		t.Fatalf("a lista deveria ser igual para os dois tokens: %v %v", rw, rs)
-	}
-
-	w.receive("Cliente Aprovação", "Pode me mandar o DAS de outubro?")
-	cid := mustConv(t, w.ana, "Cliente Aprovação")["id"].(string)
-	in := msgList(t, w.ana, cid)[0]
-	sentBefore := len(w.e.wa.Sent())
-
-	// 1) Rascunho: nada sai para o cliente; só a ana vê a sugestão.
-	out, isErr := w.tool(writeTok, "draft_reply", map[string]any{"conversation_id": cid, "text": "Claro! Envio o DAS hoje.", "reply_to": in["id"]})
-	if isErr || out["status"] != "aguardando_aprovacao" || out["suggestionId"] == nil {
-		t.Fatalf("draft_reply: %v", out)
-	}
-	if len(w.e.wa.Sent()) != sentBefore {
-		t.Fatal("o rascunho da IA não pode enviar mensagem")
-	}
-	listFor := func(c *client) []any {
-		r := c.do("GET", "/api/v1/ai/suggestions?conversationId="+cid, nil)
-		expect(t, r, 200)
-		return r.body["suggestions"].([]any)
-	}
-	if l := listFor(w.ana); len(l) != 1 || l[0].(map[string]any)["intent"] != "draft" {
-		t.Fatalf("sugestões da ana = %v", l)
-	}
-	if l := listFor(w.bia); len(l) != 0 {
-		t.Fatalf("a Bia viu sugestão da Ana: %v", l)
-	}
-	sid := listFor(w.ana)[0].(map[string]any)["id"].(string)
-	expect(t, w.bia.do("POST", "/api/v1/ai/suggestions/"+sid+"/send", map[string]any{}), 404) // só o dono aprova
-	expect(t, w.bia.do("POST", "/api/v1/ai/suggestions/"+sid+"/discard", nil), 404)
-
-	// Nova sugestão substitui a pendente.
-	w.tool(writeTok, "draft_reply", map[string]any{"conversation_id": cid, "text": "Segunda versão do rascunho."})
-	if l := listFor(w.ana); len(l) != 1 || l[0].(map[string]any)["text"] != "Segunda versão do rascunho." {
-		t.Fatalf("a nova deveria substituir a antiga: %v", l)
-	}
-
-	// 2) "Usar no campo": devolve o texto e sai da fila; continua sem enviar.
-	sid = listFor(w.ana)[0].(map[string]any)["id"].(string)
-	r := w.ana.do("POST", "/api/v1/ai/suggestions/"+sid+"/use", nil)
-	expect(t, r, 200)
-	if r.body["text"] != "Segunda versão do rascunho." || len(listFor(w.ana)) != 0 || len(w.e.wa.Sent()) != sentBefore {
-		t.Fatalf("use: %v", r.body)
-	}
-	expect(t, w.ana.do("POST", "/api/v1/ai/suggestions/"+sid+"/use", nil), 404) // não vale duas vezes
-
-	// 3) Pedido de envio: só sai quando a ana aprova (com o texto editado por ela), pelo caminho normal.
-	out, isErr = w.tool(sendTok, "send_message", map[string]any{"conversation_id": cid, "text": "Segue o DAS em anexo.", "reply_to": in["id"]})
-	if isErr || out["status"] != "aguardando_aprovacao" || len(w.e.wa.Sent()) != sentBefore {
-		t.Fatalf("send_message não pode enviar sozinho: %v", out)
-	}
-	sid = listFor(w.ana)[0].(map[string]any)["id"].(string)
-	r = w.ana.do("POST", "/api/v1/ai/suggestions/"+sid+"/send", map[string]any{"text": "Segue o DAS de outubro em anexo."})
-	expect(t, r, 200)
-	if r.body["text"] != "Segue o DAS de outubro em anexo." || r.body["authorName"] != "ana" {
-		t.Fatalf("mensagem enviada = %v", r.body)
-	}
-	if q, _ := r.body["quoted"].(map[string]any); q == nil || q["id"] != in["id"] {
-		t.Fatalf("a resposta deveria citar a mensagem do cliente: %v", r.body["quoted"])
-	}
-	sent := w.e.wa.Sent()
-	if last := sent[len(sent)-1]; len(sent) != sentBefore+1 || last.Text != "*ana:*\nSegue o DAS de outubro em anexo." || last.Quote == nil {
-		t.Fatalf("envio ao WhatsApp = %+v", last)
-	}
-	expect(t, w.ana.do("POST", "/api/v1/ai/suggestions/"+sid+"/send", map[string]any{}), 404) // aprovação dupla
-
-	// 4) Se outra pessoa assumiu a conversa, a aprovação falha e a sugestão continua pendente.
-	w.tool(writeTok, "draft_reply", map[string]any{"conversation_id": cid, "text": "Outra sugestão."})
-	sid = listFor(w.ana)[0].(map[string]any)["id"].(string)
-	expect(t, w.admin.do("POST", "/api/v1/conversations/"+cid+"/transfer", map[string]any{"userId": mustUserID(t, w, "ana2")}), 204)
-	expect(t, w.ana.do("POST", "/api/v1/ai/suggestions/"+sid+"/send", map[string]any{}), 404) // a ana nem enxerga mais
-	// e a IA da ana não deixa novas sugestões numa conversa de outra pessoa
-	if _, isErr := w.tool(writeTok, "draft_reply", map[string]any{"conversation_id": cid, "text": "x"}); !isErr {
-		t.Fatal("não pode sugerir em conversa que é de outra pessoa")
-	}
-
-	// 5) Visibilidade, conversa inexistente, texto vazio e longo demais.
-	other := w.receive("Cliente Folha 2", "Quero a folha")
-	_ = other
-	ocid := mustConv(t, w.ana, "Cliente Folha 2")["id"].(string)
-	if _, isErr := w.tool(biaTok, "draft_reply", map[string]any{"conversation_id": ocid, "text": "oi"}); !isErr {
-		t.Fatal("a Bia não enxerga a fila Folha")
-	}
-	if _, isErr := w.tool(writeTok, "draft_reply", map[string]any{"conversation_id": ocid, "text": "   "}); !isErr {
-		t.Fatal("texto vazio deveria falhar")
-	}
-	if _, isErr := w.tool(writeTok, "draft_reply", map[string]any{"conversation_id": ocid, "text": strings.Repeat("a", 4001)}); !isErr {
-		t.Fatal("texto longo demais deveria falhar")
-	}
-	if _, isErr := w.tool(writeTok, "draft_reply", map[string]any{"conversation_id": ocid, "text": "ok", "reply_to": "nao-uuid"}); !isErr {
-		t.Fatal("reply_to inválido deveria falhar")
-	}
-	// Adiada ou encerrada: sem sugestão.
-	expect(t, w.send(w.ana, ocid, "Olá!"), 201) // assume o atendimento (só o responsável adia)
-	until := time.Now().Add(time.Hour).Format(time.RFC3339)
-	expect(t, w.ana.do("POST", "/api/v1/conversations/"+ocid+"/snooze", map[string]any{"until": until}), 204)
-	if _, isErr := w.tool(writeTok, "draft_reply", map[string]any{"conversation_id": ocid, "text": "oi"}); !isErr {
-		t.Fatal("conversa adiada não recebe sugestão")
-	}
-
-	// 6) Expiradas somem e não podem ser aprovadas.
-	expect(t, w.ana.do("POST", "/api/v1/conversations/"+ocid+"/resume", nil), 204)
-	w.tool(writeTok, "draft_reply", map[string]any{"conversation_id": ocid, "text": "vai expirar"})
-	if _, err := w.e.pool.Exec(t.Context(), `UPDATE ai_suggestions SET expires_at = now() - interval '1 minute' WHERE status = 'pending'`); err != nil {
-		t.Fatal(err)
-	}
-	if l := w.ana.do("GET", "/api/v1/ai/suggestions", nil).body["suggestions"].([]any); len(l) != 0 {
-		t.Fatalf("sugestão expirada apareceu: %v", l)
-	}
-
-	// 7) Auditoria: registra a aprovação sem o conteúdo das mensagens.
-	var n int
-	var leaked bool
-	_ = w.e.pool.QueryRow(t.Context(), `SELECT count(*), bool_or(metadata::text ILIKE '%DAS%' OR metadata::text ILIKE '%rascunho%')
-		FROM audit_logs WHERE action LIKE 'ai.suggestion.%' OR (action = 'mcp.call' AND metadata->>'tool' IN ('draft_reply','send_message'))`).Scan(&n, &leaked)
-	if n < 5 || leaked {
-		t.Fatalf("auditoria: %d registros, vazou conteúdo=%v", n, leaked)
-	}
-}
-
-func mustUserID(t *testing.T, w *world, name string) string {
-	t.Helper()
-	id := w.users[name]
-	if id == "" {
-		t.Fatalf("usuário %s não encontrado em w.users", name)
-	}
-	return id
-}
-
 func TestAIAccessPrivacyAlwaysOnAndStrict(t *testing.T) {
 	w := setupWorld(t)
 	// Todos os filtros opcionais desligados: credenciais e financeiro continuam ocultos.
@@ -837,332 +688,24 @@ func TestAIAccessPrivacyAlwaysOnAndStrict(t *testing.T) {
 	msgs, _ := w.tool(tok, "read_messages", map[string]any{"conversation_id": cid})
 	b := check("read_messages", msgs)
 	if !strings.Contains(b, "marlon@empresa.com") {
-		t.Fatal("com maskEmails desligado o e-mail aparece (opção do administrador para tokens pessoais)")
+		t.Fatal("e-mail de contato é livre para token pessoal")
 	}
 	list, _ := w.tool(tok, "list_conversations", map[string]any{})
 	check("list_conversations (última mensagem)", list)
 	srch, _ := w.tool(tok, "search", map[string]any{"q": "gov.br"})
 	check("search", srch)
 
-	// Ligar e-mail e modo estrito: e-mail oculto, nome reduzido, observação interna removida.
+	// Modo estrito: nome reduzido, observação interna removida.
 	contactID := mustConv(t, w.ana, "Marlon Contador Silva")["contact"].(map[string]any)["id"].(string)
 	expect(t, w.ana.do("PATCH", "/api/v1/contacts/"+contactID, map[string]any{"note": "cliente antigo"}), 204)
 	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": true, "maskPhones": true, "maskEmails": true, "strictPrivacy": true}), 200)
 	conv, _ := w.tool(tok, "get_conversation", map[string]any{"id": cid})
 	b = string(mustJSON(conv))
-	if strings.Contains(b, "marlon@empresa.com") || strings.Contains(b, "cliente antigo") || strings.Contains(b, "Contador Silva") || !strings.Contains(b, "Marlon S.") {
+	if strings.Contains(b, "cliente antigo") || strings.Contains(b, "Contador Silva") || !strings.Contains(b, "Marlon S.") {
 		t.Fatalf("modo estrito: %s", b)
-	}
-	if strings.Contains(string(mustJSON(conv["contact"])), "+55") {
-		t.Fatalf("telefone deveria estar mascarado: %v", conv["contact"])
 	}
 	// Ids e horários continuam utilizáveis.
 	if conv["id"] != cid || conv["updatedAt"] == nil {
 		t.Fatalf("estrutura alterada: %v", conv)
-	}
-}
-
-// --- OAuth 2.1 (ChatGPT, claude.ai) ----------------------------------------------------------------------------------
-
-type oauthT struct {
-	w        *world
-	verifier string
-	cid      string
-	redirect string
-}
-
-func pkce() (verifier, challenge string) {
-	b := make([]byte, 40)
-	_, _ = rand.Read(b)
-	verifier = base64.RawURLEncoding.EncodeToString(b)
-	sum := sha256.Sum256([]byte(verifier))
-	return verifier, base64.RawURLEncoding.EncodeToString(sum[:])
-}
-
-func (w *world) formPost(path string, v url.Values) (int, map[string]any) {
-	w.e.t.Helper()
-	res, err := http.PostForm(w.e.srv.URL+path, v)
-	if err != nil {
-		w.e.t.Fatal(err)
-	}
-	defer res.Body.Close()
-	raw, _ := io.ReadAll(res.Body)
-	var out map[string]any
-	_ = json.Unmarshal(raw, &out)
-	return res.StatusCode, out
-}
-
-func (w *world) jsonPost(path string, body any) (int, map[string]any, http.Header) {
-	w.e.t.Helper()
-	b, _ := json.Marshal(body)
-	res, err := http.Post(w.e.srv.URL+path, "application/json", bytes.NewReader(b))
-	if err != nil {
-		w.e.t.Fatal(err)
-	}
-	defer res.Body.Close()
-	raw, _ := io.ReadAll(res.Body)
-	var out map[string]any
-	_ = json.Unmarshal(raw, &out)
-	return res.StatusCode, out, res.Header
-}
-
-func TestOAuthFullFlowWithPKCEAndPrivacy(t *testing.T) {
-	w := setupWorld(t)
-	const redirect = "https://chatgpt.com/connector_platform_oauth_redirect"
-	get := func(path string) (int, map[string]any) {
-		res, err := http.Get(w.e.srv.URL + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		raw, _ := io.ReadAll(res.Body)
-		var out map[string]any
-		_ = json.Unmarshal(raw, &out)
-		return res.StatusCode, out
-	}
-
-	// 1) Desligado: sem metadados e sem registro.
-	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": false, "maskPhones": false, "maskEmails": false, "allowOauth": false}), 200)
-	if st, _ := get("/.well-known/oauth-authorization-server"); st != 404 {
-		t.Fatalf("metadados com OAuth desligado = %d", st)
-	}
-	if st, _, _ := w.jsonPost("/oauth/register", map[string]any{"client_name": "x", "redirect_uris": []string{redirect}}); st != 403 {
-		t.Fatalf("registro com OAuth desligado = %d", st)
-	}
-	// (sem OAuth ligado, o 401 do /mcp não anuncia metadados)
-	// 2) Ligado.
-	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "maskDocuments": false, "maskPhones": false, "maskEmails": false, "allowOauth": true,
-		"oauthRedirectHosts": []string{"chatgpt.com", "claude.ai"}}), 200)
-	st, meta := get("/.well-known/oauth-authorization-server")
-	if st != 200 || meta["code_challenge_methods_supported"].([]any)[0] != "S256" || !strings.HasSuffix(meta["token_endpoint"].(string), "/oauth/token") ||
-		meta["token_endpoint_auth_methods_supported"].([]any)[0] != "none" || meta["registration_endpoint"] == nil {
-		t.Fatalf("metadados do servidor de autorização = %d %v", st, meta)
-	}
-	st, prm := get("/.well-known/oauth-protected-resource")
-	if st != 200 || !strings.HasSuffix(prm["resource"].(string), "/mcp") || prm["authorization_servers"].([]any)[0] != meta["issuer"] {
-		t.Fatalf("metadados do recurso = %d %v", st, prm)
-	}
-	// O 401 do /mcp aponta para os metadados (é como o ChatGPT/claude.ai descobrem o login).
-	res, _ := http.Post(w.e.srv.URL+"/mcp", "application/json", strings.NewReader("{}"))
-	if wa := res.Header.Get("WWW-Authenticate"); res.StatusCode != 401 || !strings.Contains(wa, "resource_metadata=") || !strings.Contains(wa, "/.well-known/oauth-protected-resource") {
-		t.Fatalf("WWW-Authenticate = %q", wa)
-	}
-	res.Body.Close()
-
-	// 3) Registro dinâmico: só endereços de retorno permitidos e cliente público.
-	for name, body := range map[string]map[string]any{
-		"host fora da lista":    {"client_name": "x", "redirect_uris": []string{"https://evil.example/cb"}},
-		"http fora do loopback": {"client_name": "x", "redirect_uris": []string{"http://chatgpt.com/cb"}},
-		"com fragmento":         {"client_name": "x", "redirect_uris": []string{redirect + "#x"}},
-		"sem uris":              {"client_name": "x", "redirect_uris": []string{}},
-		"cliente confidencial":  {"client_name": "x", "redirect_uris": []string{redirect}, "token_endpoint_auth_method": "client_secret_basic"},
-	} {
-		if st, out, _ := w.jsonPost("/oauth/register", body); st != 400 {
-			t.Fatalf("%s: registro deveria falhar: %d %v", name, st, out)
-		}
-	}
-	st, client, _ := w.jsonPost("/oauth/register", map[string]any{"client_name": "ChatGPT <script>", "redirect_uris": []string{redirect}})
-	cid, _ := client["client_id"].(string)
-	if st != 201 || !strings.HasPrefix(cid, "chc_") || client["token_endpoint_auth_method"] != "none" || strings.Contains(client["client_name"].(string), "<") {
-		t.Fatalf("registro = %d %v", st, client)
-	}
-
-	// 4) Consentimento (sessão da ana + autenticador): só pedidos válidos.
-	verifier, challenge := pkce()
-	q := url.Values{"client_id": {cid}, "redirect_uri": {redirect}, "response_type": {"code"}, "code_challenge": {challenge}, "code_challenge_method": {"S256"}, "state": {"abc123"}}
-	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	ar, err := noFollow.Get(w.e.srv.URL + "/oauth/authorize?" + q.Encode())
-	if err != nil {
-		t.Fatal(err)
-	}
-	ar.Body.Close()
-	if ar.StatusCode != 302 || !strings.HasPrefix(ar.Header.Get("Location"), "/oauth/consent?") {
-		t.Fatalf("authorize = %d %q", ar.StatusCode, ar.Header.Get("Location"))
-	}
-	expect(t, w.e.client().do("GET", "/api/v1/ai/oauth/preview?"+q.Encode(), nil), 401)
-	pv := w.ana.do("GET", "/api/v1/ai/oauth/preview?"+q.Encode(), nil)
-	expect(t, pv, 200)
-	if lv := pv.body["levels"].([]any); len(lv) != 1 || lv[0] != "read" || pv.body["redirectHost"] != "chatgpt.com" || strings.Contains(pv.body["client"].(map[string]any)["name"].(string), "<") {
-		t.Fatalf("preview = %v", pv.body)
-	}
-	bad := func(mod func(url.Values)) int {
-		v := url.Values{}
-		for k, x := range q {
-			v[k] = x
-		}
-		mod(v)
-		return w.ana.do("GET", "/api/v1/ai/oauth/preview?"+v.Encode(), nil).status
-	}
-	if bad(func(v url.Values) { v.Set("redirect_uri", "https://chatgpt.com/outro") }) != 400 ||
-		bad(func(v url.Values) { v.Set("code_challenge_method", "plain") }) != 400 ||
-		bad(func(v url.Values) { v.Del("code_challenge") }) != 400 ||
-		bad(func(v url.Values) { v.Set("client_id", "chc_inexistente") }) != 400 ||
-		bad(func(v url.Values) { v.Set("resource", "https://outro.example/mcp") }) != 400 {
-		t.Fatal("pedidos inválidos deveriam ser recusados na tela de consentimento")
-	}
-	approve := func(level string, ok bool) (*url.URL, resp) {
-		r := w.ana.do("POST", "/api/v1/ai/oauth/authorize", map[string]any{"clientId": cid, "redirectUri": redirect, "codeChallenge": challenge, "codeChallengeMethod": "S256",
-			"state": "abc123", "level": level, "approve": ok})
-		if r.status != 200 {
-			return nil, r
-		}
-		u, _ := url.Parse(r.body["redirectTo"].(string))
-		return u, r
-	}
-	if _, r := approve("write", true); r.status != 422 {
-		t.Fatalf("nível acima do liberado deveria falhar: %d", r.status)
-	}
-	denied, _ := approve("read", false)
-	if denied.Query().Get("error") != "access_denied" || denied.Query().Get("state") != "abc123" || denied.Query().Get("code") != "" {
-		t.Fatalf("negar = %v", denied)
-	}
-	back, _ := approve("read", true)
-	code := back.Query().Get("code")
-	if back.Host != "chatgpt.com" || back.Query().Get("state") != "abc123" || !strings.HasPrefix(code, "chmc_") {
-		t.Fatalf("retorno = %v", back)
-	}
-
-	// 5) Troca do código: PKCE, redirect e cliente precisam bater; código vale uma vez.
-	tok := func(extra url.Values) (int, map[string]any) {
-		v := url.Values{"grant_type": {"authorization_code"}, "client_id": {cid}, "code": {code}, "redirect_uri": {redirect}, "code_verifier": {verifier}}
-		for k, x := range extra {
-			v[k] = x
-		}
-		return w.formPost("/oauth/token", v)
-	}
-	if st, out := tok(url.Values{"code_verifier": {strings.Repeat("a", 50)}}); st != 400 || out["error"] != "invalid_grant" {
-		t.Fatalf("verifier errado = %d %v", st, out)
-	}
-	if st, out := tok(url.Values{"redirect_uri": {"https://chatgpt.com/outro"}}); st != 400 || out["error"] != "invalid_grant" {
-		t.Fatalf("redirect diferente = %d %v", st, out)
-	}
-	if st, out := tok(url.Values{"client_id": {"chc_outro"}}); st != 400 {
-		t.Fatalf("outro cliente = %d %v", st, out)
-	}
-	st, pair := tok(nil)
-	access, _ := pair["access_token"].(string)
-	refresh, _ := pair["refresh_token"].(string)
-	if st != 200 || !strings.HasPrefix(access, "chm_") || !strings.HasPrefix(refresh, "chmr_") || pair["token_type"] != "Bearer" || pair["expires_in"].(float64) != 3600 || pair["scope"] != "read" {
-		t.Fatalf("tokens = %d %v", st, pair)
-	}
-
-	// 6) O token OAuth funciona no /mcp, só leitura, com privacidade MÁXIMA mesmo com os filtros do administrador desligados.
-	w.receive("Marlon Contador Silva", "Meu CPF é 123.456.789-01, e-mail marlon@empresa.com, ligue (92) 98800-1111. senha: Abc12345!")
-	cidConv := mustConv(t, w.ana, "Marlon Contador Silva")["id"].(string)
-	names := toolNames(w, access)
-	if !names["read_messages"] || !names["add_tag"] || !names["draft_reply"] {
-		t.Fatalf("a lista é a mesma para o token OAuth: %v", names)
-	}
-	w.expectDenied(access, "add_tag", map[string]any{"conversation_id": cidConv, "tag": "x"}, "escopo de escrita")
-	out, isErr := w.tool(access, "read_messages", map[string]any{"conversation_id": cidConv})
-	if isErr {
-		t.Fatalf("read_messages OAuth: %v", out)
-	}
-	txt := string(mustJSON(out))
-	for _, leak := range []string{"123.456.789-01", "marlon@empresa.com", "98800-1111", "Abc12345!"} {
-		if strings.Contains(txt, leak) {
-			t.Fatalf("o aplicativo OAuth recebeu dado sensível %q: %s", leak, txt)
-		}
-	}
-	conv, _ := w.tool(access, "get_conversation", map[string]any{"id": cidConv})
-	ct := conv["contact"].(map[string]any)
-	if _, has := ct["phone"]; has {
-		t.Fatalf("telefone do contato não pode sair para OAuth: %v", ct)
-	}
-	if _, has := ct["note"]; has {
-		t.Fatalf("observação interna não pode sair para OAuth: %v", ct)
-	}
-	if ct["name"] != "Marlon Contador Silva" || conv["id"] != cidConv {
-		t.Fatalf("o que o assistente precisa continua aparecendo: %v", conv)
-	}
-
-	// 7) Reuso do código revoga a concessão inteira (possível roubo).
-	if st, out := tok(nil); st != 400 || out["error"] != "invalid_grant" {
-		t.Fatalf("reuso do código = %d %v", st, out)
-	}
-	if st, _ := w.mcpCall(access, "tools/list", nil); st != 401 {
-		t.Fatalf("depois do reuso do código a concessão deveria estar revogada: %d", st)
-	}
-
-	// 8) Nova autorização: renovação com rotação e detecção de reuso do refresh.
-	v2, c2 := pkce()
-	q2 := url.Values{"client_id": {cid}, "redirect_uri": {redirect}, "code_challenge": {c2}, "code_challenge_method": {"S256"}}
-	r := w.ana.do("POST", "/api/v1/ai/oauth/authorize", map[string]any{"clientId": cid, "redirectUri": redirect, "codeChallenge": c2, "codeChallengeMethod": "S256", "level": "read", "approve": true})
-	expect(t, r, 200)
-	u2, _ := url.Parse(r.body["redirectTo"].(string))
-	_ = q2
-	_, pair = w.formPost("/oauth/token", url.Values{"grant_type": {"authorization_code"}, "client_id": {cid}, "code": {u2.Query().Get("code")}, "redirect_uri": {redirect}, "code_verifier": {v2}})
-	access, refresh = pair["access_token"].(string), pair["refresh_token"].(string)
-	st, pair2 := w.formPost("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "client_id": {cid}, "refresh_token": {refresh}})
-	if st != 200 || pair2["access_token"] == access || pair2["refresh_token"] == refresh {
-		t.Fatalf("refresh = %d %v", st, pair2)
-	}
-	if st, _ := w.mcpCall(access, "tools/list", nil); st != 401 {
-		t.Fatal("o token de acesso anterior deveria ter sido revogado na renovação")
-	}
-	if st, _ := w.mcpCall(pair2["access_token"].(string), "tools/list", nil); st != 200 {
-		t.Fatal("o novo token de acesso deveria funcionar")
-	}
-	if st, out := w.formPost("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "client_id": {"chc_outro"}, "refresh_token": {pair2["refresh_token"].(string)}}); st != 400 {
-		t.Fatalf("refresh com outro cliente = %d %v", st, out)
-	}
-	if st, _ := w.formPost("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "client_id": {cid}, "refresh_token": {refresh}}); st != 400 {
-		t.Fatal("refresh já usado deveria falhar")
-	}
-	if st, _ := w.mcpCall(pair2["access_token"].(string), "tools/list", nil); st != 401 {
-		t.Fatal("reuso do refresh deveria revogar a concessão inteira")
-	}
-	if st, out := w.formPost("/oauth/token", url.Values{"grant_type": {"password"}}); st != 400 || out["error"] != "unsupported_grant_type" {
-		t.Fatalf("grant_type desconhecido = %d %v", st, out)
-	}
-
-	// 9) Aplicativos conectados: lista, desconexão pela pessoa e revogação pelo endpoint padrão.
-	connect := func() (string, string) {
-		vv, cc := pkce()
-		rr := w.ana.do("POST", "/api/v1/ai/oauth/authorize", map[string]any{"clientId": cid, "redirectUri": redirect, "codeChallenge": cc, "codeChallengeMethod": "S256", "level": "read", "approve": true})
-		expect(t, rr, 200)
-		uu, _ := url.Parse(rr.body["redirectTo"].(string))
-		_, pp := w.formPost("/oauth/token", url.Values{"grant_type": {"authorization_code"}, "client_id": {cid}, "code": {uu.Query().Get("code")}, "redirect_uri": {redirect}, "code_verifier": {vv}})
-		return pp["access_token"].(string), pp["refresh_token"].(string)
-	}
-	acc, ref := connect()
-	gl := w.ana.do("GET", "/api/v1/ai/grants", nil)
-	expect(t, gl, 200)
-	grants := gl.body["grants"].([]any)
-	if len(grants) != 1 || grants[0].(map[string]any)["level"] != "read" || !strings.HasPrefix(grants[0].(map[string]any)["client"].(string), "ChatGPT") {
-		t.Fatalf("aplicativos conectados da ana = %v", grants)
-	}
-	if n := len(w.bia.do("GET", "/api/v1/ai/grants", nil).body["grants"].([]any)); n != 0 {
-		t.Fatalf("a Bia viu %d aplicativos de outra pessoa", n)
-	}
-	expect(t, w.bia.do("DELETE", "/api/v1/ai/grants/"+grants[0].(map[string]any)["id"].(string), nil), 404)
-	expect(t, w.ana.do("DELETE", "/api/v1/ai/grants/"+grants[0].(map[string]any)["id"].(string), nil), 204)
-	if st, _ := w.mcpCall(acc, "tools/list", nil); st != 401 {
-		t.Fatal("desconectar o aplicativo deveria derrubar o token")
-	}
-	acc, ref = connect()
-	if st, _ := w.formPost("/oauth/revoke", url.Values{"client_id": {cid}, "token": {ref}}); st != 200 {
-		t.Fatalf("revoke = %d", st)
-	}
-	if st, _ := w.mcpCall(acc, "tools/list", nil); st != 401 {
-		t.Fatal("revogar o refresh deveria derrubar a concessão")
-	}
-
-	// 10) Desligar o OAuth derruba tudo na hora; e níveis mais altos só existem se o administrador liberou.
-	acc, _ = connect()
-	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "allowOauth": false}), 200)
-	if st, _ := w.mcpCall(acc, "tools/list", nil); st != 403 {
-		t.Fatalf("OAuth desligado = %d", st)
-	}
-	expect(t, w.admin.do("PUT", "/api/v1/ai/settings", map[string]any{"enabled": true, "allowOauth": true, "allowWrite": true, "oauthRedirectHosts": []string{"chatgpt.com"}}), 200)
-	pv = w.ana.do("GET", "/api/v1/ai/oauth/preview?"+q.Encode(), nil)
-	if lv := pv.body["levels"].([]any); len(lv) != 2 {
-		t.Fatalf("com escrita liberada o consentimento oferece leitura e escrita: %v", lv)
-	}
-	// o aplicativo pediu só leitura: não oferecemos mais que isso
-	q.Set("scope", "read")
-	pv = w.ana.do("GET", "/api/v1/ai/oauth/preview?"+q.Encode(), nil)
-	if lv := pv.body["levels"].([]any); len(lv) != 1 {
-		t.Fatalf("scope=read limita a leitura: %v", lv)
 	}
 }

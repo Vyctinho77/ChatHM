@@ -81,6 +81,13 @@ confirma somente o envio da solicitação, não a entrega das mensagens: o telef
 ou o WhatsApp podem recusar ou limitar a sincronização. As mensagens recebidas
 continuam passando pelo importador idempotente de `HistorySync`.
 
+**Reparo automático da mídia (como o WhatsApp no celular).** Mídia que chegou mas não pôde ser baixada ou guardada vai para a
+fila de nova tentativa (`media_refs`); se o servidor do WhatsApp já apagou o arquivo, o servidor pede ao celular que o reenvie.
+Mensagens recentes (até 7 dias, não do histórico) que ainda assim ficaram sem arquivo e sem referência são pedidas de novo
+sozinhas (`conversations/media_repair.go`): a cada 10 min o servidor procura; havendo alguma, pede ao WhatsApp só os dias que
+faltam (no máximo um pedido a cada 6 h e dois por mensagem). Quando o histórico chega, a mensagem existente ganha a referência
+e o importador baixa o arquivo. O botão “Buscar histórico” fica para períodos longos.
+
 ## Segredos da sessão
 
 O whatsmeow guarda tudo em texto puro por padrão. O ChatHM substitui o armazenamento do dispositivo
@@ -140,7 +147,7 @@ tela Conexão WhatsApp.
 - **Recebimento**: a mensagem é gravada na hora; o arquivo é baixado, verificado e guardado em segundo plano (no máx. 4 por vez).
 - **HD**: sem HD a imagem vai reduzida (1600 px, como o WhatsApp comum); "Foto em HD (original)" envia o arquivo original.
   Para preservar 100% (ex.: scans) use **Documento**.
-- **Limitações**: vídeo, figurinhas, contatos e localização em tempo real aparecem como "não exibido"; o adaptador S3 e o envio/recebimento de
+- **Limitações**: vídeo e localização em tempo real aparecem como "não exibido"; o adaptador S3 e o envio/recebimento de
   mídia por um celular real ainda não foram validados em campo.
 
 ## Grupos e fotos de perfil
@@ -172,8 +179,27 @@ Botão direito numa mensagem (no celular e no tablet: clicar e segurar): **Dados
 - **Apagar para todos:** só mensagens enviadas pelo escritório, até **2 dias** (`DELETE /messages/{id}?scope=everyone`). O conteúdo e o
   anexo são removidos do ChatHM e a bolha vira "Você apagou esta mensagem". "Apagar para todos" feito no WhatsApp também chega.
 - **Apagar para mim:** esconde a mensagem só para quem apagou (`scope=me`, tabela `message_hidden`); o restante da equipe continua vendo.
-- **Encaminhar:** reenvia texto, imagem, documento, áudio ou localização para até 5 conversas (`POST /messages/{id}/forward`), cada uma
+- **Encaminhar:** reenvia texto, imagem, documento, áudio, localização ou contatos para até 5 conversas (`POST /messages/{id}/forward`), cada uma
   seguindo as regras normais de envio (assume o atendimento, bloqueia se outra pessoa atende etc.). O resultado vem por conversa.
 - Quem pode editar/apagar para todos: quem enviou a mensagem, o administrador ou, para mensagens enviadas pelo celular, o responsável.
 
 Telefones, e-mails e sites no texto viram links azuis (telefone abre a conversa com aquele número). A foto de perfil abre em tela cheia ao clicar.
+
+## Mídia do histórico e reenvio pelo celular (11/2026)
+
+O histórico que o WhatsApp entrega ao conectar traz o texto e os dados de cada mensagem, mas **não os arquivos**: só a *referência* de cada um (endereço, chave e hashes).
+Antes, só os PDFs eram baixados na hora, e a maioria falhava porque o WhatsApp já tinha apagado o arquivo ("arquivo não importado"). Agora:
+
+- **Referência guardada.** Toda mídia do histórico (imagem, áudio, documento, figurinha) entra com a referência guardada na tabela `media_refs` (migração `00039`), **cifrada**
+  (a referência tem a chave do arquivo; `ENCRYPTION_KEY`). Mídias recebidas ao vivo cujo download falhou também guardam a referência, para tentar de novo.
+- **Importador em segundo plano** (`conversations/media_import.go`): com o WhatsApp conectado, baixa **um arquivo a cada 3 segundos**, dos mais recentes aos mais antigos, dentro do teto de espaço
+  (`HISTORY_MEDIA_BUDGET_MB`, 2 GB) e de um limite por arquivo (imagem 12 MB, áudio 10 MB, documento 15 MB, figurinha 2 MB). Falha passageira (rede): tenta de novo em 5 min, 30 min, 3 h e 12 h, e depois desiste.
+- **Pedido de reenvio ao celular (arquivo apagado no WhatsApp).** Se o servidor do WhatsApp já não tem o arquivo (erro 404/410/403), o sistema pede ao **celular** que o envie de novo
+  (`SendMediaRetryReceipt`), **uma vez por mensagem**, no máximo **120 pedidos por hora** (devagar, para não parecer abuso). A mensagem mostra "pedindo o arquivo ao celular…". Quando o celular responde, o arquivo
+  é baixado e guardado; se ele também não tem mais, ou não responde em **24 horas**, a mensagem fica "o arquivo não está mais disponível".
+  Isso só funciona se o celular ainda tiver o arquivo e estiver ligado e com internet.
+- **Nova sincronização recupera o que já existia.** As mensagens importadas **antes** desta versão não têm referência (não dá para recuperá-las sozinho). Se o histórico for entregue de novo (desvincular e vincular o
+  número outra vez, ou o pedido de histórico do administrador), as mensagens que já existiam **sem arquivo ganham a referência** e entram na fila do importador.
+- Estados na mensagem (`mediaState`): `retrying`, `expired`, `skipped`, `blocked`, `failed`. Código: `whatsapp/media_ref.go` (tipos), `whatsapp/wameow/media.go` (baixar e pedir reenvio), `conversations/media_import.go`.
+- **Não testado com o WhatsApp real** (só com o provedor simulado e testes com banco real): validar com um número de teste antes de contar com isso.
+

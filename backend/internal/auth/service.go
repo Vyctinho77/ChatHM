@@ -38,7 +38,9 @@ type Config struct {
 	MaxLifetime     time.Duration // teto desde o login; <= SessionTTL desliga a renovação
 	IdleTimeout     time.Duration // expira sem atividade
 	RequireAdminMFA bool
-	AllowedOrigins  []string
+	// RequireMFA: toda pessoa precisa ter a verificação em duas etapas ativa, não só o administrador.
+	RequireMFA     bool
+	AllowedOrigins []string
 	// AllowSelfRegister habilita POST /auth/register (contas nascem inativas, aguardando o administrador).
 	AllowSelfRegister bool
 	// SetupToken (opcional): código de instalação exigido na configuração inicial do primeiro administrador.
@@ -131,7 +133,7 @@ func (s *Service) Hasher() Hasher { return s.hasher }
 
 // MFASetupRequired: admin sem MFA quando a política exige.
 func (s *Service) MFASetupRequired(sess *Session) bool {
-	return s.cfg.RequireAdminMFA && sess.IsAdmin() && !sess.MFAEnabled
+	return (s.cfg.RequireMFA || (s.cfg.RequireAdminMFA && sess.IsAdmin())) && !sess.MFAEnabled
 }
 
 // ---------------------------------------------------------------------------
@@ -328,6 +330,24 @@ func (s *Service) Logout(ctx context.Context, sess *Session, c Client) error {
 		}
 		return audit.Record(ctx, tx, audit.Entry{ActorID: sess.UserID, Action: audit.Logout, IP: c.IP})
 	})
+}
+
+// revokeReplaced encerra a sessão cujo cookie acabou de ser substituído por um novo login (keepID é a nova).
+// Devolve true quando havia uma sessão ativa para encerrar. Falhas não impedem o login novo.
+func (s *Service) revokeReplaced(ctx context.Context, oldToken, keepID string, c Client) bool {
+	if oldToken == "" {
+		return false
+	}
+	var id, userID string
+	err := s.db.QueryRow(ctx, `
+		UPDATE sessions SET revoked_at = now()
+		 WHERE token_hash = $1 AND revoked_at IS NULL AND id::text <> $2
+		RETURNING id::text, user_id::text`, hashToken(oldToken), keepID).Scan(&id, &userID)
+	if err != nil {
+		return false
+	}
+	_ = audit.Record(ctx, s.db, audit.Entry{ActorID: userID, Action: audit.Logout, IP: c.IP})
+	return true
 }
 
 // RevokeUserSessions revoga as sessões ativas do usuário, exceto exceptID (pode ser "").

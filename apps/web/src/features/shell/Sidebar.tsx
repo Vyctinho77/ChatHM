@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { Me } from "@/features/auth/api";
 import { useConversations } from "@/features/conversations/store";
+import { useInternalCounts } from "@/features/internal/api";
 import { stateLabel, useConnection } from "@/features/whatsapp/api";
 import { mainNav, secondaryNav, settingsNav, type NavItem } from "./nav";
 import { UserMenu } from "./UserMenu";
@@ -38,6 +39,7 @@ export function Sidebar({ me, onNavigate }: { me: Me; onNavigate?: () => void })
   const { data } = useConversations();
   const { data: wa } = useConnection();
   const unread = data?.filter((c) => c.unreadCount > 0 && !c.snoozedUntil).length ?? 0;
+  const { unread: internalUnread, mentions: internalMentions } = useInternalCounts();
   const allowed = (i: NavItem) => !i.roles || i.roles.includes(role);
   const whatsappConnected = wa?.state === "connected";
 
@@ -70,9 +72,14 @@ export function Sidebar({ me, onNavigate }: { me: Me; onNavigate?: () => void })
                   {!whatsappConnected && "Conectar"}
                   <span className={cn("size-2 rounded-full", whatsappConnected ? "bg-brand [[aria-current=page]_&]:bg-accent-fg" : "bg-danger [[aria-current=page]_&]:bg-red-700")} />
                 </span>
+              ) : item.to === "/interno" && internalUnread > 0 ? (
+                <span className="flex items-center gap-1">
+                  {internalMentions > 0 && <Badge className="bg-amber-400 text-amber-950" aria-hidden>@</Badge>}
+                  <Badge className="bg-unread text-accent-fg [[aria-current=page]_&]:bg-accent-fg [[aria-current=page]_&]:text-accent">{internalUnread > 99 ? "99+" : internalUnread}</Badge>
+                </span>
               ) : undefined
             }
-            description={item.to === "/whatsapp" ? `WhatsApp: ${stateLabel[wa?.state ?? "disconnected"]}` : undefined}
+            description={item.to === "/whatsapp" ? `WhatsApp: ${stateLabel[wa?.state ?? "disconnected"]}` : item.to === "/interno" && internalUnread > 0 ? `Chat interno: ${internalUnread} ${internalUnread === 1 ? "mensagem não lida" : "mensagens não lidas"}${internalMentions > 0 ? `, ${internalMentions} mencionando você` : ""}` : undefined}
           />
         ))}
       </div>

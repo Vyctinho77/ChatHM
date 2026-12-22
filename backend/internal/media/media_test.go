@@ -1,6 +1,7 @@
 package media
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -117,5 +118,60 @@ func TestProcessRunsScanner(t *testing.T) {
 	p, err := s.Process(context.Background(), Document, []byte("%PDF-1.4"), "a.pdf", false)
 	if err != nil || p.ScanStatus != "clean" {
 		t.Fatalf("%v %+v", err, p.ScanStatus)
+	}
+}
+
+// Word e Excel são ZIPs por dentro: o tipo tem de vir da extensão, senão o contato recebe um "arquivo zip".
+func TestDocumentMimeFromExtension(t *testing.T) {
+	var zipped bytes.Buffer
+	zw := zip.NewWriter(&zipped)
+	f, _ := zw.Create("[Content_Types].xml")
+	_, _ = f.Write([]byte("<Types/>"))
+	_ = zw.Close()
+	pfx := append([]byte{0x30, 0x82, 0x0a, 0x1c, 0x02, 0x01, 0x03}, bytes.Repeat([]byte{0x9a}, 64)...) // DER qualquer
+
+	cases := []struct {
+		name, want string
+		data       []byte
+	}{
+		{"relatorio.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", zipped.Bytes()},
+		{"BALANCO.XLSX", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", zipped.Bytes()},
+		{"slides.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", zipped.Bytes()},
+		{"planilha.ods", "application/vnd.oasis.opendocument.spreadsheet", zipped.Bytes()},
+		{"pacote.zip", "application/zip", zipped.Bytes()},
+		{"semextensao", "application/zip", zipped.Bytes()},
+		{"empresa.pfx", "application/x-pkcs12", pfx},
+		{"empresa.P12", "application/x-pkcs12", pfx},
+		{"cadeia.cer", "application/x-x509-ca-cert", pfx},
+		{"guia.pdf", "application/pdf", []byte("%PDF-1.4 x")},
+		// Nota fiscal eletrônica: com ou sem a declaração <?xml, o tipo é sempre application/xml.
+		{"35240512345678000199550010000012341000012345-procNFe.xml", "application/xml", []byte(`<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe/></nfeProc>`)},
+		{"nota.xml", "application/xml", []byte(`<nfeProc><NFe/></nfeProc>`)},
+	}
+	s := NewService(1<<20, nil)
+	for _, c := range cases {
+		out, err := s.Process(context.Background(), Document, c.data, c.name, false)
+		if err != nil || out.MimeType != c.want {
+			t.Errorf("envio %s: %q (%v), esperava %q", c.name, out.MimeType, err, c.want)
+		}
+		in, err := s.ProcessInbound(context.Background(), Document, c.data, c.name, "")
+		if err != nil || in.MimeType != c.want {
+			t.Errorf("recebido %s: %q (%v), esperava %q", c.name, in.MimeType, err, c.want)
+		}
+	}
+}
+
+func TestImageOrPDF(t *testing.T) {
+	if k, n, ok := ImageOrPDF([]byte("%PDF-1.4 x"), ""); !ok || k != Document || n != "documento.pdf" {
+		t.Fatalf("pdf sem nome: %v %q %v", k, n, ok)
+	}
+	if k, n, ok := ImageOrPDF([]byte("%PDF-1.4 x"), "guia.PDF"); !ok || k != Document || n != "guia.PDF" {
+		t.Fatalf("pdf com nome: %v %q %v", k, n, ok)
+	}
+	if k, _, ok := ImageOrPDF([]byte("\x89PNG\r\n\x1a\n0000"), "a.png"); !ok || k != Image {
+		t.Fatalf("png: %v %v", k, ok)
+	}
+	if _, _, ok := ImageOrPDF([]byte("texto"), "a.pdf"); ok {
+		t.Fatal("texto com nome .pdf não é PDF")
 	}
 }

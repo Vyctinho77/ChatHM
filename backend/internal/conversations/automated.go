@@ -33,14 +33,17 @@ type AutomatedSend struct {
 	ContactID string           // contato existente
 	Author    string           // assinatura em negrito para o cliente (nunca o nome de uma pessoa)
 	Text      string           // corpo final, já com variáveis e rodapé
-	Att       *media.Processed // PDF opcional (da biblioteca)
+	Att       *media.Processed // anexo opcional, já processado: imagem (Kind image) ou documento (PDF); Text vira a legenda
 	Provider  string           // claude | chatgpt | grok | gemini | other: aparece como logo na conversa
 	App       string           // nome do aplicativo de IA
+	Agent     string           // nome do agente (ex.: "HM Financeiro"): distingue vários agentes do mesmo provedor
 	SendID    string           // id do envio na fila (rastreio)
 	ActorID   string           // pessoa dona do token que pediu o envio: identifica QUAL agente falou (aiUserId na mensagem)
 	// Attend: atendente autônomo (a IA age como um atendente). Aceita conversa em andamento, de outra pessoa ou adiada;
 	// continua recusando grupos e clientes que pediram para parar. A mensagem sai com o rótulo "atendimento por IA".
 	Attend bool
+	// Lane: a raia em que a IA falou (aparece na mensagem; serve para medir cada raia).
+	Lane string
 }
 
 // SendAutomated envia uma mensagem automática. Diferente de Send, ela:
@@ -58,15 +61,18 @@ func (s *Service) SendAutomated(ctx context.Context, in AutomatedSend) (Message,
 	kind := "text"
 	if in.Att != nil {
 		kind = "document"
+		if in.Att.Kind == media.Image {
+			kind = "image"
+		}
 	}
 	limit := maxTextRunes
-	if kind == "document" {
+	if kind != "text" {
 		limit = maxCaptionRunes
 	}
 	if text == "" || utf8.RuneCountInString(text) > limit {
 		return nil, httpx.FieldErrors{"text": fmt.Sprintf("O texto deve ter de 1 a %d caracteres.", limit)}
 	}
-	if s.sender == nil || (kind == "document" && s.store == nil) {
+	if s.sender == nil || (kind != "text" && s.store == nil) {
 		return nil, ErrUnavailable
 	}
 	if !s.sender.Connected() {
@@ -77,17 +83,37 @@ func (s *Service) SendAutomated(ctx context.Context, in AutomatedSend) (Message,
 	if in.Attend {
 		payload["aiMode"] = "attend"
 	}
+	if in.Lane != "" {
+		payload["aiLane"] = in.Lane
+	}
 	if in.SendID != "" {
 		payload["automationSendId"] = in.SendID
 	}
 	if in.ActorID != "" {
 		payload["aiUserId"] = in.ActorID
 	}
+	if in.Agent != "" {
+		payload["aiAgent"] = in.Agent
+	}
 	var attKey string
 	attID := uuid.NewString()
 	var storedNew bool
-	if kind == "document" {
-		payload["mimeType"], payload["sizeBytes"], payload["fileName"] = in.Att.MimeType, len(in.Att.Data), in.Att.FileName
+	if kind != "text" {
+		payload["mimeType"], payload["sizeBytes"] = in.Att.MimeType, len(in.Att.Data)
+		switch kind {
+		case "image":
+			payload["width"], payload["height"] = in.Att.Width, in.Att.Height
+			if thumb, ok := media.Thumb(in.Att.Data); ok {
+				payload["thumb"] = thumb
+			}
+		case "document":
+			payload["fileName"] = in.Att.FileName
+			if in.Att.MimeType == "application/pdf" {
+				if n := media.PDFPages(ctx, in.Att.Data); n > 0 {
+					payload["pages"] = n
+				}
+			}
+		}
 		attKey = "attachments/" + attID
 		if err := s.store.Put(ctx, attKey, in.Att.Data); err != nil {
 			return nil, err
@@ -165,10 +191,14 @@ func (s *Service) SendAutomated(ctx context.Context, in AutomatedSend) (Message,
 		if err != nil {
 			return err
 		}
+		sealedText, err := s.sealBody(text)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO messages (id, conversation_id, chat_jid, external_id, direction, kind, body, payload, sender_name, sender_user_id, status, sent_at)
 			VALUES ($1, $2, $3, $4, 'out', $5, $6, $7, $8, NULL, 'pending', now())`,
-			in.ID, convID, chatJID, externalID, kind, text, pj, in.Author); err != nil {
+			in.ID, convID, chatJID, externalID, kind, sealedText, pj, in.Author); err != nil {
 			return err
 		}
 		if storedNew {
