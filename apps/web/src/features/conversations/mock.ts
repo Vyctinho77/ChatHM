@@ -178,7 +178,8 @@ export function buildMock(myId: string, myName: string) {
       };
     }) as Message[];
     messages[c.id] = full;
-    return { ...c, assignee: fix(c.assignee), lastMessage: full[full.length - 1]! };
+    const lastOut = full.map((m) => m.direction).lastIndexOf("out");
+    return { ...c, assignee: fix(c.assignee), lastMessage: full[full.length - 1]!, waitingSince: full[lastOut + 1]?.sentAt };
   });
   return { conversations, messages };
 }

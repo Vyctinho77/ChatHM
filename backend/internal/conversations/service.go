@@ -44,12 +44,15 @@ import (
 )
 
 var (
-	ErrNotFound    = errors.New("conversations: não encontrada")
-	ErrClosed      = errors.New("conversations: atendimento encerrado")
-	ErrForbidden   = errors.New("conversations: sem permissão")
-	ErrUnavailable = errors.New("conversations: WhatsApp indisponível")
-	ErrIDConflict  = errors.New("conversations: identificador de mensagem em uso")
-	ErrTagNotFound = errors.New("conversations: etiqueta não encontrada")
+	ErrNotFound = errors.New("conversations: não encontrada")
+	ErrClosed   = errors.New("conversations: atendimento encerrado")
+	// Desfazer o encerramento só vale logo depois dele e enquanto o cliente não abriu outro atendimento.
+	ErrReopenExpired = errors.New("conversations: prazo para reabrir terminou")
+	ErrReopenNewer   = errors.New("conversations: cliente já tem outro atendimento aberto")
+	ErrForbidden     = errors.New("conversations: sem permissão")
+	ErrUnavailable   = errors.New("conversations: WhatsApp indisponível")
+	ErrIDConflict    = errors.New("conversations: identificador de mensagem em uso")
+	ErrTagNotFound   = errors.New("conversations: etiqueta não encontrada")
 )
 
 // TakenError indica que outra pessoa já assumiu o atendimento.
@@ -531,7 +534,10 @@ type Conversation struct {
 	UnreadCount    int        `json:"unreadCount"`
 	Tags           []string   `json:"tags"`
 	LastMessage    Message    `json:"lastMessage,omitempty"`
-	UpdatedAt      time.Time  `json:"updatedAt"`
+	// WaitingSince: primeira mensagem do cliente ainda sem resposta nossa. Insistir não reinicia a contagem;
+	// histórico importado não conta e envio que falhou não vale como resposta.
+	WaitingSince *time.Time `json:"waitingSince,omitempty"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
 }
 
 const messageCols = `m.id, m.conversation_id, m.direction, m.kind, m.body, m.payload, m.status,
@@ -629,7 +635,11 @@ const listQuery = `
 	       lm.id, lm.conversation_id, lm.direction, lm.kind, lm.body, lm.payload, lm.status,
 	       lm.sent_at, lm.sender_name, lm.delivered_at, lm.read_at, lm.edited_at, lm.deleted_at, lm.sender_user_id::text,
 	       coalesce((SELECT json_agg(json_build_object('id', pu.id, 'name', pu.name) ORDER BY cp.created_at)
-	                  FROM conversation_participants cp JOIN users pu ON pu.id = cp.user_id WHERE cp.conversation_id = c.id), '[]'::json)
+	                  FROM conversation_participants cp JOIN users pu ON pu.id = cp.user_id WHERE cp.conversation_id = c.id), '[]'::json),
+	       (SELECT min(w.sent_at) FROM messages w
+	         WHERE w.conversation_id = c.id AND w.direction = 'in' AND w.payload->>'historical' IS DISTINCT FROM 'true'
+	           AND w.sent_at > coalesce((SELECT max(o.sent_at) FROM messages o
+	                 WHERE o.conversation_id = c.id AND o.direction = 'out' AND o.status IS DISTINCT FROM 'failed'), '-infinity'))
 	  FROM conversations c
 	  JOIN contacts ct ON ct.id = c.contact_id
 	  LEFT JOIN segments s ON s.id = c.segment_id
@@ -659,7 +669,7 @@ func scanConversation(row pgx.Row) (Conversation, error) {
 	err := row.Scan(&c.ID, &c.Status, &c.UnreadCount, &c.UpdatedAt, &c.Classification, &c.SnoozedUntil,
 		&c.Contact.ID, &name, &phone, &waID, &c.Contact.Company, &c.Contact.Note, &kind, &avatarVer, &c.Contact.Saved,
 		&uID, &uName, &segKey, &segName, &c.Tags,
-		&lm.id, &lm.convID, &lm.dir, &lm.kind, &lm.body, &lm.payload, &lm.status, &lm.sentAt, &lm.sender, &lm.deliveredAt, &lm.readAt, &lm.editedAt, &lm.deletedAt, &lm.senderID, &parts)
+		&lm.id, &lm.convID, &lm.dir, &lm.kind, &lm.body, &lm.payload, &lm.status, &lm.sentAt, &lm.sender, &lm.deliveredAt, &lm.readAt, &lm.editedAt, &lm.deletedAt, &lm.senderID, &parts, &c.WaitingSince)
 	if err != nil {
 		return c, err
 	}
@@ -1304,6 +1314,62 @@ func (s *Service) Close(ctx context.Context, v Viewer, convID string) error {
 		return err
 	}
 	s.publishState(ctx, convID, nil) // encerrada: sai da lista de quem a via (ver publishState)
+	return nil
+}
+
+// reopenWindow é o prazo do "Desfazer": depois dele, um novo atendimento começa pela mensagem do cliente ou por Clientes.
+const reopenWindow = 2 * time.Minute
+
+// Reopen desfaz um encerramento recente: mesma conversa, mesmo responsável e mesma atribuição. Quem pode: quem
+// poderia encerrar. Idempotente se a conversa já estiver aberta. O adiamento, apagado ao encerrar, não volta.
+func (s *Service) Reopen(ctx context.Context, v Viewer, convID string) error {
+	if !httpx.ValidUUID(convID) {
+		return ErrNotFound
+	}
+	err := database.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		var status string
+		var assignee *string
+		var recent bool
+		err := tx.QueryRow(ctx, `
+			SELECT c.status, c.assignee_id, coalesce(c.closed_at > now() - $4::interval, false)
+			  FROM conversations c LEFT JOIN segments s ON s.id = c.segment_id
+			 WHERE c.id = $3 AND `+forViewer+` FOR UPDATE OF c`, v.ID, v.Admin, convID, reopenWindow).Scan(&status, &assignee, &recent)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if !v.CanSupervise() && (assignee == nil || *assignee != v.ID) {
+			return ErrForbidden
+		}
+		if status != "closed" {
+			return nil
+		}
+		if !recent {
+			return ErrReopenExpired
+		}
+		// Encerrar grava o mesmo now() nas duas tabelas: só a atribuição encerrada junto com a conversa volta.
+		if _, err := tx.Exec(ctx, `UPDATE conversation_assignments a SET ended_at = NULL, ended_reason = NULL
+			  FROM conversations c
+			 WHERE c.id = $1 AND a.conversation_id = c.id AND a.ended_reason = 'closed' AND a.ended_at = c.closed_at`, convID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE conversations
+			   SET status = CASE WHEN assignee_id IS NULL THEN 'new' ELSE 'in_progress' END, closed_at = NULL
+			 WHERE id = $1`, convID); err != nil {
+			var pg *pgconn.PgError
+			if errors.As(err, &pg) && pg.ConstraintName == "conversations_one_open_per_contact" {
+				return ErrReopenNewer // o cliente escreveu nesse meio-tempo
+			}
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Entry{ActorID: v.ID, Action: audit.ConversationReopen, TargetType: "conversation", TargetID: convID})
+	})
+	if err != nil {
+		return err
+	}
+	s.publishState(ctx, convID, nil)
 	return nil
 }
 

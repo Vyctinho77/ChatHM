@@ -50,6 +50,7 @@ const (
 	TagDelete            = "tag.delete"
 	ConversationClaim    = "conversation.claim"
 	ConversationClose    = "conversation.close"
+	ConversationReopen   = "conversation.reopen"
 	ConversationTransfer = "conversation.transfer"
 )
 

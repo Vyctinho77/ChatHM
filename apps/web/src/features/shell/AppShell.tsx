@@ -6,6 +6,7 @@ import { useMediaQuery } from "@/lib/theme";
 import type { Me } from "@/features/auth/api";
 import { DEMO } from "@/lib/env";
 import { useRealtime } from "@/features/realtime/useRealtime";
+import { UndoClose } from "@/features/conversations/UndoClose";
 import { useAppSounds } from "@/lib/sounds";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -69,7 +70,7 @@ export function AppShell({ me }: { me: Me }) {
           </>
         )}
       </div>
-
+      <UndoClose />
     </div>
   );
 }

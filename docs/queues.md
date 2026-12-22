@@ -129,6 +129,9 @@ entregue → lida). Contatos que desativam a confirmação de leitura ficam em "
 Quem pode: o responsável e administradores. Encerra a atribuição, mantém o histórico e libera uma nova conversa
 para a próxima mensagem do cliente. Ação idempotente.
 
+A interface mostra "Atendimento encerrado · Desfazer" por 8 segundos; desfazer reabre a mesma conversa com o mesmo
+responsável (o servidor aceita até 2 minutos depois, se o cliente ainda não abriu outro atendimento).
+
 ## Etiquetas
 
 Catálogo editável só pelo admin (padrão: PENDENTE, URGENTE, PGDAS, CERTIFICADO, ACOMPANHAMENTO). Qualquer usuário
@@ -136,7 +139,7 @@ que veja a conversa aplica e remove. Etiquetas nunca alteram o segmento.
 
 ## Auditoria
 
-`conversation.claim`, `conversation.close`, `segment.*`, `tag.*` (sem conteúdo de mensagens).
+`conversation.claim`, `conversation.close`, `conversation.reopen`, `segment.*`, `tag.*` (sem conteúdo de mensagens).
 
 ## Limitações conhecidas
 

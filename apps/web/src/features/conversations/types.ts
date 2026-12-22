@@ -90,6 +90,8 @@ export type Conversation = {
   tags: string[];
   /** Ausente em atendimento recém-iniciado por nós (ainda sem mensagens). */
   lastMessage?: Message;
+  /** Primeira mensagem do cliente ainda sem resposta nossa. */
+  waitingSince?: string;
 };
 
 /** Resultado de mensagem na busca. */

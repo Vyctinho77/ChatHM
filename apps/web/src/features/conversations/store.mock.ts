@@ -6,6 +6,7 @@ import { buildMock } from "./mock";
 import type { Capabilities } from "./store.types";
 import type { Conversation, Message, SearchResult } from "./types";
 import { fold, matches } from "@/lib/search";
+import { setCloseNotice } from "./closeNotice";
 import { playSentSound } from "@/lib/sounds";
 
 export const capabilities: Capabilities = { send: true, tags: true, close: true, media: true };
@@ -160,8 +161,14 @@ export function useConversationActions() {
       refresh();
     },
     close(id: string) {
+      const conversation = db?.conversations.find((x) => x.id === id);
       patchConversation(id, (x) => ({ ...x, status: "closed" }));
       refresh();
+      if (conversation) setCloseNotice({ conversation, done: Promise.resolve() });
+    },
+    async reopen(c: Conversation) {
+      patchConversation(c.id, (x) => ({ ...x, status: c.status }));
+      await refresh();
     },
     transfer(id: string, person: { id: string; name: string }) {
       patchConversation(id, (x) => ({ ...x, status: "in_progress", assignee: { id: person.id, name: person.name } }));
@@ -270,6 +277,7 @@ export function useSendMessage(conversationId: string) {
       patchConversation(conversationId, (c) => ({
         ...c,
         lastMessage: sent,
+        waitingSince: undefined,
         status: "in_progress",
         assignee: c.assignee ?? { id: who.id, name: who.name },
       }));

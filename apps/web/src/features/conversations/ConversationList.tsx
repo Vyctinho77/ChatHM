@@ -11,11 +11,13 @@ import { canSupervise, useMe } from "@/features/auth/api";
 import { cn } from "@/lib/cn";
 import { formatListTime } from "@/lib/format";
 import { matches } from "@/lib/search";
+import { useNow } from "@/lib/useNow";
 import { useDebounced } from "@/lib/useDebounced";
 import { NewConversationModal } from "./NewConversation";
 import { MessagePreview } from "./preview";
 import { SearchResults } from "./SearchResults";
 import { useContactOpener, useConversationActions, useConversations, useMessageSearch, usePrefetchMessages, useSegmentOptions } from "./store";
+import { waiting } from "./waiting";
 import { Ticks } from "./Ticks";
 import { TransferMenu } from "./TransferMenu";
 import { countsByTab, filterConversations, type ConversationFilter as Filter } from "./conversationFilter";
@@ -30,6 +32,7 @@ const contactCountLabel = (count: number) => `${count} ${count === 1 ? "contato"
 export function ConversationList({ selectedId, onSelect }: { selectedId?: string; onSelect: (id: string) => void }) {
   const { data, isPending } = useConversations();
   const warm = usePrefetchMessages();
+  const now = useNow();
   const actions = useConversationActions();
   const { data: meData } = useMe();
   const isAdmin = canSupervise(meData?.user.role); // administrador ou gestor
@@ -235,10 +238,14 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
           <p className="px-4 py-10 text-center text-sm text-muted">Nenhuma conversa encontrada.</p>
         )}
         <ul className="flex flex-col">
-          {visible.map((c) => (
+          {visible.map((c) => {
+            const wait = waiting(c, now);
+            return (
             <ConversationRow
               key={c.id}
               c={c}
+              waitLabel={wait?.label}
+              waitLate={wait?.late}
               myId={actions.me.id}
               selected={c.id === selectedId}
               showReminder={filter === "mine" && c.assignee?.id === actions.me.id}
@@ -249,7 +256,8 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
               onSelect={onSelect}
               onMenu={openMenu}
             />
-          ))}
+            );
+          })}
         </ul>
         {debounced.length >= 2 && debounced === query.trim() && (
           <SearchResults
@@ -281,6 +289,8 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
 
 const ConversationRow = memo(function ConversationRow({
   c,
+  waitLabel,
+  waitLate,
   myId,
   selected,
   onSelect,
@@ -292,6 +302,9 @@ const ConversationRow = memo(function ConversationRow({
   onEditReminder,
 }: {
   c: Conversation;
+  /** Texto pronto (e não a hora) para a linha só redesenhar quando ele muda. */
+  waitLabel?: string;
+  waitLate?: boolean;
   myId: string;
   selected: boolean;
   onSelect: (id: string) => void;
@@ -380,6 +393,12 @@ const ConversationRow = memo(function ConversationRow({
                 </span>
               )}
             </div>
+          )}
+          {waitLabel && (
+            <p className={cn("mt-1 flex items-center gap-1 text-[11px]", waitLate ? "font-medium text-amber-700 dark:text-amber-300" : "text-muted")}>
+              <Clock3 className="size-3 shrink-0" aria-hidden />
+              {waitLabel}
+            </p>
           )}
           {c.snoozedUntil && <p className="mt-1 flex items-center gap-1 text-[11px] text-muted"><Clock3 className="size-3 shrink-0" />Retorna {new Date(c.snoozedUntil).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>}
         </div>

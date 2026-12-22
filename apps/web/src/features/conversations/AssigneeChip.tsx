@@ -8,7 +8,7 @@ export function AssigneeChip({ name, mine, className }: { name: string; mine: bo
     <span
       title={mine ? "Você está atendendo" : `Atendendo: ${name}`}
       className={cn(
-        "inline-flex min-w-0 max-w-[40%] shrink items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] font-semibold leading-4",
+        "inline-flex min-w-0 items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] font-semibold leading-4",
         mine ? "bg-brand/15 text-brand-ink" : "bg-hover text-fg/80",
         className,
       )}

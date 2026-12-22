@@ -51,6 +51,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Delete("/messages/{id}", h.deleteMessage)
 	r.Post("/messages/{id}/forward", h.forwardMessage)
 	r.Post("/conversations/{id}/close", h.close)
+	r.Post("/conversations/{id}/reopen", h.reopen)
 	r.Post("/conversations/{id}/snooze", h.snooze)
 	r.Post("/conversations/{id}/resume", h.resume)
 	r.Post("/conversations/{id}/transfer", h.transfer)
@@ -320,6 +321,15 @@ func (h *Handler) close(w http.ResponseWriter, r *http.Request) {
 	httpx.NoContent(w)
 }
 
+// reopen desfaz um encerramento recente (botão "Desfazer").
+func (h *Handler) reopen(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.Reopen(r.Context(), viewer(r), chi.URLParam(r, "id")); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	httpx.NoContent(w)
+}
+
 // transfer passa o atendimento para outra pessoa do escritório (corpo: {userId}).
 func (h *Handler) transfer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -389,6 +399,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "Registro não encontrado.")
 	case errors.Is(err, ErrClosed):
 		httpx.Error(w, http.StatusConflict, "conversation_closed", "Este atendimento está encerrado. Aguarde uma nova mensagem do cliente.")
+	case errors.Is(err, ErrReopenExpired):
+		httpx.Error(w, http.StatusConflict, "reopen_expired", "O prazo para desfazer terminou. Abra o cliente em Clientes para iniciar outro atendimento.")
+	case errors.Is(err, ErrReopenNewer):
+		httpx.Error(w, http.StatusConflict, "conversation_reopened", "O cliente escreveu de novo e já tem outro atendimento aberto.")
 	case errors.Is(err, ErrForbidden):
 		httpx.Error(w, http.StatusForbidden, "forbidden", "Somente o responsável pelo atendimento pode fazer isso.")
 	case errors.Is(err, ErrUnavailable):

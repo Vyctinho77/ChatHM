@@ -167,11 +167,15 @@ Todas as rotas respeitam a visibilidade por equipe ([`queues.md`](queues.md)); o
 | POST | `/conversations/{id}/messages` | `{id?: uuid, text}` | `201 Message` (nova) · `200 Message` (repetição) · `409 conversation_taken` · `409 conversation_closed` · `409 id_conflict` · `422` · `503 whatsapp_unavailable` |
 | POST | `/conversations/{id}/read` | — | `204` |
 | POST | `/conversations/{id}/close` | — | `204` (responsável ou admin; idempotente) · `403` |
+| POST | `/conversations/{id}/reopen` | — | `204` (desfaz um encerramento de até 2 min; quem pode encerrar; idempotente) · `403` · `409 reopen_expired` · `409 conversation_reopened` (o cliente já abriu outro) |
 | POST | `/conversations/{id}/transfer` | `{userId}` | `204` (responsável, admin ou conversa sem responsável) · `409 conversation_taken` · `409 conversation_closed` · `422` (pessoa inexistente/desativada) |
 | GET | `/people` | — | `200 {people: {id, name, role, teams: string[]}[]}` — usuários ativos (qualquer autenticado; sem e-mail) |
 | PUT | `/conversations/{id}/tags/{tagId}` | — | `204` (idempotente) · `404 tag_not_found` |
 | DELETE | `/conversations/{id}/tags/{tagId}` | — | `204` |
 | PATCH | `/contacts/{id}` | `{name?, company?, note?}` | `204` · `422` |
+
+`Conversation.waitingSince` é o horário da primeira mensagem do cliente ainda sem resposta (ausente se já respondida); mensagens
+seguintes não reiniciam a contagem, histórico importado não conta e envio que falhou não vale como resposta.
 
 Conversas **encerradas não aparecem** em `GET /conversations` (o detalhe por id continua funcionando) e o servidor
 publica `conversation.removed`. Quando o cliente volta, abre-se um novo atendimento (reclassificado). `GET .../messages`

@@ -105,5 +105,10 @@ O build normal não inclui esse código (a condição `import.meta.env.VITE_DEMO
   chat ou em pasta nunca abre o arquivo no navegador; pasta e arquivo vazio mostram aviso.
 - **Digitando**: além do cabeçalho e da lista, uma bolha com três pontos aparece no fim das mensagens (e a conversa rola até ela
   se a pessoa já está no fim).
+- **Encerrar** (`UndoClose.tsx`): mostra “Atendimento de X encerrado · Desfazer” por 8 s (pausa com o mouse em cima); desfazer
+  reabre a mesma conversa no servidor.
+- **Espera** (`waiting.ts`): na lista, “Esperando há 25 min” a partir de 5 min sem resposta, em destaque a partir de 30 min.
+  Grupos e adiadas não mostram.
+- **Nome no cabeçalho**: o mesmo da lista; contato não salvo mostra o telefone ao lado.
 - **Quem atende**: o primeiro nome do responsável aparece embaixo da hora na lista de conversas e, dentro da conversa, em um selo ao lado do nome do cliente (“Você” para
   o próprio usuário). A etiqueta da fila geral só diz “Não atribuídos” enquanto ninguém atende; com responsável, diz “Fila geral”.

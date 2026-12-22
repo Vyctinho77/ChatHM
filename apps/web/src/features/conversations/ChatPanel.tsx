@@ -52,7 +52,9 @@ export function ChatPanel({
   const { data: messages, isPending } = useMessages(c.id);
   const actions = useConversationActions();
   const typing = useTyping(c.id);
-  const contactTitle = c.contact.kind === "group" || c.contact.saved ? c.contact.name : c.contact.phone || c.contact.name;
+  // Mesmo nome da lista. Contato não salvo usa o nome que a pessoa escolheu no WhatsApp: o telefone ao lado identifica quem é.
+  const digits = (s: string) => s.replace(/\D/g, "");
+  const showPhone = c.contact.kind !== "group" && !c.contact.saved && !!c.contact.phone && digits(c.contact.name) !== digits(c.contact.phone);
   const send = useSendMessage(c.id);
   const { data: me } = useMe();
   const isAdmin = canSupervise(me?.user.role); // administrador ou gestor
@@ -331,8 +333,9 @@ export function ChatPanel({
         >
           <span className="min-w-0">
             <span className="flex min-w-0 flex-col @xl:flex-row @xl:items-center @xl:gap-2">
-              <span className="truncate text-[13.5px] font-semibold">{contactTitle}</span>
-              <span className={cn("min-w-0 items-center gap-1.5 @xl:flex @xl:shrink-0", typing ? "hidden" : "flex")}>
+              <span className="truncate text-[13.5px] font-semibold">{c.contact.name}</span>
+              <span className={cn("min-w-0 items-center gap-1.5 overflow-hidden @xl:flex @xl:shrink-0", typing ? "hidden" : "flex")}>
+              {showPhone && <span title="Contato não salvo" className="shrink-0 text-[11px] tabular-nums text-muted">{c.contact.phone}</span>}
               <span
                 title={
                   c.classification === "conflict"
@@ -342,13 +345,14 @@ export function ChatPanel({
                       : undefined
                 }
                 className={cn(
-                  "shrink-0 rounded-full px-1.5 py-px text-[10.5px] font-medium leading-4",
+                  "min-w-0 truncate rounded-full px-1.5 py-px text-[10.5px] font-medium leading-4 @xl:shrink-0",
                   segmentClass(c.segment),
+                  showPhone && c.assignee && "hidden @xl:inline", // estreito: telefone e responsável não deixam espaço (o segmento está nos dados do contato)
                 )}
               >
                 {segmentLabel(c)}
               </span>
-              {c.assignee && !closed && <AssigneeChip name={c.assignee.name} mine={mine} className="max-w-[9rem]" />}
+              {c.assignee && !closed && <AssigneeChip name={c.assignee.name} mine={mine} className="max-w-[9rem] shrink-0" />}
               {!!c.participants?.length && !closed && (
                 <span title={`Também no atendimento: ${c.participants.map((p) => p.name).join(", ")}`} className="max-w-[10rem] shrink-0 truncate text-[11px] text-muted">
                   + {c.participants.map((p) => (p.id === actions.me.id ? "você" : p.name.trim().split(/\s+/)[0])).join(", ")}

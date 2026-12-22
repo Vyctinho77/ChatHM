@@ -6,6 +6,7 @@ import { useMe } from "@/features/auth/api";
 import { pendingFiles, type Capabilities } from "./store.types";
 import { tagsKey } from "@/features/tags/api";
 import type { Conversation, Message, SearchResult, TagInfo } from "./types";
+import { setCloseNotice } from "./closeNotice";
 import { playSentSound } from "@/lib/sounds";
 
 export const capabilities: Capabilities = {
@@ -110,8 +111,19 @@ export function useConversationActions() {
           .forEach((c) => markRead(c.id));
       },
       close(id: string) {
+        const conversation = list().find((x) => x.id === id);
         patchConv(id, (x) => ({ ...x, status: "closed" }));
-        post(`/conversations/${id}/close`).catch(resync);
+        const done = post<void>(`/conversations/${id}/close`);
+        done.catch(resync);
+        if (conversation) setCloseNotice({ conversation, done });
+      },
+      /** Desfaz o encerramento: mesma conversa e responsável; o adiamento, que o servidor apaga ao encerrar, é refeito. */
+      async reopen(c: Conversation) {
+        await post(`/conversations/${c.id}/reopen`);
+        if (c.snoozedUntil && Date.parse(c.snoozedUntil) > Date.now()) {
+          await post(`/conversations/${c.id}/snooze`, { until: c.snoozedUntil }).catch(() => undefined);
+        }
+        await resync();
       },
       transfer(id: string, person: { id: string; name: string }) {
         patchConv(id, (x) => ({ ...x, status: "in_progress", assignee: { id: person.id, name: person.name } }));
