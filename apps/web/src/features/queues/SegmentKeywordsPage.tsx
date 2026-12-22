@@ -26,7 +26,7 @@ export function SegmentKeywordsPage() {
     return (
       <Page>
         <PageHeader title="Palavras-chave" onBack={back} />
-        <p className="p-8 text-center text-[13px] text-muted">
+        <p className="p-8 text-center text-[0.8125rem] text-muted">
           {segment ? "Só o administrador ou a equipe desta fila pode mexer nas palavras-chave." : "Fila não encontrada."}
         </p>
       </Page>
@@ -36,7 +36,7 @@ export function SegmentKeywordsPage() {
     <Page>
       <PageHeader title={segment.name} onBack={back} />
       <PageBody>
-        <p className="px-4 pt-4 text-[13px] text-muted">
+        <p className="px-4 pt-4 text-[0.8125rem] text-muted">
           {segment.autoInclude
             ? "Quando o cliente falar deste assunto numa conversa já em atendimento por outra pessoa, a equipe entra como participante e vê a conversa em Minhas."
             : "A chamada automática da equipe em conversas em andamento está desligada para esta fila (o administrador decide)."}

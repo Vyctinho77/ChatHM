@@ -73,7 +73,7 @@ export function McpHelp({ userId }: { userId: string }) {
           { title: "Teste no seu assistente", text: "Peça um resumo de uma conversa ou uma consulta à fila. As regras de envio ficam na aba Regras." },
         ].map((step, index) => <li key={step.title} className="flex items-start gap-3">
           <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand/15 text-xs font-semibold text-brand-ink">{index + 1}</span>
-          <div><h3 className="text-[13px] font-medium">{step.title}</h3><p className="mt-1 text-xs leading-relaxed text-muted">{step.text}</p></div>
+          <div><h3 className="text-[0.8125rem] font-medium">{step.title}</h3><p className="mt-1 text-xs leading-relaxed text-muted">{step.text}</p></div>
         </li>)}
       </ol>
       <div className="mt-4 rounded-xl bg-elevated p-3">

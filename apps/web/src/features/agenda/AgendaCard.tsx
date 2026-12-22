@@ -48,7 +48,7 @@ function Header({ title, kind, onClose }: { title: string; kind?: AgendaKind; on
   return (
     <header className="flex items-center gap-2 px-4 pb-1 pt-3">
       {kind && <span className={cn("size-2 rounded-full", kindDot(kind))} />}
-      <span className="text-[12px] font-medium text-muted">{title}</span>
+      <span className="text-[0.75rem] font-medium text-muted">{title}</span>
       <IconButton label="Fechar" className="-mr-2 ml-auto size-7" onClick={onClose}>
         <X className="size-4" />
       </IconButton>
@@ -60,14 +60,14 @@ function Empty({ onClose }: { onClose: () => void }) {
   return (
     <div>
       <Header title="Item" onClose={onClose} />
-      <p className="px-4 pb-5 text-[13px] text-muted">Este item não existe mais.</p>
+      <p className="px-4 pb-5 text-[0.8125rem] text-muted">Este item não existe mais.</p>
     </div>
   );
 }
 
 function Row({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-2.5 text-[13px]">
+    <div className="flex items-start gap-2.5 text-[0.8125rem]">
       <span className="mt-0.5 text-muted [&>svg]:size-4">{icon}</span>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
@@ -85,7 +85,7 @@ function ItemView({ item, onView, onClose }: Props & { item: AgendaItem }) {
       <Header title={kindLabel[item.kind]} kind={item.kind} onClose={onClose} />
       <div className="flex flex-col gap-3 px-4 pb-4">
         {(toggle.error || remove.error) && <Alert>{errorMessage(toggle.error ?? remove.error)}</Alert>}
-        <h2 className={cn("text-[16px] font-semibold leading-snug", item.done && "text-muted line-through")}>{item.title}</h2>
+        <h2 className={cn("text-[1rem] font-semibold leading-snug", item.done && "text-muted line-through")}>{item.title}</h2>
         <Row icon={<CalendarDays />}>
           {cap(longDate(item.date))}
           {item.time && (
@@ -108,10 +108,10 @@ function ItemView({ item, onView, onClose }: Props & { item: AgendaItem }) {
             </button>
           </Row>
         )}
-        {item.note && <p className="whitespace-pre-wrap rounded-lg bg-hover px-3 py-2 text-[13px] leading-snug">{item.note}</p>}
+        {item.note && <p className="whitespace-pre-wrap rounded-lg bg-hover px-3 py-2 text-[0.8125rem] leading-snug">{item.note}</p>}
 
         {confirming ? (
-          <div className="flex items-center gap-2 pt-1 text-[13px]">
+          <div className="flex items-center gap-2 pt-1 text-[0.8125rem]">
             <span className="mr-auto">Excluir este item?</span>
             <Button variant="secondary" onClick={() => setConfirming(false)}>
               Não
@@ -144,7 +144,7 @@ function DayView({ date, items, teamNames, onView, onClose }: Props & { date: st
     <div>
       <Header title={cap(longDate(date))} onClose={onClose} />
       <ul className="pb-1">
-        {list.length === 0 && <li className="px-4 pb-3 pt-1 text-[13px] text-muted">Nada agendado neste dia.</li>}
+        {list.length === 0 && <li className="px-4 pb-3 pt-1 text-[0.8125rem] text-muted">Nada agendado neste dia.</li>}
         {list.map((i) => (
           <li key={i.id}>
             <button
@@ -153,8 +153,8 @@ function DayView({ date, items, teamNames, onView, onClose }: Props & { date: st
               className="flex w-full items-center gap-2.5 px-4 py-2 text-left hover:bg-hover"
             >
               <span className={cn("size-2 shrink-0 rounded-full", kindDot(i.kind))} />
-              <span className="w-11 shrink-0 text-[12px] tabular-nums text-muted">{i.time ?? "dia todo"}</span>
-              <span className={cn("min-w-0 flex-1 truncate text-[14.2px]", i.done && "text-muted line-through")}>{i.title}</span>
+              <span className="w-11 shrink-0 text-[0.75rem] tabular-nums text-muted">{i.time ?? "dia todo"}</span>
+              <span className={cn("min-w-0 flex-1 truncate text-[0.8875rem]", i.done && "text-muted line-through")}>{i.title}</span>
             </button>
           </li>
         ))}
@@ -164,7 +164,7 @@ function DayView({ date, items, teamNames, onView, onClose }: Props & { date: st
           type="button"
           disabled={teamNames.length === 0}
           onClick={() => onView({ type: "form", date })}
-          className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[14.2px] font-medium text-brand-ink hover:bg-hover"
+          className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[0.8875rem] font-medium text-brand-ink hover:bg-hover"
         >
           <Plus className="size-4" /> Novo neste dia
         </button>
@@ -174,7 +174,7 @@ function DayView({ date, items, teamNames, onView, onClose }: Props & { date: st
 }
 
 const fieldCls =
-  "w-full min-w-0 rounded-xl border border-line/60 bg-app/50 px-3 text-[13px] text-fg outline-none transition-colors placeholder:text-muted/70 hover:border-line focus:border-brand focus:ring-2 focus:ring-brand/15";
+  "w-full min-w-0 rounded-xl border border-line/60 bg-app/50 px-3 text-[0.8125rem] text-fg outline-none transition-colors placeholder:text-muted/70 hover:border-line focus:border-brand focus:ring-2 focus:ring-brand/15";
 const labelCls = "flex min-w-0 flex-col gap-2 text-xs font-medium text-muted";
 
 function AgendaField({ label, error, className, ...input }: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string }) {
@@ -280,7 +280,7 @@ function FormView({
           {errors.team && <span id={`${formId}-team-error`} className="text-xs font-normal text-danger">{errors.team}</span>}
         </label>
         <label className={labelCls}>
-          <span className="flex items-center gap-1.5">Cliente <span className="text-[10px] font-normal text-muted/70">opcional</span></span>
+          <span className="flex items-center gap-1.5">Cliente <span className="text-[0.625rem] font-normal text-muted/70">opcional</span></span>
           <span className="relative">
           <select className={cn(fieldCls, "h-10 appearance-none pr-9 font-normal")} value={contact} onChange={(e) => setContact(e.target.value)}>
             <option value="">Selecionar cliente</option>
@@ -294,7 +294,7 @@ function FormView({
           </span>
         </label>
         <label className={labelCls}>
-          <span className="flex items-center gap-1.5">Observação <span className="text-[10px] font-normal text-muted/70">opcional</span></span>
+          <span className="flex items-center gap-1.5">Observação <span className="text-[0.625rem] font-normal text-muted/70">opcional</span></span>
           <textarea
             rows={2}
             placeholder="Adicionar detalhes…"

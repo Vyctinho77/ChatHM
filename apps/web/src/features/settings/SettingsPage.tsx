@@ -157,7 +157,7 @@ function RecoveryCodes() {
     <Card title="Códigos de recuperação" info="Cada código entra uma única vez se você perder o celular. Gerar novos códigos invalida os anteriores; guarde-os em lugar seguro.">
       {error && <Alert>{error}</Alert>}
       {codes && (
-        <ul className="mb-3 grid grid-cols-2 gap-x-6 gap-y-1.5 font-mono text-[13px]">
+        <ul className="mb-3 grid grid-cols-2 gap-x-6 gap-y-1.5 font-mono text-[0.8125rem]">
           {codes.map((c) => (
             <li key={c}>{c}</li>
           ))}

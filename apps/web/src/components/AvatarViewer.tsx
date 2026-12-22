@@ -28,7 +28,7 @@ export function AvatarViewer({ name, src, onClose }: { name: string; src: string
     >
       <header className="flex h-16 shrink-0 items-center gap-3 px-4" onClick={(e) => e.stopPropagation()}>
         <Avatar name={name} src={src} size="md" />
-        <p className="min-w-0 flex-1 truncate text-[15px] font-medium">{name}</p>
+        <p className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium">{name}</p>
         <button
           ref={closeRef}
           type="button"

@@ -21,7 +21,7 @@ export function AutomationOptOut({ contactId }: { contactId: string }) {
     <section className="border-b border-line px-5 py-4">
       <label className="flex cursor-pointer items-center justify-between gap-4">
         <span className="min-w-0">
-          <span className="block text-[13px] font-medium">Não enviar avisos automáticos</span>
+          <span className="block text-[0.8125rem] font-medium">Não enviar avisos automáticos</span>
           <span className="mt-0.5 block text-xs text-muted">
             {data.optOut ? "A IA não inclui este cliente em envios automáticos." : "A IA pode propor avisos (DAS, cobrança, prazos) a este cliente."}
           </span>

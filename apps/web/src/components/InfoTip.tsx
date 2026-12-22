@@ -115,7 +115,7 @@ export function InfoTip({
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, width: pos?.width ?? WIDTH, visibility: pos ? "visible" : "hidden" }}
             className="fixed z-[70] max-h-[min(24rem,calc(100dvh-1.5rem))] overflow-y-auto rounded-xl border border-line bg-panel p-4 text-fg shadow-xl outline-none"
           >
-            <p className="text-[13px] font-semibold">{title}</p>
+            <p className="text-[0.8125rem] font-semibold">{title}</p>
             <div className="mt-1.5 space-y-2 text-xs leading-relaxed text-muted [&_code]:rounded [&_code]:bg-elevated [&_code]:px-1 [&_strong]:font-medium [&_strong]:text-fg">{children}</div>
           </div>,
           host,

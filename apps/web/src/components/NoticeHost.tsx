@@ -10,7 +10,7 @@ export function NoticeHost() {
   return (
     <div role="region" aria-label="Avisos" className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2">
       {notices.map((n) => (
-        <div key={n.id} role="status" className="pointer-events-auto flex items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-3 text-[13px] shadow-xl">
+        <div key={n.id} role="status" className="pointer-events-auto flex items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-3 text-[0.8125rem] shadow-xl">
           <span className="min-w-0 flex-1">
             {n.text}
             {n.link && (

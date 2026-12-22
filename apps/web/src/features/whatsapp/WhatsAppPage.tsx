@@ -34,7 +34,7 @@ export function WhatsAppPage() {
     <Page>
       <PageHeader title="Conexão WhatsApp" />
       <div className="mx-auto flex max-w-2xl flex-col px-4 py-5">
-        <p className="mb-5 text-[13px] text-muted">
+        <p className="mb-5 text-[0.8125rem] text-muted">
           Conecte o número do escritório lendo o QR Code no celular. As mensagens recebidas entram em Conversas.
         </p>
 
@@ -64,7 +64,7 @@ export function WhatsAppPage() {
 
                   {conn.state === "disconnected" && (
                     <>
-                      <p className="text-[13px] text-muted">
+                      <p className="text-[0.8125rem] text-muted">
                         Nenhum número conectado. Ao conectar, um QR Code temporário aparece aqui.
                       </p>
                       <Button className="w-fit" loading={connect.isPending} onClick={() => connect.mutate()}>
@@ -100,13 +100,13 @@ export function WhatsAppPage() {
                                 transition={{ ease: "linear", duration: 0.5 }}
                               />
                             </div>
-                            <p className="mt-1 text-center text-[11px] text-muted tabular-nums">
+                            <p className="mt-1 text-center text-[0.6875rem] text-muted tabular-nums">
                               Atualiza em {secondsLeft}s
                             </p>
                           </div>
                         )}
                       </div>
-                      <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[13px]">
+                      <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[0.8125rem]">
                         <li>Abra o WhatsApp no celular do escritório.</li>
                         <li>
                           Toque em <strong>Mais opções</strong> (Android) ou <strong>Configurações</strong> (iPhone).
@@ -130,7 +130,7 @@ export function WhatsAppPage() {
                   {conn.state === "connected" && (
                     <>
                       <p className="text-sm text-muted" role="status">{conn.preparing ? "WhatsApp conectado. Preparando mensagens e sincronização…" : "WhatsApp conectado. Pronto para receber mensagens."}</p>
-                      <div className="text-[13px]" role="status" aria-live="polite">
+                      <div className="text-[0.8125rem]" role="status" aria-live="polite">
                         <p className="font-medium">{conn.sync?.state === "syncing" ? "Importando dados do WhatsApp…" : conn.sync?.messages ? "Histórico recebido" : conn.sync?.contacts ? "Contatos sincronizados · aguardando mensagens" : "Aguardando o histórico do WhatsApp…"}</p>
                         {conn.sync && <p className="mt-1 text-muted">{conn.sync.messages} mensagens importadas · {conn.sync.contacts} registros de contato processados</p>}
                         {conn.sync?.state === "partial" && <p className="mt-1 text-danger">Não foi possível importar {conn.sync.failed} registros.</p>}
@@ -138,7 +138,7 @@ export function WhatsAppPage() {
                         {!conn.simulator && <p className="mt-2 text-xs text-muted">{conn.historyRequest === "requesting" ? "Solicitando histórico automaticamente…" : conn.historyRequest === "failed" ? "Não foi possível solicitar o histórico automaticamente. Tente novamente." : "O histórico é solicitado automaticamente após a conexão. Mantenha o WhatsApp conectado à internet no celular."}</p>}
                         {!conn.simulator && (
                           <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <select aria-label="Período do histórico" value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-9 rounded-lg border border-line bg-elevated px-2 text-[13px]">
+                            <select aria-label="Período do histórico" value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-9 rounded-lg border border-line bg-elevated px-2 text-[0.8125rem]">
                               {[30, 90, 180, 365].map((d) => <option key={d} value={d}>Últimos {d} dias</option>)}
                             </select>
                             <Button variant="ghost" disabled={conn.preparing} loading={history.isPending || conn.historyRequest === "requesting"} onClick={() => history.mutate(days)}>Buscar histórico e PDFs antigos</Button>
@@ -187,7 +187,7 @@ export function WhatsAppPage() {
           </section>
         )}
 
-        <div className="flex gap-3 py-4 text-[12.5px] text-muted">
+        <div className="flex gap-3 py-4 text-[0.78125rem] text-muted">
           <ShieldAlert className="mt-0.5 size-4 shrink-0" />
           <p>
             A conexão usa o protocolo do WhatsApp Web (não oficial) e pode ficar instável ou sofrer restrições do
@@ -200,7 +200,7 @@ export function WhatsAppPage() {
       </div>
 
       <Modal open={confirming} onClose={() => setConfirming(false)} title="Desconectar WhatsApp">
-        <p className="flex gap-2 text-[13px]">
+        <p className="flex gap-2 text-[0.8125rem]">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />O aparelho será desvinculado e o ChatHM
           deixará de receber mensagens até uma nova conexão por QR Code.
         </p>
@@ -233,7 +233,7 @@ function Simulator() {
   }
   return (
     <section className="border-t border-line py-6">
-      <h2 className="flex items-center gap-2 text-[14.2px] font-semibold">
+      <h2 className="flex items-center gap-2 text-[0.8875rem] font-semibold">
         <MessageSquarePlus className="size-4 text-muted" /> Testar uma conversa
       </h2>
       <p className="mt-1 text-xs text-muted">Envie uma mensagem fictícia para ver como ela aparece em Conversas.</p>
@@ -263,12 +263,12 @@ function Simulator() {
             <Send className="size-4" /> Enviar teste
           </Button>
           <Button type="button" variant="ghost" loading={typing.isPending} disabled={!form.phone.replace(/\D/g, "")} onClick={() => typing.mutate(form.phone)}>Testar digitando</Button>
-          {sim.isSuccess && <span className="text-[12px] text-muted">Entregue. Veja em Conversas.</span>}
-          {sim.error && <span className="text-[12px] text-danger">{errorMessage(sim.error)}</span>}
+          {sim.isSuccess && <span className="text-[0.75rem] text-muted">Entregue. Veja em Conversas.</span>}
+          {sim.error && <span className="text-[0.75rem] text-danger">{errorMessage(sim.error)}</span>}
         </div>
         {typing.isSuccess && <p role="status" className="text-xs text-muted">Indicador enviado por 10 segundos. Veja a conversa desse contato na lista; envie uma mensagem de teste primeiro se ela ainda não existir.</p>}
         {typing.error && <p role="alert" className="text-xs text-danger">{errorMessage(typing.error)}</p>}
-        <p className="text-[11px] text-muted">Disponível apenas no ambiente de desenvolvimento.</p>
+        <p className="text-[0.6875rem] text-muted">Disponível apenas no ambiente de desenvolvimento.</p>
       </form>
     </section>
   );

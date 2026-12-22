@@ -26,7 +26,7 @@ export function QuickReactions({ current, onPick, onMore }: { current?: string; 
           onClick={() => onPick(e)}
           aria-label={`Reagir com ${e}`}
           aria-pressed={current === e}
-          className={cn("flex size-9 items-center justify-center rounded-full text-[22px] leading-none transition-transform hover:scale-125 hover:bg-hover", current === e && "bg-hover")}
+          className={cn("flex size-9 items-center justify-center rounded-full text-[1.375rem] leading-none transition-transform hover:scale-125 hover:bg-hover", current === e && "bg-hover")}
         >
           <Emoji char={e} />
         </button>
@@ -51,7 +51,7 @@ const TAB_ICONS: Record<string, IconComponent> = {
 
 const Cell = memo(function Cell({ char, label, onPick }: { char: string; label: string; onPick: (c: string) => void }) {
   return (
-    <button type="button" onClick={() => onPick(char)} title={label} aria-label={label} className="flex size-9 items-center justify-center rounded-lg text-[24px] leading-none hover:bg-hover">
+    <button type="button" onClick={() => onPick(char)} title={label} aria-label={label} className="flex size-9 items-center justify-center rounded-lg text-[1.5rem] leading-none hover:bg-hover">
       <span className={EMOJI_FONT}>{char}</span>
     </button>
   );
@@ -186,13 +186,13 @@ export function ReactionChips({ reactions, onToggle, className }: { reactions: R
           aria-pressed={r.mine}
           className={cn(
             // Sem contorno (nem verde): a pílula é só o fundo do tema (claro ou escuro) com uma sombra leve; a minha fica um tom mais forte.
-            "inline-flex h-[22px] items-center gap-0.5 rounded-full px-1.5 text-[13px] leading-none text-fg shadow-sm shadow-black/15",
+            "inline-flex h-[1.375rem] items-center gap-0.5 rounded-full px-1.5 text-[0.8125rem] leading-none text-fg shadow-sm shadow-black/15",
             r.mine ? "bg-hover" : "bg-panel",
             onToggle ? "cursor-pointer hover:bg-hover" : "cursor-default",
           )}
         >
           <span className={EMOJI_FONT}>{r.emoji}</span>
-          {r.count > 1 && <span className="text-[11px] tabular-nums text-muted">{r.count}</span>}
+          {r.count > 1 && <span className="text-[0.6875rem] tabular-nums text-muted">{r.count}</span>}
         </button>
       ))}
     </div>

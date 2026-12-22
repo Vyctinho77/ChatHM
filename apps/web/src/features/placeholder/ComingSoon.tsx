@@ -17,7 +17,7 @@ export function ComingSoon({
         <Icon className="size-8 text-muted" />
       </span>
       <h1 className="text-lg font-semibold">{title}</h1>
-      <p className="max-w-md text-[13px] text-muted">{description}</p>
+      <p className="max-w-md text-[0.8125rem] text-muted">{description}</p>
       <span className="rounded-full border border-line px-3 py-1 text-xs text-muted">{phase}</span>
     </div>
   );

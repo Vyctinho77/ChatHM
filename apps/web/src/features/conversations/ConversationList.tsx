@@ -18,7 +18,7 @@ import { NewConversationModal } from "./NewConversation";
 import { MessagePreview } from "./preview";
 import { SearchResults } from "./SearchResults";
 import { useContactOpener, useConversationActions, useConversations, useMessageSearch, useSegmentOptions } from "./store";
-import { waiting } from "./waiting";
+import { waiting, type WaitLevel } from "./waiting";
 import { Ticks } from "./Ticks";
 import { TransferMenu } from "./TransferMenu";
 import { countsByTab, filterConversations, filterParam, parseFilter, type ConversationFilter as Filter } from "./conversationFilter";
@@ -188,9 +188,9 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Pesquisar conversas"
             aria-label="Pesquisar conversas"
-            className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted"
+            className="min-w-0 flex-1 bg-transparent text-[0.8125rem] outline-none placeholder:text-muted"
           />
-          <kbd className="hidden rounded border border-line px-1 font-sans text-[10px] text-muted sm:block">
+          <kbd className="hidden rounded border border-line px-1 font-sans text-[0.625rem] text-muted sm:block">
             Ctrl + K
           </kbd>
         </label>
@@ -205,19 +205,19 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
             aria-label={isPending ? c.label : `${c.label}: ${contactCountLabel(tabCounts[c.key].contacts)}${tabCounts[c.key].unread ? `, ${tabCounts[c.key].unread} com mensagens não lidas` : ""}`}
             onClick={() => setFilter(c.key)}
             className={cn(
-              "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-1.5 text-xs transition-colors",
+              "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-[5px] text-xs transition-colors",
               filter === c.key ? "font-semibold text-brand-ink" : "text-muted hover:bg-hover hover:text-fg",
             )}
           >
             {c.label}
-            {!isPending && c.showCount && tabCounts[c.key].contacts > 0 && <span aria-hidden="true" title={contactCountLabel(tabCounts[c.key].contacts)} className="text-[10px] tabular-nums text-muted">{tabCounts[c.key].contacts}</span>}
+            {!isPending && c.showCount && tabCounts[c.key].contacts > 0 && <span aria-hidden="true" title={contactCountLabel(tabCounts[c.key].contacts)} className="text-[0.625rem] tabular-nums text-muted">{tabCounts[c.key].contacts}</span>}
             {!isPending && tabCounts[c.key].unread > 0 && <span aria-hidden="true" title={`${contactCountLabel(tabCounts[c.key].unread)} com mensagens novas`} className="size-1.5 shrink-0 rounded-full bg-unread" />}
           </button>
         ))}
       </div>
 
       {segment && (
-        <div className="px-4 pb-2 text-[11.5px] text-muted">
+        <div className="px-4 pb-2 text-[0.71875rem] text-muted">
           Segmento: <span className="font-medium text-fg">{segmentOptions.find((o) => o.key === segment)?.name ?? segment}</span>{" "}
           <button className="text-brand-ink hover:underline" onClick={() => setSegment(null)}>
             limpar
@@ -239,7 +239,7 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
               key={c.id}
               c={c}
               waitLabel={wait?.label}
-              waitLate={wait?.late}
+              waitLevel={wait?.level}
               myId={actions.me.id}
               selected={c.id === selectedId}
               showReminder={filter === "mine" && c.assignee?.id === actions.me.id}
@@ -281,10 +281,17 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
   );
 }
 
+/** Cor da espera: cinza (recente), amarela (15 min) e vermelha (3 h). */
+const waitColors: Record<WaitLevel, string> = {
+  recent: "text-muted",
+  attention: "font-medium text-amber-700 dark:text-amber-300",
+  late: "font-semibold text-red-700 dark:text-red-400",
+};
+
 const ConversationRow = memo(function ConversationRow({
   c,
   waitLabel,
-  waitLate,
+  waitLevel,
   myId,
   selected,
   onSelect,
@@ -297,7 +304,7 @@ const ConversationRow = memo(function ConversationRow({
   c: Conversation;
   /** Texto pronto (e não a hora) para a linha só redesenhar quando ele muda. */
   waitLabel?: string;
-  waitLate?: boolean;
+  waitLevel?: WaitLevel;
   myId: string;
   selected: boolean;
   onSelect: (id: string) => void;
@@ -335,24 +342,24 @@ const ConversationRow = memo(function ConversationRow({
         <div className="relative min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
-              <span className="truncate text-[14.2px] font-medium">{c.contact.name}</span>
-              {c.tags[0] && <span title={c.tags[0]} className="max-w-[45%] shrink-0 truncate rounded-full border border-line px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide text-fg/75">{c.tags[0]}</span>}
-              {c.tags.length > 1 && <span title={c.tags.slice(1).join(", ")} aria-label={`Outras etiquetas: ${c.tags.slice(1).join(", ")}`} className="shrink-0 text-[10px] font-medium text-muted">+{c.tags.length - 1}</span>}
+              <span className="truncate text-[0.8875rem] font-medium">{c.contact.name}</span>
+              {c.tags[0] && <span title={c.tags[0]} className="max-w-[45%] shrink-0 truncate rounded-full border border-line px-1.5 py-px text-[0.59375rem] font-semibold uppercase tracking-wide text-fg/75">{c.tags[0]}</span>}
+              {c.tags.length > 1 && <span title={c.tags.slice(1).join(", ")} aria-label={`Outras etiquetas: ${c.tags.slice(1).join(", ")}`} className="shrink-0 text-[0.625rem] font-medium text-muted">+{c.tags.length - 1}</span>}
             </div>
             {last && (
-              <span className={cn("ml-auto shrink-0 text-[11px] tabular-nums", unread ? "font-semibold text-brand-ink" : "text-muted")}>
+              <span className={cn("ml-auto shrink-0 text-[0.6875rem] tabular-nums", unread ? "font-semibold text-brand-ink" : "text-muted")}>
                 {formatListTime(last.sentAt)}
               </span>
             )}
           </div>
-          <div className="mt-px flex items-center gap-1 text-[12.5px] text-muted">
+          <div className="mt-px flex items-center gap-1 text-[0.78125rem] text-muted">
             {!typing && last?.direction === "out" && !last.deleted && <Ticks status={last.status} />}
             <span className="flex min-w-0 items-center gap-1">
               {typing ? <TypingIndicator /> : last ? <MessagePreview m={last} /> : <span className="italic">Nova conversa — escreva a primeira mensagem</span>}
             </span>
             {/* Embaixo da hora: quem está atendendo (nomes grandes de cliente não escondem o responsável). */}
             {c.assignee && c.status !== "closed" && (
-              <span className="ml-auto max-w-[42%] shrink-0 truncate text-[11px]" title={c.assignee.id === myId ? "Você está atendendo" : `Atendendo: ${c.assignee.name}`}>
+              <span className="ml-auto max-w-[42%] shrink-0 truncate text-[0.6875rem]" title={c.assignee.id === myId ? "Você está atendendo" : `Atendendo: ${c.assignee.name}`}>
                 <span className="sr-only">Atendendo: </span>
                 {/* Cada nome na cor da pessoa (definida em Equipe), só o texto, sem balão. */}
                 {c.assignee.id === myId ? (
@@ -387,7 +394,7 @@ const ConversationRow = memo(function ConversationRow({
             {team && (
               <span
                 title={team.mentions > 0 ? "A equipe chamou você nesta conversa" : "Mensagens novas da equipe nesta conversa"}
-                className={cn("inline-flex items-center gap-0.5 rounded-full bg-unread/15 px-1.5 text-[10.5px] font-semibold leading-4 text-unread", !unread && (!c.assignee || c.status === "closed") && "ml-auto")}
+                className={cn("inline-flex items-center gap-0.5 rounded-full bg-unread/15 px-1.5 text-[0.65625rem] font-semibold leading-4 text-unread", !unread && (!c.assignee || c.status === "closed") && "ml-auto")}
               >
                 <MessagesSquare className="size-3" aria-hidden />
                 {badgeText(team.unread, team.mentions)}
@@ -397,24 +404,24 @@ const ConversationRow = memo(function ConversationRow({
           {c.status === "closed" && (
             <div className="mt-1 flex flex-wrap gap-1">
               {c.status === "closed" && (
-                <span className="rounded-full bg-hover px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide text-muted">
+                <span className="rounded-full bg-hover px-1.5 py-px text-[0.59375rem] font-semibold uppercase tracking-wide text-muted">
                   Encerrada
                 </span>
               )}
             </div>
           )}
           {waitLabel && (
-            <p className={cn("mt-1 flex items-center gap-1 text-[11px]", waitLate ? "font-medium text-amber-700 dark:text-amber-300" : "text-muted")}>
+            <p className={cn("mt-1 flex items-center gap-1 text-[0.6875rem]", waitColors[waitLevel ?? "recent"])}>
               <Clock3 className="size-3 shrink-0" aria-hidden />
               {waitLabel}
             </p>
           )}
-          {c.snoozedUntil && <p className="mt-1 flex items-center gap-1 text-[11px] text-muted"><Clock3 className="size-3 shrink-0" />Retorna {new Date(c.snoozedUntil).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>}
+          {c.snoozedUntil && <p className="mt-1 flex items-center gap-1 text-[0.6875rem] text-muted"><Clock3 className="size-3 shrink-0" />Retorna {new Date(c.snoozedUntil).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>}
         </div>
       </button>
       {showReminder && <div className="-mt-1 pb-2.5 pl-14 pr-2.5">
-        <button type="button" disabled={!reminderReady} onClick={() => onEditReminder(c)} aria-label={`${reminder ? "Editar" : "Adicionar"} lembrete de ${c.contact.name}`} title={reminder?.text} className={cn("flex w-full items-start gap-1.5 rounded-md px-2 py-1.5 text-left text-xs leading-[17px] transition-colors disabled:opacity-50", reminder ? reminderColors[reminder.color].style : "text-muted hover:bg-hover hover:text-fg")}>
-          <StickyNote className="mt-0.5 size-[13px] shrink-0" />
+        <button type="button" disabled={!reminderReady} onClick={() => onEditReminder(c)} aria-label={`${reminder ? "Editar" : "Adicionar"} lembrete de ${c.contact.name}`} title={reminder?.text} className={cn("flex w-full items-start gap-1.5 rounded-md px-2 py-1.5 text-left text-xs leading-[1.0625rem] transition-colors disabled:opacity-50", reminder ? reminderColors[reminder.color].style : "text-muted hover:bg-hover hover:text-fg")}>
+          <StickyNote className="mt-0.5 size-[0.8125rem] shrink-0" />
           <span className="min-w-0 break-words line-clamp-2">{reminder?.text ?? (reminderReady ? "Adicionar lembrete" : "Carregando lembrete…")}</span>
         </button>
       </div>}

@@ -41,8 +41,8 @@ export function ShareConversationDialog({ onShare, onClose }: { onShare: (conver
             >
               <Avatar name={c.contact.name} src={c.contact.avatarUrl} group={c.contact.kind === "group"} size="sm" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium">{title(c)}</span>
-                <span className="block truncate text-[11.5px] text-muted">{title(c) !== c.contact.name && c.contact.name ? `${c.contact.name} · ` : ""}{statusText(c)} · {segmentLabel(c)}</span>
+                <span className="block truncate text-[0.8125rem] font-medium">{title(c)}</span>
+                <span className="block truncate text-[0.71875rem] text-muted">{title(c) !== c.contact.name && c.contact.name ? `${c.contact.name} · ` : ""}{statusText(c)} · {segmentLabel(c)}</span>
               </span>
             </button>
           </li>

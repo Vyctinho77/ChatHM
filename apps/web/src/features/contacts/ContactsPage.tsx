@@ -49,7 +49,7 @@ export function ContactsPage() {
             <span className="sr-only whitespace-nowrap text-xs text-muted sm:not-sr-only" aria-live="polite">
               {term ? `${visible.length} de ${inTab.length}` : inTab.length} {tab === "group" ? "grupos" : "contatos"}
             </span>
-          <label className="flex h-9 w-[min(52vw,24rem)] items-center gap-2 rounded-lg border border-line bg-elevated px-3 text-[13px] focus-within:border-accent sm:w-80 lg:w-96">
+          <label className="flex h-9 w-[min(52vw,24rem)] items-center gap-2 rounded-lg border border-line bg-elevated px-3 text-[0.8125rem] focus-within:border-accent sm:w-80 lg:w-96">
             <Search className="size-4 shrink-0 text-muted" aria-hidden="true" />
             <input
               aria-label="Buscar clientes"

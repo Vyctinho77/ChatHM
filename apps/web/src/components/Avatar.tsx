@@ -16,9 +16,9 @@ function colorFor(seed: string) {
 }
 
 const sizes = {
-  sm: "size-7 text-[10.5px]",
+  sm: "size-7 text-[0.65625rem]",
   list: "size-9 text-xs", // lista de conversas
-  md: "size-10 text-[13px]",
+  md: "size-10 text-[0.8125rem]",
   lg: "size-20 text-2xl",
 } as const;
 

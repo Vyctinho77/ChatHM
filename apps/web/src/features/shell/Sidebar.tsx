@@ -18,14 +18,14 @@ function Item({ item, extra, onNavigate, description }: { item: NavItem; extra?:
       title={description}
       className={({ isActive }) =>
         cn(
-          "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
+          "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[0.8125rem] transition-colors",
           isActive ? "bg-accent font-medium text-accent-fg" : "text-fg/85 hover:bg-hover",
         )
       }
     >
       {({ isActive }) => (
         <>
-          <Icon className={cn("size-[18px] shrink-0", isActive ? "text-accent-fg" : "text-muted")} />
+          <Icon className={cn("size-[1.125rem] shrink-0", isActive ? "text-accent-fg" : "text-muted")} />
           <span className="truncate">{item.label}</span>
           {extra && <span className="ml-auto">{extra}</span>}
         </>
@@ -68,7 +68,7 @@ export function Sidebar({ me, onNavigate }: { me: Me; onNavigate?: () => void })
             onNavigate={onNavigate}
             extra={
               item.to === "/whatsapp" ? (
-                <span className="flex items-center gap-1.5 text-[11px] text-muted [[aria-current=page]_&]:text-accent-fg">
+                <span className="flex items-center gap-1.5 text-[0.6875rem] text-muted [[aria-current=page]_&]:text-accent-fg">
                   {!whatsappConnected && "Conectar"}
                   <span className={cn("size-2 rounded-full", whatsappConnected ? "bg-brand [[aria-current=page]_&]:bg-accent-fg" : "bg-danger [[aria-current=page]_&]:bg-red-700")} />
                 </span>

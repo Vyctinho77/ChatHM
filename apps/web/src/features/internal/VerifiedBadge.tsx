@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 export function VerifiedBadge({ label, className }: { label: string; className?: string }) {
   return (
     <span role="img" aria-label={label} title={label} className={cn("inline-flex shrink-0 cursor-default", className)}>
-      <svg viewBox="0 0 38 42" className="size-[15px]" aria-hidden="true" focusable="false">
+      <svg viewBox="0 0 38 42" className="size-[0.9375rem]" aria-hidden="true" focusable="false">
         <path
           fill="currentColor"
           fillRule="evenodd"

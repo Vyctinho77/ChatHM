@@ -100,18 +100,18 @@ export function ProfileSwitcher({ me, onSwitched }: { me: Me; onSwitched?: () =>
 
   return (
     <div className="border-b border-line px-3 py-3">
-      <p className="mb-2 text-[11px] font-medium text-muted">Perfis neste computador</p>
+      <p className="mb-2 text-[0.6875rem] font-medium text-muted">Perfis neste computador</p>
       <ul className="flex flex-wrap gap-x-2 gap-y-3">
-        <li className="w-[52px]">
+        <li className="w-[3.25rem]">
           <div className="flex flex-col items-center gap-1" title={`${current.name} (você)`}>
             <Avatar name={current.name} size="md" className="ring-2 ring-brand" />
-            <span className="w-full truncate text-center text-[10.5px] font-semibold leading-3">{firstName(current.name)}</span>
+            <span className="w-full truncate text-center text-[0.65625rem] font-semibold leading-3">{firstName(current.name)}</span>
           </div>
         </li>
         {others.map((p) => {
           const active = typeof target === "object" && target?.email === p.email;
           return (
-            <li key={p.email} className="group/profile relative w-[52px]">
+            <li key={p.email} className="group/profile relative w-[3.25rem]">
               <button
                 type="button"
                 onClick={() => void quickSwitch(p)}
@@ -122,7 +122,7 @@ export function ProfileSwitcher({ me, onSwitched }: { me: Me; onSwitched?: () =>
                 className="flex w-full flex-col items-center gap-1 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
                 <Avatar name={p.name} size="md" className={cn("transition-transform group-hover/profile:scale-105", active && "ring-2 ring-brand")} />
-                <span className="w-full truncate text-center text-[10.5px] leading-3 text-muted">{firstName(p.name)}</span>
+                <span className="w-full truncate text-center text-[0.65625rem] leading-3 text-muted">{firstName(p.name)}</span>
               </button>
               <button
                 type="button"
@@ -140,7 +140,7 @@ export function ProfileSwitcher({ me, onSwitched }: { me: Me; onSwitched?: () =>
             </li>
           );
         })}
-        <li className="w-[52px]">
+        <li className="w-[3.25rem]">
           <button
             type="button"
             onClick={() => pick("new")}
@@ -153,7 +153,7 @@ export function ProfileSwitcher({ me, onSwitched }: { me: Me; onSwitched?: () =>
             <span className={cn("flex size-10 items-center justify-center rounded-full border border-dashed border-line text-muted hover:bg-hover hover:text-fg", target === "new" && "border-brand text-fg")}>
               <Plus className="size-4" />
             </span>
-            <span className="text-[10.5px] leading-3 text-muted">Adicionar</span>
+            <span className="text-[0.65625rem] leading-3 text-muted">Adicionar</span>
           </button>
         </li>
       </ul>
@@ -174,7 +174,7 @@ export function ProfileSwitcher({ me, onSwitched }: { me: Me; onSwitched?: () =>
               if (v.length === 6) void submit(address, v);
             }}
           />
-          <p className="text-[11px] text-muted">{target === "new" ? "Código do autenticador de quem vai entrar." : `A sessão de ${firstName(target.name)} venceu: digite o código do autenticador dele(a).`}</p>
+          <p className="text-[0.6875rem] text-muted">{target === "new" ? "Código do autenticador de quem vai entrar." : `A sessão de ${firstName(target.name)} venceu: digite o código do autenticador dele(a).`}</p>
           {error && (
             <p role="alert" className="text-xs text-danger">
               {error}

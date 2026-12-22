@@ -76,7 +76,7 @@ export function QueuesPage() {
           </div>
         )}
         {!segments.isPending && !segments.isError && segments.data?.length === 0 && (
-          <p className="px-4 pt-6 text-[13px] text-muted">
+          <p className="px-4 pt-6 text-[0.8125rem] text-muted">
             Ainda não há segmentos: todas as conversas ficam na fila Não atribuídos.
             {isAdmin && " Crie os segmentos do escritório em Configurar filas (ícone de ajustes)."}
           </p>

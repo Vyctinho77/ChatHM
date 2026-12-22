@@ -307,7 +307,7 @@ export function Composer({
     return (
       <div className="flex shrink-0 items-center gap-2 px-3 pb-3 pt-2 sm:px-4">
         {leading}
-        <div className="min-w-0 flex-1 rounded-2xl bg-panel px-4 py-3 text-center text-[12.5px] text-muted shadow-sm">{disabledReason}</div>
+        <div className="min-w-0 flex-1 rounded-2xl bg-panel px-4 py-3 text-center text-[0.78125rem] text-muted shadow-sm">{disabledReason}</div>
       </div>
     );
   }
@@ -324,8 +324,8 @@ export function Composer({
         <div className="mb-1 flex items-start gap-2 rounded-2xl bg-panel px-3 py-2 shadow-sm">
           <span className="mt-0.5 text-brand-ink [&>svg]:size-4">{edit ? <Pencil /> : <Reply />}</span>
           <div className="min-w-0 flex-1 border-l-4 border-brand pl-2.5">
-            <p className="truncate text-[12px] font-semibold text-brand-ink">{edit ? "Editando mensagem" : `Respondendo a ${reply?.author}`}</p>
-            <p className="line-clamp-2 break-words text-[12.5px] text-muted">{edit ? edit.text : reply?.text}</p>
+            <p className="truncate text-[0.75rem] font-semibold text-brand-ink">{edit ? "Editando mensagem" : `Respondendo a ${reply?.author}`}</p>
+            <p className="line-clamp-2 break-words text-[0.78125rem] text-muted">{edit ? edit.text : reply?.text}</p>
           </div>
           <IconButton label={edit ? "Cancelar edição" : "Cancelar resposta"} onClick={edit ? onCancelEdit : onCancelReply} className="size-7 shrink-0">
             <X className="size-4" />
@@ -398,7 +398,7 @@ export function Composer({
           <input ref={hdInput} type="file" multiple accept="image/jpeg,image/png,image/webp" hidden onChange={onFile("image", true)} />
 
           <div className="relative mx-1 min-w-0 flex-1">
-          <SpellBackdrop text={text} unknown={spell.unknown} backdrop={spell.backdrop} className="px-2 py-2 text-[14.2px] leading-[19px]" />
+          <SpellBackdrop text={text} unknown={spell.unknown} backdrop={spell.backdrop} className="px-2 py-2 text-[0.8875rem] leading-[1.1875rem]" />
           <textarea
             ref={ta}
             rows={1}
@@ -415,7 +415,7 @@ export function Composer({
             onContextMenu={spell.onContextMenu}
             {...accent.attrs}
             spellCheck={false} // o sublinhado e o cartão de sugestões são do ChatHM (useSpellcheck); o do navegador ficaria duplicado
-            className="relative z-10 block max-h-40 min-h-9 w-full min-w-0 resize-none bg-transparent px-2 py-2 text-[14.2px] leading-[19px] outline-none placeholder:text-muted focus-visible:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="relative z-10 block max-h-40 min-h-9 w-full min-w-0 resize-none bg-transparent px-2 py-2 text-[0.8875rem] leading-[1.1875rem] outline-none placeholder:text-muted focus-visible:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           />
           {spell.card}
           </div>

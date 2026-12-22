@@ -11,7 +11,7 @@ import { DEMO } from "@/lib/env";
 import { useSegments } from "@/features/queues/api";
 import { STATE_LABEL, laneState, laneSummary, needsLiveConfirm, parseDomains, reasonLabel, validateLane, type Handoff, type Lane } from "./lanes";
 
-const inputClass = "h-10 min-w-0 rounded-xl border border-line/60 bg-app/50 px-3 text-[13px] text-fg outline-none transition-colors placeholder:text-muted/60 hover:border-line focus:border-brand focus:ring-2 focus:ring-brand/15";
+const inputClass = "h-10 min-w-0 rounded-xl border border-line/60 bg-app/50 px-3 text-[0.8125rem] text-fg outline-none transition-colors placeholder:text-muted/60 hover:border-line focus:border-brand focus:ring-2 focus:ring-brand/15";
 const numberClass = "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 const stateTone = { off: "bg-elevated text-muted", live: "bg-brand/10 text-brand-ink" } as const;
 
@@ -30,7 +30,7 @@ function Switch({ checked, onChange, label, disabled }: { checked: boolean; onCh
 }
 
 function Row({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
-  return <div className="flex items-start justify-between gap-4 py-3"><div className="min-w-0"><p className="text-[13px]">{title}</p>{hint && <p className="mt-1 text-[11px] leading-relaxed text-muted">{hint}</p>}</div>{children}</div>;
+  return <div className="flex items-start justify-between gap-4 py-3"><div className="min-w-0"><p className="text-[0.8125rem]">{title}</p>{hint && <p className="mt-1 text-[0.6875rem] leading-relaxed text-muted">{hint}</p>}</div>{children}</div>;
 }
 
 export function LanesTab() {
@@ -51,7 +51,7 @@ export function LanesTab() {
       </section>
 
       <section aria-label="Pediram ajuda de uma pessoa">
-        <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-medium"><MessageSquareWarning className="size-4 text-muted" />Pediram ajuda de uma pessoa{open.length > 0 && <span className="rounded-full bg-amber-500/10 px-1.5 text-[10px] text-amber-700 dark:text-amber-200">{open.length}</span>}</h3>
+        <h3 className="mb-1 flex items-center gap-1.5 text-[0.8125rem] font-medium"><MessageSquareWarning className="size-4 text-muted" />Pediram ajuda de uma pessoa{open.length > 0 && <span className="rounded-full bg-amber-500/10 px-1.5 text-[0.625rem] text-amber-700 dark:text-amber-200">{open.length}</span>}</h3>
         <p className="mb-3 text-xs text-muted">Conversas que a IA passou para a equipe. Ela fica em silêncio nelas até alguém responder.</p>
         {handoffs.isPending && <Skeleton className="h-12 w-full" />}
         {handoffs.isError && <Alert>Não foi possível carregar os pedidos de ajuda.</Alert>}
@@ -59,10 +59,10 @@ export function LanesTab() {
         {open.map((h) => (
           <article key={h.id} className="border-t border-line/60 py-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[13px] font-medium">{reasonLabel(h.reason)}</p>
-              <p className="text-[11px] text-muted">{laneLabel(h.lane)} · {h.source === "server" ? "regra do servidor" : "pedido da IA"} · <When value={h.createdAt} /></p>
+              <p className="text-[0.8125rem] font-medium">{reasonLabel(h.reason)}</p>
+              <p className="text-[0.6875rem] text-muted">{laneLabel(h.lane)} · {h.source === "server" ? "regra do servidor" : "pedido da IA"} · <When value={h.createdAt} /></p>
             </div>
-            {h.summary && <p className="mt-2 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-muted">{h.summary}</p>}
+            {h.summary && <p className="mt-2 whitespace-pre-wrap break-words text-[0.8125rem] leading-relaxed text-muted">{h.summary}</p>}
             <Link to={`/conversas/${h.conversationId}`} className="mt-2 inline-block text-xs font-medium text-brand-ink hover:underline">Abrir a conversa</Link>
           </article>
         ))}
@@ -98,13 +98,13 @@ function LaneCard({ lane, segmentName, segments }: { lane: Lane; segmentName?: s
   const num = (k: "maxTurns" | "maxConsecutive" | "contactDaily" | "humanQuietMinutes" | "staleHours", label: string, unit: string, hint?: string) => (
     <div className="py-3">
       <label className="flex min-w-0 items-center justify-between gap-3">
-        <span className="text-[13px]">{label}</span>
+        <span className="text-[0.8125rem]">{label}</span>
         <span className="flex shrink-0 items-center gap-2">
           <input aria-label={label} type="number" value={Number.isFinite(d[k]) ? d[k] : ""} onChange={(e) => set({ [k]: e.target.value === "" ? NaN : Number(e.target.value) })} aria-invalid={!!errors[k]} className={cn(inputClass, numberClass, "w-20 text-center tabular-nums", errors[k] && "border-danger")} />
           <span className="w-8 text-xs text-muted">{unit}</span>
         </span>
       </label>
-      {(errors[k] || hint) && <p className={cn("mt-1 text-[11px] leading-relaxed", errors[k] ? "text-danger" : "text-muted")}>{errors[k] ?? hint}</p>}
+      {(errors[k] || hint) && <p className={cn("mt-1 text-[0.6875rem] leading-relaxed", errors[k] ? "text-danger" : "text-muted")}>{errors[k] ?? hint}</p>}
     </div>
   );
   const select = (label: string, value: string, empty: string, onChange: (v: string) => void) => (
@@ -126,8 +126,8 @@ function LaneCard({ lane, segmentName, segments }: { lane: Lane; segmentName?: s
         <details className="group min-w-0 flex-1">
           <summary className="flex cursor-pointer list-none items-start justify-between gap-3 rounded-sm [&::-webkit-details-marker]:hidden">
             <span className="min-w-0">
-              <span className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{lane.label}</span><span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", stateTone[state])}>{STATE_LABEL[state]}</span>{dirty && <span className="text-[11px] text-brand-ink">Não salvo</span>}</span>
-              <span className="mt-1.5 block text-[11px] leading-relaxed text-muted">{laneSummary(lane, segmentName)}</span>
+              <span className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{lane.label}</span><span className={cn("rounded-full px-2 py-0.5 text-[0.625rem] font-medium", stateTone[state])}>{STATE_LABEL[state]}</span>{dirty && <span className="text-[0.6875rem] text-brand-ink">Não salvo</span>}</span>
+              <span className="mt-1.5 block text-[0.6875rem] leading-relaxed text-muted">{laneSummary(lane, segmentName)}</span>
             </span>
             <ChevronDown className="mt-1 size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
           </summary>
@@ -136,7 +136,7 @@ function LaneCard({ lane, segmentName, segments }: { lane: Lane; segmentName?: s
             <div className="pb-4">
               <label className="flex max-w-sm flex-col gap-2 text-xs font-medium text-muted">Nome da raia
                 <input value={d.label} maxLength={60} onChange={(e) => set({ label: e.target.value })} aria-invalid={!!errors.label} className={cn(inputClass, errors.label && "border-danger")} />
-                {errors.label && <span className="text-[11px] font-normal text-danger">{errors.label}</span>}
+                {errors.label && <span className="text-[0.6875rem] font-normal text-danger">{errors.label}</span>}
               </label>
             </div>
             <Row title="Pode iniciar conversas" hint="Desligado: só responde a clientes que já escreveram. Ligado: também pode escrever primeiro (por exemplo, uma cobrança)."><Switch checked={d.canInitiate} onChange={(v) => set({ canInitiate: v })} label={`${lane.label}: pode iniciar conversas`} /></Row>
@@ -160,13 +160,13 @@ function LaneCard({ lane, segmentName, segments }: { lane: Lane; segmentName?: s
             <div className="py-4">
               <label className="flex max-w-lg flex-col gap-2 text-xs font-medium text-muted">Links permitidos
                 <input value={domains} onChange={(e) => { setError(""); setDomains(e.target.value); }} placeholder="Vazio = qualquer link. Ex.: asaas.com" aria-invalid={!!errors.allowedDomains} className={cn(inputClass, errors.allowedDomains && "border-danger")} />
-                {errors.allowedDomains ? <span className="text-[11px] font-normal text-danger">{errors.allowedDomains}</span> : <span className="text-[11px] font-normal leading-relaxed">Só estes domínios podem aparecer no texto da IA. Deixe vazio para liberar qualquer link.</span>}
+                {errors.allowedDomains ? <span className="text-[0.6875rem] font-normal text-danger">{errors.allowedDomains}</span> : <span className="text-[0.6875rem] font-normal leading-relaxed">Só estes domínios podem aparecer no texto da IA. Deixe vazio para liberar qualquer link.</span>}
               </label>
             </div>
             <div className="pt-4">
               <label className="flex flex-col gap-2 text-xs font-medium text-muted">Orientações para a IA
                 <textarea value={d.guidelines} maxLength={6000} rows={5} onChange={(e) => set({ guidelines: e.target.value })} className={cn(inputClass, "h-auto resize-y py-3 font-normal leading-relaxed")} />
-                <span className="text-[11px] font-normal">A IA lê isto em “my_access”. Diga o tom, o que resolver sozinha e quando passar para uma pessoa.</span>
+                <span className="text-[0.6875rem] font-normal">A IA lê isto em “my_access”. Diga o tom, o que resolver sozinha e quando passar para uma pessoa.</span>
               </label>
             </div>
           </div>
@@ -175,7 +175,7 @@ function LaneCard({ lane, segmentName, segments }: { lane: Lane; segmentName?: s
       </div>
       {dirty && <div className="mt-3 flex justify-end gap-2"><Button variant="ghost" onClick={() => { setD(lane); setDomains(lane.allowedDomains.join(", ")); setError(""); }}>Descartar</Button><Button loading={save.isPending} disabled={invalid} onClick={submit}>Salvar</Button></div>}
       <Modal open={confirm} onClose={() => { if (!save.isPending) setConfirm(false); }} title="Ligar a raia?" className="max-w-lg">
-        <div className="space-y-4 text-[13px] leading-relaxed">
+        <div className="space-y-4 text-[0.8125rem] leading-relaxed">
           <p>A raia <strong>{edited.label}</strong> passará a <strong>enviar mensagens reais</strong> aos clientes pelo WhatsApp do escritório sempre que a IA ligada a ela responder.</p>
           <p className="text-muted">As regras do servidor continuam valendo: conversa com atendente, pedido de uma pessoa, foto ou documento do cliente, limites e a lista de links.</p>
           <div className="flex flex-wrap justify-end gap-2 pt-2"><Button variant="ghost" disabled={save.isPending} onClick={() => setConfirm(false)}>Cancelar</Button><Button loading={save.isPending} onClick={() => save.mutate()}>Ligar</Button></div>

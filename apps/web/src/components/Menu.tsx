@@ -75,7 +75,7 @@ export function MenuItem({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50",
+        "flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[0.8125rem] hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50",
         danger && "text-danger",
         active && "font-semibold text-brand-ink",
       )}

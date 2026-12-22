@@ -105,7 +105,7 @@ export function ConversationsPage({ internal = false }: { internal?: boolean }) 
 
   return (
     <Group orientation="horizontal" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged}>
-      <Panel id="list" defaultSize={380} minSize={300} maxSize={520} groupResizeBehavior="preserve-pixel-size">
+      <Panel id="list" defaultSize="23.75rem" minSize="18.75rem" maxSize="32.5rem" groupResizeBehavior="preserve-pixel-size">
         <ConversationList selectedId={id} onSelect={select} />
       </Panel>
       <ResizeHandle />
@@ -129,7 +129,7 @@ export function ConversationsPage({ internal = false }: { internal?: boolean }) 
       {conversation && contactOpen && roomy && (
         <>
           <ResizeHandle />
-          <Panel id="contact" defaultSize={340} minSize={280} maxSize={480} groupResizeBehavior="preserve-pixel-size">
+          <Panel id="contact" defaultSize="21.25rem" minSize="17.5rem" maxSize="30rem" groupResizeBehavior="preserve-pixel-size">
             <motion.div
               className="h-full"
               initial={{ opacity: 0, x: 24 }}

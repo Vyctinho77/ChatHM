@@ -68,8 +68,8 @@ export function SpellCard({ x, y, word, options, onPick, onIgnore, onClose }: { 
   }, [onClose]);
 
   return createPortal(
-    <div ref={box} role="menu" aria-label={`Sugestões para ${word}`} style={{ left: pos.left, top: pos.top }} className="fixed z-[70] w-60 overflow-hidden rounded-xl border border-line bg-panel py-1 text-[13px] shadow-xl">
-      <p className="truncate px-3 pb-1 pt-1.5 text-[11px] text-muted">“{word}” não está no dicionário</p>
+    <div ref={box} role="menu" aria-label={`Sugestões para ${word}`} style={{ left: pos.left, top: pos.top }} className="fixed z-[70] w-60 overflow-hidden rounded-xl border border-line bg-panel py-1 text-[0.8125rem] shadow-xl">
+      <p className="truncate px-3 pb-1 pt-1.5 text-[0.6875rem] text-muted">“{word}” não está no dicionário</p>
       {options.length === 0 && <p className="px-3 py-1.5 text-muted">Sem sugestões</p>}
       {options.map((o) => (
         <button key={o} type="button" role="menuitem" onClick={() => onPick(o)} className="block w-full px-3 py-1.5 text-left font-medium hover:bg-hover focus-visible:bg-hover focus-visible:outline-none">{o}</button>

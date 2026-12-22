@@ -15,14 +15,14 @@ export function SharedConversationCard({ id }: { id: string }) {
   const box = "flex w-64 max-w-full items-center gap-2.5 rounded-md border border-black/10 bg-black/[.06] p-2 text-left";
 
   if (q.isPending) {
-    return <div className={box} aria-busy="true"><MessageSquareText className="size-5 shrink-0 opacity-60" /><span className="text-[12.5px] opacity-70">Carregando conversa…</span></div>;
+    return <div className={box} aria-busy="true"><MessageSquareText className="size-5 shrink-0 opacity-60" /><span className="text-[0.78125rem] opacity-70">Carregando conversa…</span></div>;
   }
   if (q.isError) {
     const denied = q.error instanceof ApiError && q.error.status === 404;
     return (
       <div className={box}>
         <Lock className="size-5 shrink-0 opacity-60" aria-hidden />
-        <span className="min-w-0 text-[12.5px]">
+        <span className="min-w-0 text-[0.78125rem]">
           <span className="block font-semibold">Conversa de um cliente</span>
           <span className="block opacity-75">{denied ? "Você não tem acesso a esta conversa." : "Não foi possível carregar."}</span>
           {!denied && <button type="button" onClick={() => void q.refetch()} className="font-medium underline-offset-2 hover:underline">Tentar de novo</button>}
@@ -35,7 +35,7 @@ export function SharedConversationCard({ id }: { id: string }) {
   const body = (
     <>
       <MessageSquareText className="size-5 shrink-0 opacity-70" aria-hidden />
-      <span className="min-w-0 flex-1 text-[12.5px]">
+      <span className="min-w-0 flex-1 text-[0.78125rem]">
         <span className="block truncate font-semibold">{contactTitle(c.contact)}</span>
         <span className="block truncate opacity-75">{statusLabel(c)}</span>
         {open && <span className="block font-medium underline-offset-2 group-hover/card:underline">Abrir conversa</span>}

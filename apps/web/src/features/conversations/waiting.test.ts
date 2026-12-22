@@ -9,11 +9,13 @@ const conv = (minutes: number | null, extra: Partial<Conversation> = {}): Conver
 });
 
 describe("waiting", () => {
-  it("só aparece depois de 5 minutos e destaca a partir de 30", () => {
+  it("só aparece depois de 5 minutos; amarela aos 15 e vermelha com 3 horas", () => {
     expect(waiting(conv(4), now)).toBeNull();
-    expect(waiting(conv(5), now)).toEqual({ label: "Esperando há 5 min", late: false });
-    expect(waiting(conv(29), now)?.late).toBe(false);
-    expect(waiting(conv(30), now)?.late).toBe(true);
+    expect(waiting(conv(5), now)).toEqual({ label: "Esperando há 5 min", level: "recent" });
+    expect(waiting(conv(14), now)?.level).toBe("recent");
+    expect(waiting(conv(15), now)?.level).toBe("attention");
+    expect(waiting(conv(179), now)?.level).toBe("attention");
+    expect(waiting(conv(180), now)?.level).toBe("late");
   });
 
   it("arredonda para horas e dias", () => {

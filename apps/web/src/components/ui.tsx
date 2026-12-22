@@ -21,7 +21,7 @@ export function Button({ variant = "primary", loading, className, children, disa
       {...rest}
       disabled={disabled || loading}
       className={cn(
-        "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3.5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+        "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3.5 text-[0.8125rem] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
         variant === "primary" && "bg-accent text-accent-fg hover:brightness-110",
         variant === "secondary" && "border border-line bg-elevated hover:bg-hover",
         variant === "ghost" && "hover:bg-hover",
@@ -69,7 +69,7 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
   const inputId = id ?? auto;
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
-      <label htmlFor={inputId} className="text-[13px] font-medium">
+      <label htmlFor={inputId} className="text-[0.8125rem] font-medium">
         {label}
       </label>
       <input
@@ -79,7 +79,7 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
         aria-describedby={error || hint ? `${inputId}-desc` : undefined}
         {...rest}
         className={cn(
-          "h-9 rounded-lg border bg-elevated px-3 text-[13px] outline-none transition-colors placeholder:text-muted focus:border-accent",
+          "h-9 rounded-lg border bg-elevated px-3 text-[0.8125rem] outline-none transition-colors placeholder:text-muted focus:border-accent",
           error ? "border-danger" : "border-line",
         )}
       />
@@ -96,7 +96,7 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
 export function Alert({ children, tone = "danger" }: { children: ReactNode; tone?: "danger" | "info" }) {
   const Icon = tone === "danger" ? TriangleAlert : Info;
   return (
-    <div role="alert" className={cn("flex items-start gap-2 text-[13px] leading-snug", tone === "danger" ? "text-danger" : "text-muted")}>
+    <div role="alert" className={cn("flex items-start gap-2 text-[0.8125rem] leading-snug", tone === "danger" ? "text-danger" : "text-muted")}>
       <Icon className="mt-px size-4 shrink-0" aria-hidden />
       <div className="min-w-0">{children}</div>
     </div>
@@ -160,7 +160,7 @@ export function Badge({ children, className }: { children: ReactNode; className?
   return (
     <span
       className={cn(
-        "inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10.5px] font-semibold leading-[18px] tabular-nums",
+        "inline-flex min-w-[1.125rem] items-center justify-center rounded-full px-1.5 text-[0.65625rem] font-semibold leading-[1.125rem] tabular-nums",
         className,
       )}
     >

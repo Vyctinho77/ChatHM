@@ -70,13 +70,13 @@ export function TransferMenu({
       style={pos}
       className="fixed z-50 max-h-[70vh] w-64 overflow-y-auto rounded-xl border border-line bg-panel py-1 shadow-xl"
     >
-      <p className="flex items-center justify-between gap-2 px-3 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">
+      <p className="flex items-center justify-between gap-2 px-3 pb-1 pt-1.5 text-[0.6875rem] font-medium uppercase tracking-wide text-muted">
         <span>{participants ? "Pessoas neste atendimento" : "Transferir para"}</span>
-        <span className="flex items-center gap-1 text-[10.5px] font-normal normal-case tracking-normal"><span aria-hidden className="size-2 rounded-full bg-emerald-500" />{people ? people.filter((p) => online.has(p.id)).length : 0} online</span>
+        <span className="flex items-center gap-1 text-[0.65625rem] font-normal normal-case tracking-normal"><span aria-hidden className="size-2 rounded-full bg-emerald-500" />{people ? people.filter((p) => online.has(p.id)).length : 0} online</span>
       </p>
-      {participants && canTransfer && <p className="px-3 pb-1.5 text-[12px] text-muted">Quem for incluída vê a conversa e responde, sem tirar {c.assignee ? c.assignee.name : "o responsável"}. Clique de novo para tirar.</p>}
+      {participants && canTransfer && <p className="px-3 pb-1.5 text-[0.75rem] text-muted">Quem for incluída vê a conversa e responde, sem tirar {c.assignee ? c.assignee.name : "o responsável"}. Clique de novo para tirar.</p>}
       {!canTransfer && (
-        <p className="px-3 pb-2 text-[12px] text-muted">
+        <p className="px-3 pb-2 text-[0.75rem] text-muted">
           {c.status === "closed"
             ? "Atendimento encerrado."
             : participants
@@ -106,14 +106,14 @@ export function TransferMenu({
               {online.has(p.id) && <span aria-hidden data-testid={`online-${p.id}`} className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-panel" />}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px]">
+              <span className="block truncate text-[0.8125rem]">
                 {p.name}
                 {p.id === myId && <span className="text-muted"> (você)</span>}
                 {online.has(p.id) && <span className="sr-only"> (online)</span>}
               </span>
-              {p.teams.length > 0 && <span className="block truncate text-[11px] text-muted">{p.teams.join(", ")}</span>}
+              {p.teams.length > 0 && <span className="block truncate text-[0.6875rem] text-muted">{p.teams.join(", ")}</span>}
             </span>
-            {participants && isOwner && <span className="text-[11px] text-muted">Responsável</span>}
+            {participants && isOwner && <span className="text-[0.6875rem] text-muted">Responsável</span>}
             {current && <Check className="size-4 text-brand-ink" aria-label={participants ? "Participa do atendimento" : "Atendendo agora"} />}
           </button>
         );

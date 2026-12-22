@@ -85,7 +85,7 @@ export function SelectionCopyButton({ root, copy }: { root: HTMLElement | null; 
       aria-label="Copiar texto selecionado"
       style={{ left: pop.x, top: pop.y }}
       className={cn(
-        "fixed z-[110] flex -translate-x-1/2 items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-[13px] font-medium text-fg shadow-xl hover:bg-hover",
+        "fixed z-[110] flex -translate-x-1/2 items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-[0.8125rem] font-medium text-fg shadow-xl hover:bg-hover",
         pop.below ? "" : "-translate-y-full",
       )}
     >

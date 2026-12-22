@@ -31,7 +31,7 @@ const FIT = "w-0 min-w-full";
 function Meta({ m }: { m: Message }) {
   return (
     <span
-      className="ml-auto flex shrink-0 items-center gap-1 self-end pl-2.5 text-[10.5px] tabular-nums opacity-70"
+      className="ml-auto flex shrink-0 items-center gap-1 self-end pl-2.5 text-[0.65625rem] tabular-nums opacity-70"
       title={m.direction === "out" && !m.noReceipts ? receiptDetails(m) : undefined}
     >
       {m.editedAt && <span className="italic">editada</span>}
@@ -56,8 +56,8 @@ function QuotedBlock({ q, onJump }: { q: Quoted; onJump?: (id: string) => void }
   const body = (
     <>
       {/* Cor do texto do balão: contrasta com qualquer cor escolhida em "Aparência do chat". */}
-      <span className="block truncate text-[12px] font-semibold">{q.fromMe ? q.author || "Você" : q.author || "Cliente"}</span>
-      <span className="flex items-center gap-1 text-[12.5px] opacity-80">
+      <span className="block truncate text-[0.75rem] font-semibold">{q.fromMe ? q.author || "Você" : q.author || "Cliente"}</span>
+      <span className="flex items-center gap-1 text-[0.78125rem] opacity-80">
         {kind && q.kind !== "text" && <span className="shrink-0">{kind.icon}</span>}
         <span className="line-clamp-2 min-w-0 wrap-anywhere"><FormattedText text={q.text || kind?.label || "Mensagem"} /></span>
       </span>
@@ -77,7 +77,7 @@ function QuotedBlock({ q, onJump }: { q: Quoted; onJump?: (id: string) => void }
 function MetaOverlay({ m }: { m: Message }) {
   return (
     <span
-      className="absolute bottom-1.5 right-1.5 flex items-center gap-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[10.5px] tabular-nums text-white"
+      className="absolute bottom-1.5 right-1.5 flex items-center gap-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[0.65625rem] tabular-nums text-white"
       title={m.direction === "out" && !m.noReceipts ? receiptDetails(m) : undefined}
     >
       {formatTime(m.sentAt)}
@@ -173,7 +173,7 @@ function ImageBody({
   renderAuthor?: (m: Message) => React.ReactNode;
 }) {
   const wantsAuthor = m.direction === "in" && m.group && showAuthor;
-  const author = wantsAuthor ? (renderAuthor ? renderAuthor(m) : m.authorName ? <p className="text-[12.5px] font-semibold">{m.authorName}:</p> : null) : null;
+  const author = wantsAuthor ? (renderAuthor ? renderAuthor(m) : m.authorName ? <p className="text-[0.78125rem] font-semibold">{m.authorName}:</p> : null) : null;
   const caption = hideCaption ? undefined : m.caption;
   const hasText = !!caption || !!author;
   return (
@@ -192,14 +192,14 @@ function ImageBody({
           </button>
         ) : (
           <div
-            className="flex h-40 w-full flex-col items-center justify-center gap-1.5 bg-black/10 text-[11.5px] opacity-80 dark:bg-black/25"
+            className="flex h-40 w-full flex-col items-center justify-center gap-1.5 bg-black/10 text-[0.71875rem] opacity-80 dark:bg-black/25"
           >
             <ImageIcon className="size-6" />
             {mediaStateLabel(m, "Imagem")}
           </div>
         )}
         {m.hd && (
-          <span className="absolute left-1.5 top-1.5 rounded bg-black/50 px-1 text-[10px] font-semibold text-white">HD</span>
+          <span className="absolute left-1.5 top-1.5 rounded bg-black/50 px-1 text-[0.625rem] font-semibold text-white">HD</span>
         )}
         {!hasText && <MetaOverlay m={m} />}
       </div>
@@ -305,10 +305,10 @@ function DocumentCard({ m, onOpen, term }: { m: Extract<Message, { kind: "docume
         <div className="flex items-start gap-3 p-2.5">
           <DocBadge kind={kind} />
           <div className="min-w-0 flex-1">
-            <p className="line-clamp-2 break-all text-[13px] font-medium leading-snug" title={fileName}>
+            <p className="line-clamp-2 break-all text-[0.8125rem] font-medium leading-snug" title={fileName}>
               <Highlight text={fileName} term={term} />
             </p>
-            <p className="text-[11px] opacity-70">
+            <p className="text-[0.6875rem] opacity-70">
               {pagesLabel(m.pages)}
               {(m.docType && invoiceLabel[m.docType]) || (kind === "xml" && isInvoiceXml(m.fileName) ? "Nota fiscal (XML)" : docKindLabel(kind, ext))}{m.sizeBytes ? ` • ${formatBytes(m.sizeBytes)}` : ""}
               {!m.url && ` • ${historicalDocLabel(m)}`}
@@ -388,8 +388,8 @@ function LocationCard({ m }: { m: Extract<Message, { kind: "location" }> }) {
       </div>
       {(m.name || m.address) && (
         <div className="px-0.5 pt-1.5">
-          {m.name && <p className="text-[13px] font-semibold">{m.name}</p>}
-          {m.address && <p className="text-[12px] opacity-80">{m.address}</p>}
+          {m.name && <p className="text-[0.8125rem] font-semibold">{m.name}</p>}
+          {m.address && <p className="text-[0.75rem] opacity-80">{m.address}</p>}
         </div>
       )}
     </a>
@@ -504,7 +504,7 @@ export function MessageBubble({
       >
       <div
         className={cn(
-          "group/msg relative rounded-lg text-[14.2px] leading-[19px] transition-shadow duration-300",
+          "group/msg relative rounded-lg text-[0.8875rem] leading-[1.1875rem] transition-shadow duration-300",
           sticker ? "p-0" : (m.kind === "image" || m.kind === "document") && !m.deleted ? "p-[3px]" : "px-2.5 py-[5px]",
           !sticker && (startsGroup ? "bubble-with-tail" : out ? "bg-out" : "bg-in"),
           !sticker && startsGroup && (out ? "bubble-with-tail-out" : "bubble-with-tail-in"),
@@ -525,14 +525,14 @@ export function MessageBubble({
         ) : (
           <>
         {out && m.automated && (
-          <p className={cn("mb-0.5 flex flex-wrap items-center gap-x-1.5 text-[12.5px] font-semibold", fit, m.kind === "document" && "px-1.5 pt-1")}>
+          <p className={cn("mb-0.5 flex flex-wrap items-center gap-x-1.5 text-[0.78125rem] font-semibold", fit, m.kind === "document" && "px-1.5 pt-1")}>
             <ProviderLogo provider={m.aiProvider} title={`Enviado por ${m.aiAgent ? `${m.aiAgent} (${m.aiApp || providerLabel(m.aiProvider)})` : m.aiApp || providerLabel(m.aiProvider)}`} />
             {m.aiAgent || m.aiApp || providerLabel(m.aiProvider)}
             <span className="font-normal opacity-70">{m.aiMode === "attend" ? "· atendimento por IA" : "· envio automático"}</span>
           </p>
         )}
         {m.kind !== "image" && !out && m.group && showAuthor && (renderAuthor ? <div className={cn(fit)}>{renderAuthor(m)}</div> : m.authorName && (
-          <p className={cn("text-[12.5px] font-semibold", fit, m.kind === "document" && "px-1.5 pt-1")}>{m.authorName}</p>
+          <p className={cn("text-[0.78125rem] font-semibold", fit, m.kind === "document" && "px-1.5 pt-1")}>{m.authorName}</p>
         ))}
         {m.quoted && <div className={cn(fit, m.kind === "image" ? "px-1.5 pt-1.5" : m.kind === "document" && "px-1 pt-1")}><QuotedBlock q={m.quoted} onJump={onJump} /></div>}
 
@@ -569,7 +569,7 @@ export function MessageBubble({
               group={!out && m.group && !m.authorName}
               metadata={<Meta m={m} />}
             />
-          {!m.url && (m.historical || m.mediaState) && <p className={cn(FIT, "mt-1 text-pretty text-[11px] leading-[14px] opacity-70")}>{mediaStateLabel(m, "Áudio")}</p>}
+          {!m.url && (m.historical || m.mediaState) && <p className={cn(FIT, "mt-1 text-pretty text-[0.6875rem] leading-[0.875rem] opacity-70")}>{mediaStateLabel(m, "Áudio")}</p>}
           </div>
         )}
 

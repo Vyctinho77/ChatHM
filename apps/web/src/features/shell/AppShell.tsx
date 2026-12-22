@@ -49,7 +49,7 @@ export function AppShell({ me }: { me: Me }) {
             defaultLayout={layout.defaultLayout}
             onLayoutChanged={layout.onLayoutChanged}
           >
-            <Panel id="sidebar" defaultSize={220} minSize={180} maxSize={300} groupResizeBehavior="preserve-pixel-size">
+            <Panel id="sidebar" defaultSize="13.75rem" minSize="11.25rem" maxSize="18.75rem" groupResizeBehavior="preserve-pixel-size">
               <Sidebar me={me} />
             </Panel>
             <ResizeHandle />
