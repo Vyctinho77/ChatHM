@@ -31,8 +31,8 @@ export function ContactCard({ m, meta }: { m: ContactMessage; meta: React.ReactN
       >
         <Avatar name={many ? contactsTitle(list) : list[0]?.name || "Contato"} group={many} size="md" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[0.9375rem] font-medium">{contactsTitle(list)}</span>
-          {!many && list[0]?.phones[0] && <span className="block truncate text-[0.75rem] opacity-70">{list[0].phones[0]}</span>}
+          <span className="block truncate text-[length:calc(0.9375*var(--chat-rem))] font-medium">{contactsTitle(list)}</span>
+          {!many && list[0]?.phones[0] && <span className="block truncate text-[length:calc(0.75*var(--chat-rem))] opacity-70">{list[0].phones[0]}</span>}
         </span>
         <ChevronRight className="size-4 shrink-0 opacity-50" />
       </button>
@@ -41,7 +41,7 @@ export function ContactCard({ m, meta }: { m: ContactMessage; meta: React.ReactN
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className={cn("block w-full rounded-b-md px-2 pb-0.5 pt-2 text-center text-[0.875rem] font-medium hover:underline", m.direction === "out" ? "text-out-fg" : "text-read")}
+          className={cn("block w-full rounded-b-md px-2 pb-0.5 pt-2 text-center text-[length:calc(0.875*var(--chat-rem))] font-medium hover:underline", m.direction === "out" ? "text-out-fg" : "text-read")}
         >
           {many ? "Ver todos" : "Ver contato"}
         </button>
@@ -90,7 +90,7 @@ export function ContactListModal({ open, onClose, list }: { open: boolean; onClo
               <span className="min-w-0 truncate text-sm font-medium">{c.name}</span>
             </span>
             {c.phones.map((p) => (
-              <span key={p} className="ml-[2.875rem] flex items-center gap-1 text-[0.8125rem]">
+              <span key={p} className="ml-[2.875rem] flex items-center gap-1 text-[length:calc(0.8125*var(--chat-rem))]">
                 <span className="min-w-0 flex-1 truncate tabular-nums">{p}</span>
                 <button type="button" aria-label={`Copiar ${p}`} title="Copiar" onClick={() => void copy(p)} className="rounded-md p-1.5 text-muted hover:bg-hover hover:text-fg">
                   <Copy className="size-4" />

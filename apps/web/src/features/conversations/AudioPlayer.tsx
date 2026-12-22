@@ -194,7 +194,7 @@ export function AudioPlayer({
           ))}
         </div>
         {failed && url && (
-          <p className="text-[0.6875rem] leading-tight text-danger" role="alert">
+          <p className="text-[length:calc(0.6875*var(--chat-rem))] leading-tight text-danger" role="alert">
             Este aparelho não consegue tocar este áudio.{" "}
             <a href={url} download className="underline">
               Baixar
@@ -202,7 +202,7 @@ export function AudioPlayer({
           </p>
         )}
         <div className="flex items-end justify-between gap-2">
-          <span className="text-[0.6875rem] tabular-nums opacity-75">{formatDuration(playing || pos ? pos : durationSec)}</span>
+          <span className="text-[length:calc(0.6875*var(--chat-rem))] tabular-nums opacity-75">{formatDuration(playing || pos ? pos : durationSec)}</span>
           {metadata}
         </div>
       </div>

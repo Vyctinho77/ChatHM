@@ -1,46 +1,30 @@
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
-import { CalendarDays } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { formatDayHeading } from "@/lib/format";
 
-const line = <span aria-hidden className="h-px min-w-4 flex-1 bg-fg/20" />;
-const pill = "inline-flex flex-wrap items-center justify-center gap-x-1.5 rounded-2xl border bg-panel px-3.5 py-1 text-[0.8125rem] font-semibold text-fg shadow-sm";
+/** Data: o único marcador em destaque na conversa. */
+const dayPill = "rounded-lg border border-line bg-elevated px-3 py-1 text-[length:calc(0.78125*var(--chat-rem))] font-medium text-fg shadow-sm";
+/** Avisos secundários (novo atendimento, hora depois de uma pausa): só texto pequeno e apagado, para não disputar com a data. */
+const quiet = "rounded-md bg-chat/70 px-2 py-0.5 text-[length:calc(0.6875*var(--chat-rem))] tabular-nums text-muted";
 
-/** Começo de um dia: linha de ponta a ponta com a data por extenso. Se um atendimento começa junto, vai no mesmo selo. */
+/** Começo de um dia, com a data por extenso. Se um atendimento começa junto, o aviso vai no mesmo selo, apagado. */
 export function DayDivider({ iso, attendance }: { iso: string; attendance?: boolean }) {
   const label = formatDayHeading(iso);
   return (
-    <div data-day={label} className="my-5 flex items-center gap-3">
-      {line}
-      <span className={cn(pill, "border-brand/70")}>
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-          <CalendarDays className="size-4 shrink-0 text-brand-ink" aria-hidden />
-          {label}
-        </span>
-        {/* No celular vai para a linha de baixo, sem o ponto. */}
-        {attendance && <span className="whitespace-nowrap text-brand-ink"><span className="hidden sm:inline">· </span>Novo atendimento</span>}
+    <div data-day={label} className="my-4 flex justify-center">
+      <span className={dayPill}>
+        {label}
+        {attendance && <span className="font-normal text-muted"> · Novo atendimento</span>}
       </span>
-      {line}
     </div>
   );
 }
 
-/** Novo atendimento no mesmo dia: mesma linha, sem a data. */
-export function AttendanceDivider() {
+/** Aviso discreto no meio da conversa: novo atendimento no mesmo dia ou a hora depois de uma pausa longa. */
+export function QuietDivider({ children }: { children: ReactNode }) {
   return (
-    <div className="my-4 flex items-center gap-3">
-      {line}
-      <span className={cn(pill, "border-line text-brand-ink")}>Novo atendimento</span>
-      {line}
-    </div>
-  );
-}
-
-/** Pausa longa na conversa: só a hora, discreta, para não disputar com as datas. */
-export function PauseDivider({ children }: { children: ReactNode }) {
-  return (
-    <div className="my-3 flex justify-center">
-      <span className="rounded-md bg-elevated px-2.5 py-0.5 text-[0.6875rem] tabular-nums text-fg/75 shadow-sm">{children}</span>
+    <div className="my-2 flex justify-center">
+      <span className={quiet}>{children}</span>
     </div>
   );
 }
@@ -81,10 +65,7 @@ export function FloatingDay({ scroller }: { scroller: RefObject<HTMLDivElement |
   }, [scroller]);
   return (
     <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center transition-opacity duration-200", visible ? "opacity-100" : "opacity-0")}>
-      <span className={cn(pill, "border-brand/70 shadow-md")}>
-        <CalendarDays className="size-4 shrink-0 text-brand-ink" />
-        {label}
-      </span>
+      <span className={dayPill}>{label}</span>
     </div>
   );
 }

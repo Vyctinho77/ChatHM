@@ -133,6 +133,13 @@ body,
   html { font-size: 109.375%; } /* 17,5 px */
 }
 
+/* Medida dos textos dentro da conversa (mensagens e campo de escrever). Nas telas grandes cresce menos que o resto (14,2 -> 14,5 px):
+   é texto corrido, e com os mesmos 9% ficava pesado. */
+:root { --chat-rem: 1rem; }
+@media (min-width: 1680px) {
+  :root { --chat-rem: 0.9375rem; }
+}
+
 body {
   background: var(--c-app);
   color: var(--c-text);

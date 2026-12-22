@@ -1,4 +1,4 @@
-import { DayDivider, FloatingDay, PauseDivider } from "@/features/conversations/ChatDividers";
+import { DayDivider, FloatingDay, QuietDivider } from "@/features/conversations/ChatDividers";
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, ArrowLeft, Bell, BellOff, MessagesSquare, Share2 } from "@/components/icons";
@@ -310,7 +310,7 @@ export function InternalChatPanel({ onBack }: { onBack?: () => void }) {
                     <DayDivider iso={m.sentAt} />
                   )}
                   {afterPause && !newDay && (
-                    <PauseDivider>{formatTime(m.sentAt)}</PauseDivider>
+                    <QuietDivider>{formatTime(m.sentAt)}</QuietDivider>
                   )}
                   <div id={`msg-${m.id}`} className={cn(startsGroup && "mt-2", m.id === flashId && "msg-flash")}>
                     <MessageBubble
