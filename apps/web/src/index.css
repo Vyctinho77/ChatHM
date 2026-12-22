@@ -35,6 +35,12 @@
   --c-input: #e7ebeb;
   --c-danger: #dc2626;
   --c-warning: #b7791f;
+  /* Fundo das datas no chat, por antiguidade. Tons frios e apagados: amarelo e vermelho são só da espera. */
+  --c-day-week: #ffffff;
+  --c-day-week-text: #242828;
+  --c-day-month: #dbe6c8;
+  --c-day-quarter: #cfe1ed;
+  --c-day-older: #e1d7ee;
   --chat-wallpaper: url("./assets/wallpapers/chat-light.webp");
   /* Intensidade do desenho do fundo (0 = liso, 1 = original). A pessoa pode mudar em "Aparência do chat". */
   --wallpaper-i: 0.25;
@@ -69,6 +75,11 @@
   --c-input: #242424;
   --c-danger: #f87171;
   --c-warning: #f5c542;
+  --c-day-week: #ededed;
+  --c-day-week-text: #1c1c1c;
+  --c-day-month: #37452a;
+  --c-day-quarter: #263f50;
+  --c-day-older: #41354f;
   --chat-wallpaper: url("./assets/wallpapers/chat-dark.webp");
   --wallpaper-i: 0.5;
 }
@@ -102,6 +113,11 @@
   --color-audio-played-out: var(--c-audio-played-out);
   --color-danger: var(--c-danger);
   --color-warning: var(--c-warning);
+  --color-day-week: var(--c-day-week);
+  --color-day-week-fg: var(--c-day-week-text);
+  --color-day-month: var(--c-day-month);
+  --color-day-quarter: var(--c-day-quarter);
+  --color-day-older: var(--c-day-older);
 }
 
 .auth-card input:not([type="checkbox"]):not([type="radio"]) {
@@ -131,6 +147,13 @@ body,
    muda só aqui. Notebooks e celulares ficam em 100%. Ver docs/tipografia.md. */
 @media (min-width: 1680px) {
   html { font-size: 109.375%; } /* 17,5 px */
+}
+
+/* Medida dos textos dentro da conversa (mensagens e campo de escrever). Nas telas grandes cresce menos que o resto (14,2 -> 14,5 px):
+   é texto corrido, e com os mesmos 9% ficava pesado. */
+:root { --chat-rem: 1rem; }
+@media (min-width: 1680px) {
+  :root { --chat-rem: 0.9375rem; }
 }
 
 body {

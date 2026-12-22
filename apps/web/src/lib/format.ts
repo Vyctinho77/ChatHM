@@ -39,6 +39,14 @@ export function formatDayHeading(iso: string, now = new Date()) {
   return `${w[0]!.toUpperCase()}${w.slice(1)}, ${dayMonth.format(d)}${year}`;
 }
 
+export type DayAge = "week" | "month" | "quarter" | "older";
+
+/** Faixa de antiguidade de um dia, para a cor da data no chat: até 7 dias, até 30, até 90 e mais antigo. */
+export function dayAge(iso: string, now = new Date()): DayAge {
+  const days = Math.round((startOfDay(now) - startOfDay(new Date(iso))) / 86_400_000);
+  return days <= 7 ? "week" : days <= 30 ? "month" : days <= 90 ? "quarter" : "older";
+}
+
 export const sameDay = (a: string, b: string) => startOfDay(new Date(a)) === startOfDay(new Date(b));
 
 export function formatDuration(sec: number) {

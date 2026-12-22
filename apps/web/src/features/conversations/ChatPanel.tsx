@@ -15,7 +15,7 @@ import { badgeText } from "@/features/teamthread/text";
 import { AssigneeChip } from "./AssigneeChip";
 import { PersonName } from "@/features/team/PersonName";
 import { DropOverlay } from "./DropOverlay";
-import { AttendanceDivider, DayDivider, FloatingDay, PauseDivider } from "./ChatDividers";
+import { DayDivider, FloatingDay, QuietDivider } from "./ChatDividers";
 import { useBriefNotice } from "./useBriefNotice";
 import { useFileDrop } from "./useFileDrop";
 import { cn } from "@/lib/cn";
@@ -734,8 +734,8 @@ export function ChatPanel({
             return (
               <Fragment key={m.id}>
                 {newDay && <DayDivider iso={m.sentAt} attendance={newAttendance} />}
-                {newAttendance && !newDay && <AttendanceDivider />}
-                {afterPause && !newDay && !newAttendance && <PauseDivider>{formatTime(m.sentAt)}</PauseDivider>}
+                {newAttendance && !newDay && <QuietDivider>Novo atendimento</QuietDivider>}
+                {afterPause && !newDay && !newAttendance && <QuietDivider>{formatTime(m.sentAt)}</QuietDivider>}
                 <div id={`msg-${m.id}`} className={cn(startsGroup && "mt-2", (m.id === flashId || m.id === jumpFlash) && "msg-flash")}>
                   <MessageBubble
                     m={m}
