@@ -36,6 +36,7 @@ function icon(name: IconName): IconComponent {
   return Icon;
 }
 
+export const Ai = icon("Ai");
 export const AlertCircle = icon("AlertCircle");
 export const ArrowDown = icon("ArrowDown");
 export const ArrowLeft = icon("ArrowLeft");

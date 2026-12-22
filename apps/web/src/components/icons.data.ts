@@ -60,6 +60,12 @@ const personPlus: IconShape = {
 const clock = body(RING, "M12 7.5V12l3 2");
 
 export const iconShapes = {
+  // Identidade da IA: moldura de leitura com a estrela no centro e o brilho no canto.
+  Ai: body(
+    "M11.5 7.5c.45 3 2 4.55 5 5-3 .45-4.55 2-5 5-.45-3-2-4.55-5-5 3-.45 4.55-2 5-5Z",
+    "M8 3.5H6.5a3 3 0 0 0-3 3V8M3.5 16v1.5a3 3 0 0 0 3 3H8M16 20.5h1.5a3 3 0 0 0 3-3V16",
+    "M19 1.8c.32 2 1.2 2.88 3.2 3.2-2 .32-2.88 1.2-3.2 3.2-.32-2-1.2-2.88-3.2-3.2 2-.32 2.88-1.2 3.2-3.2Z",
+  ),
   AlertCircle: body(RING, "M12 7.5v5", o(12, 15.9, 1.15)),
   ArrowDown: { line: "M12 5v14M6 13l6 6 6-6" },
   ArrowLeft: { line: "M19 12H5M11 6l-6 6 6 6" },

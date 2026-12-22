@@ -1,6 +1,6 @@
 # Ícones do ChatHM
 
-Conjunto próprio de 104 ícones, que substituiu a biblioteca `lucide-react`.
+Conjunto próprio de 105 ícones, que substituiu a biblioteca `lucide-react`.
 
 - **Figma:** [ChatHM – Ícones](https://www.figma.com/design/P58dt0voGxxmqT5I7wDpTd), um componente por ícone (`icone/Search`), com a folha clara e a escura.
 - **Código:** `apps/web/src/components/icons.data.ts` (os desenhos) e `icons.tsx` (os componentes). É o que o app usa.
