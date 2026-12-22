@@ -3,13 +3,13 @@ import { cn } from "@/lib/cn";
 import { dayAge, formatDayHeading, type DayAge } from "@/lib/format";
 
 /** Data: o único marcador em destaque na conversa. */
-const dayPill = "rounded-lg border border-line bg-elevated px-3 py-1 text-[length:calc(0.78125*var(--chat-rem))] font-medium shadow-sm";
-/** Cor da data pela antiguidade: neutra na última semana, depois tons suaves (verde, azul, lilás). */
+const dayPill = "rounded-lg px-3 py-1 text-[length:calc(0.78125*var(--chat-rem))] font-medium shadow-sm";
+/** Fundo da data pela antiguidade: branco na última semana, depois tons suaves (verde, azul, lilás). */
 const ageColors: Record<DayAge, string> = {
-  week: "text-fg",
-  month: "text-day-month",
-  quarter: "text-day-quarter",
-  older: "text-day-older",
+  week: "bg-day-week text-day-week-fg",
+  month: "bg-day-month text-fg",
+  quarter: "bg-day-quarter text-fg",
+  older: "bg-day-older text-fg",
 };
 /** Avisos secundários (novo atendimento, hora depois de uma pausa): só texto pequeno e apagado, para não disputar com a data. */
 const quiet = "rounded-md bg-chat/70 px-2 py-0.5 text-[length:calc(0.6875*var(--chat-rem))] tabular-nums text-muted";
@@ -22,7 +22,7 @@ export function DayDivider({ iso, attendance }: { iso: string; attendance?: bool
     <div data-day={label} data-age={age} className="my-4 flex justify-center">
       <span className={cn(dayPill, ageColors[age])}>
         {label}
-        {attendance && <span className="font-normal text-muted"> · Novo atendimento</span>}
+        {attendance && <span className="font-normal opacity-80"> · Novo atendimento</span>}
       </span>
     </div>
   );

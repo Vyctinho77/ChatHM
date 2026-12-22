@@ -121,8 +121,8 @@ O build normal não inclui esse código (a condição `import.meta.env.VITE_DEMO
 - **Quem está atendendo** (`useBriefNotice.ts`): o aviso sob o cabeçalho aparece ao abrir a conversa e quando muda quem atende, e se
   recolhe sozinho em 4 segundos (com o mouse ou o foco nele, espera). A seta no cabeçalho mostra de novo.
 - **Texto comprido sem espaços** (chave de NFS-e, código): quebra dentro do balão (`wrap-anywhere`); a conversa nunca rola para o lado.
-- **Datas no chat** (`ChatDividers.tsx`): a data por extenso (“Quarta-feira, 9 de dezembro”) é o único marcador em destaque. A cor suave da
-  data mostra a antiguidade (`dayAge`): neutra até 7 dias, verde até 30, azul até 90 e lilás depois. “Novo
+- **Datas no chat** (`ChatDividers.tsx`): a data por extenso (“Quarta-feira, 9 de dezembro”) é o único marcador em destaque. O fundo do
+  selo mostra a antiguidade (`dayAge`): branco até 7 dias, verde até 30, azul até 90 e lilás depois. “Novo
   atendimento” e a hora depois de uma pausa são texto pequeno e apagado; se o atendimento começa junto com o dia, vai no selo da data. Ao rolar o histórico, a data do trecho flutua no alto e some 1,5 s
   depois de parar.
 - **Colar arquivos** (`pastedFiles.ts`): Ctrl+V no chat abre a prévia de anexos com o cursor já na legenda (no celular não, para o
