@@ -191,7 +191,11 @@ export function AttachmentPreview({ selection, onClose, onSend }: { selection: A
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 sm:p-7"><FilePreview key={item.id} item={item} /></div>
     <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
       {error && <p role="alert" className="mb-2 text-sm text-danger">{error}</p>}
-      <textarea ref={captionRef} aria-label="Legenda do anexo" placeholder="Adicione uma legenda…" value={item.caption} disabled={busy} maxLength={MAX_CAPTION} rows={2} onChange={captionAccent.onChange} onKeyDown={e => { void captionAccent.onKeyDown(e); }} {...captionAccent.attrs} className="max-h-28 min-h-12 w-full resize-none rounded-2xl bg-panel px-4 py-3 text-sm outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-brand" />
+      <textarea ref={captionRef} aria-label="Legenda do anexo" placeholder="Adicione uma legenda…" value={item.caption} disabled={busy} maxLength={MAX_CAPTION} rows={2} onChange={captionAccent.onChange} onKeyDown={e => {
+        if (captionAccent.onKeyDown(e)) return;
+        // Como na caixa de mensagem: Enter envia, Shift+Enter pula linha.
+        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) void send(); }
+      }} {...captionAccent.attrs} className="max-h-28 min-h-12 w-full resize-none rounded-2xl bg-panel px-4 py-3 text-sm outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-brand" />
     </div>
     <div className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-3 sm:px-6">
       <div className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-x-auto p-1">

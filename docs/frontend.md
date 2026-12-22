@@ -123,7 +123,7 @@ O build normal não inclui esse código (a condição `import.meta.env.VITE_DEMO
 - **Texto comprido sem espaços** (chave de NFS-e, código): quebra dentro do balão (`wrap-anywhere`); a conversa nunca rola para o lado.
 - **Colar arquivos** (`pastedFiles.ts`): Ctrl+V no chat abre a prévia de anexos com o cursor já na legenda (no celular não, para o
   teclado não cobrir a prévia). Com a prévia aberta, cada Ctrl+V junta mais arquivos à seleção (até 10), e texto colado vai para a
-  legenda. Digitar depois de clicar numa miniatura também continua a legenda. Ao fechar, o cursor volta para a caixa de mensagem.
+  legenda. Digitar depois de clicar numa miniatura também continua a legenda. Enter envia todos os arquivos e Shift+Enter pula linha. Ao fechar, o cursor volta para a caixa de mensagem.
 - **Digitando**: além do cabeçalho e da lista, uma bolha com três pontos aparece no fim das mensagens (e a conversa rola até ela
   se a pessoa já está no fim).
 - **Encerrar** (`useEndFlow.tsx`): ao encerrar para todos, um aviso (`lib/notices`) oferece “Desfazer” por 10 s; reabre a mesma
