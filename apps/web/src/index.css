@@ -177,29 +177,39 @@ body {
   background-repeat: no-repeat;
 }
 
-/* Indicador de digitação: brilho neutro e pontos em sequência. */
+/* Indicador de digitação, como o "pensando" das IAs: um feixe estreito atravessa a palavra da esquerda para a direita e
+   chega aos três pontos, que acendem em sequência. Palavra e pontos usam a mesma duração para andarem juntos. */
+.typing {
+  --typing-time: 1.4s;
+  --typing-base: var(--c-muted);
+}
+
+.dark .typing {
+  --typing-base: color-mix(in srgb, var(--c-muted) 86%, transparent); /* 4,5:1 até na conversa selecionada */
+}
+
 .typing-gradient {
   color: var(--c-muted);
 }
 
 @supports (background-clip: text) or (-webkit-background-clip: text) {
   .typing-gradient {
-    /* As bordas iguais se repetem a cada volta, sem salto no brilho. */
-    background-image: linear-gradient(90deg, var(--c-muted) 0%, var(--c-text) 50%, var(--c-muted) 100%);
-    background-size: 200% 100%;
-    background-repeat: repeat-x;
+    /* O feixe começa e termina fora da palavra: a volta não tem salto. */
+    background-image: linear-gradient(100deg, var(--typing-base) 39%, var(--c-brand-ink) 45%, var(--c-text) 50%, var(--c-brand-ink) 55%, var(--typing-base) 61%);
+    background-size: 250% 100%;
+    background-repeat: no-repeat;
     background-clip: text;
     -webkit-background-clip: text;
     color: transparent;
-    animation: typing-gradient 2.8s linear infinite;
+    animation: typing-gradient var(--typing-time) linear infinite;
   }
 }
 
 .typing-dot {
   display: inline-block;
   width: 0.28em;
-  opacity: 0;
-  animation: typing-dot 1.5s ease-in-out infinite;
+  color: var(--typing-base);
+  animation: typing-dot var(--typing-time) ease-in-out infinite;
 }
 
 .typing-bubble-dot {
@@ -213,14 +223,14 @@ body {
 }
 
 @keyframes typing-gradient {
-  from { background-position: 0% 0; }
-  to { background-position: 200% 0; }
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
 }
 
+/* O pico fica no instante em que o feixe sai da palavra. */
 @keyframes typing-dot {
-  0%, 12%, 100% { opacity: 0; transform: translateY(2px) scale(0.5); }
-  30%, 65% { opacity: 1; transform: translateY(0) scale(1); }
-  85% { opacity: 0; transform: translateY(-2px) scale(0.5); }
+  0%, 62%, 100% { color: var(--typing-base); transform: translateY(0); }
+  80% { color: var(--c-text); transform: translateY(-0.14em); }
 }
 
 /* Destaque rápido da linha de uma mensagem ao chegar nela (resposta citada, @menção): uma faixa que acende e apaga. */
@@ -246,7 +256,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .msg-flash::after { animation: none; opacity: 1; } /* sem animação: a faixa fica acesa até o destaque sair */
   .typing-gradient { animation: none; background: none; color: var(--c-muted); }
-  .typing-dot { animation: none; opacity: 1; transform: none; }
+  .typing-dot { animation: none; color: inherit; }
   .typing-bubble-dot { animation: none; opacity: 0.7; }
 }
 
