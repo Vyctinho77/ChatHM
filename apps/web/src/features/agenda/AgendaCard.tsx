@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { useNavigate } from "react-router";
-import { CalendarDays, Check, ChevronDown, Clock, MessageSquareText, Plus, UserRound, Users, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Clock, MessageSquareText, Plus, UserRound, Users, X } from "@/components/icons";
 import { Alert, Button, IconButton } from "@/components/ui";
 import { errorMessage, fieldErrors } from "@/lib/api";
 import { cn } from "@/lib/cn";

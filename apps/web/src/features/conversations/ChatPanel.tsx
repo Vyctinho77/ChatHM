@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, MessagesSquare, Search, UserRound, UserRoundPlus, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, CheckCheck, ChevronDown, ChevronUp, Bot, BotOff, CircleCheck, Clock3, EllipsisVertical, MessagesSquare, Search, UserRound, UserRoundPlus, UsersRound, X } from "@/components/icons";
 import { useSearchParams } from "react-router";
 import { fold, matches } from "@/lib/search";
 import { ViewableAvatar } from "@/components/AvatarViewer";

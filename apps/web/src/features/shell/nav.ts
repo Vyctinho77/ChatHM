@@ -1,4 +1,4 @@
-import { CalendarDays, Contact, Layers, MessageSquareText, MessagesSquare, Settings, Tag, UsersRound } from "lucide-react";
+import { CalendarDays, Contact, Layers, MessageSquareText, MessagesSquare, Settings, Tag, UsersRound } from "@/components/icons";
 import type { ComponentType } from "react";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { AiIcon } from "@/components/AiIcon";

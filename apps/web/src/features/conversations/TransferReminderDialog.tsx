@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StickyNote } from "lucide-react";
+import { StickyNote } from "@/components/icons";
 import { Button, Modal } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { Person } from "@/features/team/api";

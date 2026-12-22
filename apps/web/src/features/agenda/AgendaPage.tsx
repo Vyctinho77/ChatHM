@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "@/components/icons";
 import { Page, PageHeader } from "@/components/list";
 import { Alert, Button, IconButton } from "@/components/ui";
 import { CalendarSkeleton } from "@/components/Skeleton";

@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useMatch, useNavigate } from "react-router";
-import { CornerUpRight, Mic, Pause, Play, X } from "lucide-react";
+import { CornerUpRight, Mic, Pause, Play, X } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";

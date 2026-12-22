@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { FlaskConical, Plus, Sparkles } from "lucide-react";
+import { FlaskConical, Plus, Sparkles } from "@/components/icons";
 import { ListRow, Section } from "@/components/list";
 import { Alert, Button, Field, Modal } from "@/components/ui";
 import { errorMessage, fieldErrors } from "@/lib/api";

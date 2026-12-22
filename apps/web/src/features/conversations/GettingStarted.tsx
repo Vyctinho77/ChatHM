@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { Check, Circle } from "lucide-react";
+import { Check, Circle } from "@/components/icons";
 import { useMe } from "@/features/auth/api";
 import { useSegments } from "@/features/queues/api";
 import { useTeams, useUsers } from "@/features/team/api";

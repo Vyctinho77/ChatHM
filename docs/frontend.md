@@ -1,7 +1,7 @@
 # Frontend (`apps/web`)
 
 React 19 + TypeScript + Vite, Tailwind CSS v4, TanStack Query, React Router, painéis redimensionáveis
-(`react-resizable-panels`) e ícones `lucide-react`.
+(`react-resizable-panels`) e ícones próprios (`src/components/icons.tsx`, veja [`icones.md`](icones.md)).
 
 ## Estrutura
 

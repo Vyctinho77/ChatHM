@@ -2,7 +2,7 @@ import { PersonName } from "@/features/team/PersonName";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { CheckCheck, Clock3, EllipsisVertical, ListFilter, MessagesSquare, Search, SquarePen, StickyNote } from "lucide-react";
+import { CheckCheck, Clock3, EllipsisVertical, ListFilter, MessagesSquare, Search, SquarePen, StickyNote } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { Logo } from "@/components/Logo";
 import { Menu, MenuItem } from "@/components/Menu";

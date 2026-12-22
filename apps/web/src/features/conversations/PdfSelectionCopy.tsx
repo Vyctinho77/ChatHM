@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { copyPopupPlace, lastLineBox, type CopyPopupPlace } from "./pdfSelectionCopy";
 

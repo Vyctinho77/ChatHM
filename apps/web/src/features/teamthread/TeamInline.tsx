@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Lock, Reply, SendHorizontal, X } from "lucide-react";
+import { Lock, Reply, SendHorizontal, X } from "@/components/icons";
 import { Alert, IconButton } from "@/components/ui";
 import { RichText } from "@/components/RichText";
 import { cn } from "@/lib/cn";

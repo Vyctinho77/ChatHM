@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "@/components/icons";
 
 export function ComingSoon({
   icon: Icon,
@@ -6,7 +6,7 @@ export function ComingSoon({
   description,
   phase,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   description: string;
   phase: string;

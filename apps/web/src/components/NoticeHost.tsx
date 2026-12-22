@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { X } from "lucide-react";
+import { X } from "@/components/icons";
 import { Button } from "@/components/ui";
 import { dismissNotice, useNotices } from "@/lib/notices";
 

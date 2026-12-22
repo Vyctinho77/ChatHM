@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Monitor, Smartphone } from "lucide-react";
+import { Monitor, Smartphone } from "@/components/icons";
 import { Alert, Button } from "@/components/ui";
 import { del, errorMessage, get, post } from "@/lib/api";
 import { deviceLabel, sinceLabel } from "./deviceLabel";

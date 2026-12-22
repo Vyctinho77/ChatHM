@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronsUpDown, LogOut, Palette, PenLine } from "lucide-react";
+import { ChevronsUpDown, LogOut, Palette, PenLine } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { Menu, MenuItem } from "@/components/Menu";
 import { logout, useSetMe, type Me } from "@/features/auth/api";

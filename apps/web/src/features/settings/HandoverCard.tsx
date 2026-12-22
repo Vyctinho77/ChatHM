@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "@/components/icons";
 import { Alert, Button, Field, Modal } from "@/components/ui";
 import { InfoTip } from "@/components/InfoTip";
 import { errorMessage, fieldErrors, post } from "@/lib/api";

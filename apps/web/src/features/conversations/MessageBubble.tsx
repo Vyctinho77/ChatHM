@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { ProviderLogo } from "@/components/ProviderLogo";
 import { providerLabel } from "@/lib/providers";
 import { motion } from "motion/react";
-import { Ban, Download, FileText, Image as ImageIcon, LoaderCircle, MapPin, Mic, SmilePlus, Sticker, UserRound } from "lucide-react";
+import { Ban, Download, FileText, Image as ImageIcon, LoaderCircle, MapPin, Mic, SmilePlus, Sticker, UserRound } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { previewUrl } from "@/lib/media";
 import { formatBytes, formatTime } from "@/lib/format";

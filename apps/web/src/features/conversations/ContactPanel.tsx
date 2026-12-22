@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Building2, Layers, Phone, Plus, UserRound, X } from "lucide-react";
+import { Building2, Layers, Phone, Plus, UserRound, X } from "@/components/icons";
 import { ViewableAvatar } from "@/components/AvatarViewer";
 import { Menu, MenuItem } from "@/components/Menu";
 import { EditableName } from "@/components/EditableName";

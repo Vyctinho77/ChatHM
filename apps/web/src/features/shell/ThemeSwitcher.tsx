@@ -1,4 +1,4 @@
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun } from "@/components/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { patch } from "@/lib/api";
 import { cn } from "@/lib/cn";

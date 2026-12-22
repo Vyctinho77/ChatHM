@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Info, X } from "lucide-react";
+import { Info, X } from "@/components/icons";
 import { IconButton } from "@/components/ui";
 import { safeStorage } from "@/lib/storage";
 

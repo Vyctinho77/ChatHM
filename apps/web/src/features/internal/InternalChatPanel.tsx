@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowLeft, Bell, BellOff, MessagesSquare, Share2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bell, BellOff, MessagesSquare, Share2 } from "@/components/icons";
 import { Alert, IconButton } from "@/components/ui";
 import { ChatSkeleton } from "@/components/Skeleton";
 import { errorMessage, isRejection } from "@/lib/api";

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { MessageSquarePlus, MessageSquareText, Search } from "lucide-react";
+import { MessageSquarePlus, MessageSquareText, Search } from "@/components/icons";
 import { ViewableAvatar } from "@/components/AvatarViewer";
 import { Highlight } from "@/components/Highlight";
 import { Page, PageHeader, SegmentedTabs } from "@/components/list";

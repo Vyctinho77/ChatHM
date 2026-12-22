@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import QRCode from "react-qr-code";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Copy, MessageSquarePlus, Pencil, Phone, Send, ShieldAlert, TriangleAlert } from "lucide-react";
+import { Check, Copy, MessageSquarePlus, Pencil, Phone, Send, ShieldAlert, TriangleAlert } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { Page, PageHeader } from "@/components/list";

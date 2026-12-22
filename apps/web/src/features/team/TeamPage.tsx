@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
-import { ChevronDown, Copy, EllipsisVertical, Eye, EyeOff, KeyRound, Pencil, Plus, RefreshCw, ShieldCheck, Smartphone, Trash2, UserPlus, UsersRound, X } from "lucide-react";
+import { ChevronDown, Copy, EllipsisVertical, Eye, EyeOff, KeyRound, Pencil, Plus, RefreshCw, ShieldCheck, Smartphone, Trash2, UserPlus, UsersRound, X } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { Menu, MenuItem } from "@/components/Menu";
 import { Page, PageHeader, SegmentedTabs } from "@/components/list";

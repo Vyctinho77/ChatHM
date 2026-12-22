@@ -18,7 +18,6 @@
     "@tanstack/react-query": "^5.106.1",
     "clsx": "^2.1.1",
     "emojibase-data": "^18.0.0",
-    "lucide-react": "^1.69.0",
     "motion": "14.4.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",

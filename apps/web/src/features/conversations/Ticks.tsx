@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { AlertCircle, Check, CheckCheck, Clock } from "lucide-react";
+import { AlertCircle, Check, CheckCheck, Clock } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { statusLabel } from "./receipts";
 import type { DeliveryStatus } from "./types";

@@ -1,4 +1,4 @@
-import { MessageSquarePlus } from "lucide-react";
+import { MessageSquarePlus } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { Highlight } from "@/components/Highlight";
 import { Spinner } from "@/components/ui";

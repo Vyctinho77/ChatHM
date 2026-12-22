@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Search } from "lucide-react";
+import { Check, Search } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { Button, Modal } from "@/components/ui";
 import { cn } from "@/lib/cn";

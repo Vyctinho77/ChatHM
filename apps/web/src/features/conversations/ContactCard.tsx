@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { ChevronRight, Copy, MessageCircle } from "lucide-react";
+import { ChevronRight, Copy, MessageCircle } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { Modal } from "@/components/ui";
 import { cn } from "@/lib/cn";

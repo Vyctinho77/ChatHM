@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Clock3, Pause, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ChevronDown, Clock3, Pause, Play, Plus, RotateCcw, Trash2 } from "@/components/icons";
 import { Alert, Button, IconButton } from "@/components/ui";
 import { ProviderLogo } from "@/components/ProviderLogo";
 import { FormattedText } from "@/components/FormattedText";

@@ -1,4 +1,4 @@
-import { Ban, Image, MapPin, Mic, Sticker, UserRound } from "lucide-react";
+import { Ban, Image, MapPin, Mic, Sticker, UserRound } from "@/components/icons";
 import { DocBadge } from "./DocBadge";
 import { docKind } from "./docKind";
 import { formatDuration } from "@/lib/format";

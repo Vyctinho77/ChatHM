@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Mic, Pause, Play } from "lucide-react";
+import { Mic, Pause, Play } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
 import { formatDuration, formatTime } from "@/lib/format";

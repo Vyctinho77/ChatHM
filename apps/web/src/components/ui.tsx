@@ -7,7 +7,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from "react";
-import { Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
+import { Info, LoaderCircle, TriangleAlert, X } from "@/components/icons";
 import { cn } from "@/lib/cn";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {

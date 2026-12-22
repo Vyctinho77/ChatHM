@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, LoaderCircle, Plus, SendHorizontal, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, LoaderCircle, Plus, SendHorizontal, Trash2, X } from "@/components/icons";
 import { DocBadge } from "./DocBadge";
 import { IMAGE_TYPES, docKind } from "./docKind";
 import { Button, IconButton, Modal } from "@/components/ui";

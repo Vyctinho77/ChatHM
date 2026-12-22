@@ -1,4 +1,4 @@
-import { UserRound } from "lucide-react";
+import { UserRound } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { colorVar, usePersonColorKey } from "@/features/team/personColor";
 

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import QRCode from "react-qr-code";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy } from "@/components/icons";
 import { Alert, Button, Field, Spinner } from "@/components/ui";
 import { Logo } from "@/components/Logo";
 import { ApiError, errorMessage, fieldErrors, type FieldErrors } from "@/lib/api";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { X } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 
 /** URL da versão em tamanho grande da foto (o servidor busca no WhatsApp; sem ela, devolve a miniatura). */

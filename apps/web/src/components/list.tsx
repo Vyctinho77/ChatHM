@@ -4,7 +4,7 @@
 // com uma seta (›). O único destaque de cor é o verde, nos títulos de seção e nos avisos.
 import { Link } from "react-router";
 import type { ReactNode } from "react";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { IconButton } from "./ui";
 

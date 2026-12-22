@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Phone, Search } from "lucide-react";
+import { Phone, Search } from "@/components/icons";
 import { Avatar } from "@/components/Avatar";
 import { Highlight } from "@/components/Highlight";
 import { Alert, Modal } from "@/components/ui";

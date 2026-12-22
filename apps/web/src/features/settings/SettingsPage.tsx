@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ShieldCheck, ShieldOff } from "lucide-react";
+import { ShieldCheck, ShieldOff } from "@/components/icons";
 import { Alert, Button, Field } from "@/components/ui";
 import { Page, PageHeader } from "@/components/list";
 import { InfoTip } from "@/components/InfoTip";

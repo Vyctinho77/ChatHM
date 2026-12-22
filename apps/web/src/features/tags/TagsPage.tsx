@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "@/components/icons";
 import { Alert, Button, Field, IconButton, Modal } from "@/components/ui";
 import { Page, PageHeader } from "@/components/list";
 import { ListSkeleton } from "@/components/Skeleton";

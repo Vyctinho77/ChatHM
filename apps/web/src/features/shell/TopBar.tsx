@@ -1,4 +1,4 @@
-import { Menu as MenuIcon } from "lucide-react";
+import { Menu as MenuIcon } from "@/components/icons";
 import { Logo } from "@/components/Logo";
 import { IconButton } from "@/components/ui";
 import { ThemeSwitcher } from "./ThemeSwitcher";
