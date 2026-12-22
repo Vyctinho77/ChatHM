@@ -314,6 +314,13 @@ body {
 }
 
 /* Uma única superfície desenha o corpo e a cauda, sem peças sobrepostas. */
+/* Mensagem com título (MessageText): título, subtítulos em negrito e texto corrido em três níveis, sem mudar a fonte. O texto corrido usa a
+   cor do balão a 88%, que ainda dá leitura em qualquer cor escolhida em "Aparência do chat". */
+.msg-title { font-size: calc(1 * var(--chat-rem)); line-height: 1.25; }
+.msg-body { --msg-ink: var(--c-in-text); color: color-mix(in srgb, var(--msg-ink) 88%, transparent); }
+.text-out-fg .msg-body { --msg-ink: var(--c-out-text); }
+.msg-body strong { color: var(--msg-ink); font-weight: 600; }
+
 .bubble-with-tail {
   isolation: isolate;
 }

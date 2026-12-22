@@ -396,7 +396,7 @@ const ConversationRow = memo(function ConversationRow({
                 title={team.mentions > 0 ? "A equipe chamou você nesta conversa" : "Mensagens novas da equipe nesta conversa"}
                 className={cn("inline-flex items-center gap-0.5 rounded-full bg-unread/15 px-1.5 text-[0.65625rem] font-semibold leading-4 text-unread", !unread && (!c.assignee || c.status === "closed") && "ml-auto")}
               >
-                <MessagesSquare className="size-3" aria-hidden />
+                <MessagesSquare strokeWidth={2.25} className="size-3.5" aria-hidden />
                 {badgeText(team.unread, team.mentions)}
               </span>
             )}
@@ -412,11 +412,11 @@ const ConversationRow = memo(function ConversationRow({
           )}
           {waitLabel && (
             <p className={cn("mt-1 flex items-center gap-1 text-[0.6875rem]", waitColors[waitLevel ?? "recent"])}>
-              <Clock3 className="size-3 shrink-0" aria-hidden />
+              <Clock3 strokeWidth={2.25} className="size-3.5 shrink-0" aria-hidden />
               {waitLabel}
             </p>
           )}
-          {c.snoozedUntil && <p className="mt-1 flex items-center gap-1 text-[0.6875rem] text-muted"><Clock3 className="size-3 shrink-0" />Retorna {new Date(c.snoozedUntil).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>}
+          {c.snoozedUntil && <p className="mt-1 flex items-center gap-1 text-[0.6875rem] text-muted"><Clock3 strokeWidth={2.25} className="size-3.5 shrink-0" />Retorna {new Date(c.snoozedUntil).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>}
         </div>
       </button>
       {showReminder && <div className="-mt-1 pb-2.5 pl-14 pr-2.5">

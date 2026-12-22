@@ -12,10 +12,11 @@ export function AssigneeChip({ id, name, mine, className }: { id: string; name: 
   return (
     <span
       title={mine ? "Você está atendendo" : `Atendendo: ${name}`}
-      className={cn("inline-flex min-w-0 items-center gap-0.5 text-[0.6875rem] font-semibold leading-4", className)}
+      className={cn("inline-flex min-w-0 items-center gap-1 text-[0.75rem] font-semibold leading-4", className)}
       style={key ? { color: colorVar(key) } : undefined}
     >
-      <UserRound aria-hidden className="size-3 shrink-0" />
+      {/* Traço mais grosso: neste tamanho, o traço normal some ao lado do nome em negrito. */}
+      <UserRound aria-hidden strokeWidth={2.25} className="size-3.5 shrink-0" />
       <span className="sr-only">Atendendo: </span>
       <span className="truncate">{label}</span>
     </span>
