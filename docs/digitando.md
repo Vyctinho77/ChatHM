@@ -4,6 +4,7 @@ Quando o WhatsApp informa que o cliente está escrevendo, a prévia da conversa 
 subtítulo no cabeçalho mostram **Digitando…**. Um feixe de luz estreito
 atravessa a palavra da esquerda para a direita a cada 1,4 s e termina nos três pontos,
 que acendem em sequência, sem alterar a largura.
+No fim das mensagens, a bolha tem três pontos que crescem e acendem numa onda, sem sair do lugar.
 Com redução de movimento ativada no sistema, o indicador é estático.
 
 O adaptador usa `events.ChatPresence` do whatsmeow. Ao conectar, envia

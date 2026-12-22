@@ -212,14 +212,26 @@ body {
   animation: typing-dot var(--typing-time) ease-in-out infinite;
 }
 
+/* Bolha no fim das mensagens: os pontos não saem do lugar; crescem e acendem numa onda, no mesmo ritmo do texto. */
+.typing-bubble {
+  transform-origin: 0 100%;
+  animation: typing-bubble-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
 .typing-bubble-dot {
-  opacity: 0.35;
-  animation: typing-bubble 1.2s ease-in-out infinite;
+  background: var(--c-brand);
+  opacity: 0.3;
+  transform: scale(0.72);
+  animation: typing-bubble 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
 @keyframes typing-bubble {
-  0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
-  30% { opacity: 1; transform: translateY(-3px); }
+  0%, 76%, 100% { opacity: 0.3; transform: scale(0.72); }
+  36% { opacity: 1; transform: scale(1.12); }
+}
+
+@keyframes typing-bubble-in {
+  from { opacity: 0; transform: scale(0.85); }
 }
 
 @keyframes typing-gradient {
@@ -229,8 +241,8 @@ body {
 
 /* O pico fica no instante em que o feixe sai da palavra. */
 @keyframes typing-dot {
-  0%, 62%, 100% { color: var(--typing-base); transform: translateY(0); }
-  80% { color: var(--c-text); transform: translateY(-0.14em); }
+  0%, 62%, 100% { color: var(--typing-base); }
+  80% { color: var(--c-text); }
 }
 
 /* Destaque rápido da linha de uma mensagem ao chegar nela (resposta citada, @menção): uma faixa que acende e apaga. */
@@ -257,7 +269,8 @@ body {
   .msg-flash::after { animation: none; opacity: 1; } /* sem animação: a faixa fica acesa até o destaque sair */
   .typing-gradient { animation: none; background: none; color: var(--c-muted); }
   .typing-dot { animation: none; color: inherit; }
-  .typing-bubble-dot { animation: none; opacity: 0.7; }
+  .typing-bubble { animation: none; }
+  .typing-bubble-dot { animation: none; opacity: 0.7; transform: none; }
 }
 
 /* Cores dos nomes das pessoas da equipe (paleta de 12, no app todo): sem balão, só o texto colorido. Cada uma tem o tom do tema claro e do escuro,
