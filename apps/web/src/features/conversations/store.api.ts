@@ -1,6 +1,6 @@
 // Implementação real: API REST + atualizações via WebSocket (ver features/realtime).
 import { useMemo } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { del, get, isRejection, post, put, patch } from "@/lib/api";
 import { withMyReaction } from "./reactions";
 import { useMe } from "@/features/auth/api";
@@ -28,28 +28,39 @@ export function useConversations() {
   });
 }
 
-const fetchMessages = async (conversationId: string) => (await get<{ messages: Message[] }>(`/conversations/${conversationId}/messages`)).messages;
+/** Quantas mensagens a conversa baixa de cada vez: as mais recentes ao abrir, e mais antigas só quando a pessoa pede ("carregar mais"). */
+export const MESSAGES_PAGE = 50;
+
+/** Há mensagens mais antigas no servidor do que as carregadas? (Guardado à parte para o array de mensagens continuar simples.) */
+export const moreKey = (id: string) => ["messages-more", id] as const;
+
+type MessagePage = { messages: Message[]; hasMore: boolean };
+
+/**
+ * Busca as mais recentes. Se a conversa já tinha mensagens mais antigas carregadas (por "carregar mais"), elas são mantidas:
+ * uma nova busca (voltar à conversa, reconexão) não faz a lista perder o que a pessoa já abriu.
+ */
+export async function fetchMessages(qc: QueryClient, id: string): Promise<Message[]> {
+  const page = await get<MessagePage>(`/conversations/${id}/messages?limit=${MESSAGES_PAGE}`);
+  const prior = qc.getQueryData<Message[]>(conversationKeys.messages(id));
+  const first = page.messages[0]?.sentAt;
+  const older = first && prior ? prior.filter((m) => m.sentAt < first) : [];
+  qc.setQueryData<boolean>(moreKey(id), older.length ? (qc.getQueryData<boolean>(moreKey(id)) ?? page.hasMore) : page.hasMore);
+  return older.length ? [...older, ...page.messages] : page.messages;
+}
 
 export function useMessages(conversationId: string | undefined) {
+  const qc = useQueryClient();
   return useQuery({
     queryKey: conversationKeys.messages(conversationId ?? ""),
     enabled: !!conversationId,
     gcTime: 30 * 60_000, // conversas já abertas continuam na memória: voltar a elas é instantâneo
-    queryFn: () => fetchMessages(conversationId!),
+    queryFn: () => fetchMessages(qc, conversationId!),
   });
 }
 
-/**
- * Começa a baixar as mensagens de uma conversa antes do clique (passar o mouse, focar, tocar), para abrir sem espera.
- * Devolve uma promessa, para quem pré-carrega várias poder fazer uma de cada vez.
- */
-export function usePrefetchMessages() {
-  const qc = useQueryClient();
-  return useMemo(
-    () => (conversationId: string) =>
-      qc.prefetchQuery({ queryKey: conversationKeys.messages(conversationId), queryFn: () => fetchMessages(conversationId), staleTime: 20_000, gcTime: 30 * 60_000 }),
-    [qc],
-  );
+export function useHasMoreMessages(conversationId: string | undefined) {
+  return useQuery({ queryKey: moreKey(conversationId ?? ""), enabled: false, initialData: false, staleTime: Infinity, queryFn: async () => false }).data;
 }
 
 /** Busca no servidor: contatos e o conteúdo de todas as mensagens que a pessoa pode ver. */
@@ -224,10 +235,21 @@ export function useConversationActions() {
         await patch(`/contacts/${c.contact.id}`, refs);
         void qc.invalidateQueries({ queryKey: conversationKeys.list });
       },
-      /** Carrega o histórico completo (a busca pode apontar para mensagens além das 300 mais recentes). */
+      /** "Carregar mais": traz as mensagens anteriores às que já estão na tela (só quando a pessoa pede). */
+      async loadOlderMessages(id: string) {
+        const cur = qc.getQueryData<Message[]>(conversationKeys.messages(id)) ?? [];
+        const oldest = cur[0]?.sentAt;
+        if (!oldest) return;
+        const page = await get<MessagePage>(`/conversations/${id}/messages?limit=${MESSAGES_PAGE}&before=${encodeURIComponent(oldest)}`);
+        const have = new Set(cur.map((m) => m.id));
+        qc.setQueryData<Message[]>(conversationKeys.messages(id), (old) => [...page.messages.filter((m) => !have.has(m.id)), ...(old ?? cur)]);
+        qc.setQueryData<boolean>(moreKey(id), page.hasMore);
+      },
+      /** Carrega o histórico completo (a busca na conversa e o salto a uma mensagem antiga precisam de tudo). */
       async loadAllMessages(id: string) {
-        const all = (await get<{ messages: Message[] }>(`/conversations/${id}/messages?limit=5000`)).messages;
+        const all = (await get<MessagePage>(`/conversations/${id}/messages?limit=5000`)).messages;
         qc.setQueryData<Message[]>(conversationKeys.messages(id), all);
+        qc.setQueryData<boolean>(moreKey(id), false);
         return all;
       },
       me: { id: myId, name: myName },

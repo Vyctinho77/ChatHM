@@ -17,7 +17,7 @@ import { useDebounced } from "@/lib/useDebounced";
 import { NewConversationModal } from "./NewConversation";
 import { MessagePreview } from "./preview";
 import { SearchResults } from "./SearchResults";
-import { useContactOpener, useConversationActions, useConversations, useMessageSearch, usePrefetchMessages, useSegmentOptions } from "./store";
+import { useContactOpener, useConversationActions, useConversations, useMessageSearch, useSegmentOptions } from "./store";
 import { waiting } from "./waiting";
 import { Ticks } from "./Ticks";
 import { TransferMenu } from "./TransferMenu";
@@ -35,7 +35,6 @@ const contactCountLabel = (count: number) => `${count} ${count === 1 ? "contato"
 
 export function ConversationList({ selectedId, onSelect }: { selectedId?: string; onSelect: (id: string) => void }) {
   const { data, isPending } = useConversations();
-  const warm = usePrefetchMessages();
   const now = useNow();
   const actions = useConversationActions();
   const { data: meData } = useMe();
@@ -105,33 +104,6 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
   }, [all, filter, segment, query, actions.me.id]);
 
   const openMenu = useCallback((id: string, x: number, y: number) => setCtx({ id, x, y }), []);
-
-  // Quando a tela fica parada, adianta as mensagens das primeiras conversas da lista: o clique abre sem esperar.
-  // Uma de cada vez (e poucas): pedidos em paralelo disputam as conexões do banco com o que a pessoa realmente abriu.
-  const firstIds = visible.slice(0, 3).map((c) => c.id).join(",");
-  useEffect(() => {
-    if (!firstIds) return;
-    let cancelled = false;
-    const run = async () => {
-      for (const id of firstIds.split(",")) {
-        if (cancelled) return;
-        await warm(id);
-      }
-    };
-    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
-    if (w.requestIdleCallback) {
-      const h = w.requestIdleCallback(() => void run(), { timeout: 2000 });
-      return () => {
-        cancelled = true;
-        w.cancelIdleCallback?.(h);
-      };
-    }
-    const t = setTimeout(() => void run(), 800);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [firstIds, warm]);
 
   async function openContact(ct: ContactRecord) {
     try {
@@ -274,7 +246,6 @@ export function ConversationList({ selectedId, onSelect }: { selectedId?: string
               reminder={reminders.data?.[c.id]}
               reminderReady={reminders.isSuccess}
               onEditReminder={setEditingReminder}
-              onWarm={warm}
               onSelect={onSelect}
               onMenu={openMenu}
             />
@@ -317,7 +288,6 @@ const ConversationRow = memo(function ConversationRow({
   myId,
   selected,
   onSelect,
-  onWarm,
   onMenu,
   showReminder,
   reminder,
@@ -331,7 +301,6 @@ const ConversationRow = memo(function ConversationRow({
   myId: string;
   selected: boolean;
   onSelect: (id: string) => void;
-  onWarm: (id: string) => void;
   onMenu: (id: string, x: number, y: number) => void;
   showReminder: boolean;
   reminder?: Reminder;
@@ -348,9 +317,6 @@ const ConversationRow = memo(function ConversationRow({
     <li className="[contain-intrinsic-size:auto_60px] [content-visibility:auto]">
       <button
         type="button"
-        onPointerEnter={() => onWarm(c.id)}
-        onPointerDown={() => onWarm(c.id)}
-        onFocus={() => onWarm(c.id)}
         onClick={() => onSelect(c.id)}
         onContextMenu={(e) => {
           e.preventDefault();

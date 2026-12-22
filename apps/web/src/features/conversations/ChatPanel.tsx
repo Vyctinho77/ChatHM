@@ -36,7 +36,7 @@ import { DeleteDialog, ForwardDialog, MessageInfoDialog, MessageMenu } from "./M
 import { nextReaction } from "./reactions";
 import { pushNotice } from "@/lib/notices";
 import { ContactPickerModal } from "./ContactPicker";
-import { buildOutgoing, capabilities, useConversationActions, useMessages, useSendMessage, type OutgoingDraft } from "./store";
+import { buildOutgoing, capabilities, useConversationActions, useHasMoreMessages, useMessages, useSendMessage, type OutgoingDraft } from "./store";
 import { statusLabel } from "./receipts";
 import { segmentClass, segmentLabel, type Conversation, type Message, type Quoted } from "./types";
 import { SnoozeDialog, SnoozeNotice } from "./SnoozeDialog";
@@ -61,6 +61,8 @@ export function ChatPanel({
   onBack?: () => void;
 }) {
   const { data: messages, isPending } = useMessages(c.id);
+  const hasMore = useHasMoreMessages(c.id);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const actions = useConversationActions();
   const typing = useTyping(c.id);
   // Mesmo nome da lista. Contato não salvo usa o nome que a pessoa escolheu no WhatsApp: o telefone ao lado identifica quem é.
@@ -231,6 +233,7 @@ export function ChatPanel({
     return [...base, ...extra].sort((a, b) => a.at - b.at);
   }, [shown, teamMessages]);
   const anchorHeight = useRef(0);
+  const olderAnchor = useRef(0);
   useLayoutEffect(() => {
     startIdxRef.current = startIdx;
   });
@@ -241,6 +244,31 @@ export function ChatPanel({
       anchorHeight.current = 0;
     }
   }, [windowSize]);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && olderAnchor.current) {
+      el.scrollTop += el.scrollHeight - olderAnchor.current; // "carregar mais": idem
+      olderAnchor.current = 0;
+    }
+  }, [messages?.length]);
+  /** "Carregar mais": traz as 50 anteriores e mantém na tela o trecho que a pessoa estava lendo. */
+  async function loadOlder() {
+    if (loadingOlder) return;
+    setLoadingOlder(true);
+    olderAnchor.current = scroller.current?.scrollHeight ?? 0;
+    try {
+      await actions.loadOlderMessages(c.id);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+  // Buscar dentro da conversa precisa do histórico todo: carrega uma vez, só quando a pessoa começa a buscar.
+  useEffect(() => {
+    if (term.length > 0 && hasMore && !loadedAll.current) {
+      loadedAll.current = true;
+      void actions.loadAllMessages(c.id);
+    }
+  }, [term, hasMore, actions, c.id]);
   const matchIds = useMemo(() => {
     if (term.length < 1 || !messages) return [];
     return messages
@@ -662,6 +690,13 @@ export function ChatPanel({
           animate={{ opacity: messages ? 1 : 0, y: messages ? 0 : 8 }}
           transition={{ duration: 0.25, ease: "easeOut" }}
         >
+          {hasMore && startIdx === 0 && (
+            <div className="flex justify-center pb-1">
+              <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="rounded-full border border-line bg-panel px-3 py-1 text-[12.5px] text-muted hover:bg-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                {loadingOlder ? "Carregando…" : "Carregar mensagens anteriores"}
+              </button>
+            </div>
+          )}
           {items.map((it, i) => {
             const prevAll = items[i - 1];
             if (it.team) {
