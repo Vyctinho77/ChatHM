@@ -40,6 +40,9 @@ o app avisa para gravar de novo.
 Áudio recebido usa play e barras em cinza (escuro = já tocado, claro = a tocar), como no
 WhatsApp; o microfone na foto é verde (não ouvido) ou azul (ouvido).
 
+A foto fica do lado de dentro da conversa: à esquerda no áudio enviado e à direita no recebido. O player tem largura fixa (288 px, a
+mesma de fotos e documentos), e a citação, o autor e o aviso de arquivo indisponível se ajustam a ela, sem alargar o balão.
+
 ## Transcrição das mensagens de voz recebidas (11/2026)
 
 Cada mensagem de voz que o cliente manda é transcrita **na própria máquina**, em segundo plano, com o [whisper.cpp](https://github.com/ggml-org/whisper.cpp)

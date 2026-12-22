@@ -23,6 +23,11 @@ import { nextReaction } from "./reactions";
 /** Os tipos que esta versão sabe desenhar; os outros (de uma versão mais nova do servidor) ganham um aviso em vez de um balão vazio. */
 const KNOWN_KINDS = new Set(["text", "audio", "document", "image", "sticker", "unsupported", "location", "contact", "conversation"]);
 
+/** Corpos com largura própria: a citação, o autor e os avisos se ajustam a eles em vez de alargar o balão e deixar espaço sobrando. */
+const FIXED_WIDTH_KINDS = new Set(["audio", "document", "image", "sticker", "location", "contact", "conversation"]);
+/** Ocupa a largura que o balão já tem, sem participar do cálculo dela. */
+const FIT = "w-0 min-w-full";
+
 function Meta({ m }: { m: Message }) {
   return (
     <span
@@ -50,7 +55,8 @@ function QuotedBlock({ q, onJump }: { q: Quoted; onJump?: (id: string) => void }
   const kind = quotedKind[q.kind];
   const body = (
     <>
-      <span className="block truncate text-[12px] font-semibold text-brand-ink [.bg-out_&]:text-out-fg">{q.fromMe ? q.author || "Você" : q.author || "Cliente"}</span>
+      {/* Cor do texto do balão: contrasta com qualquer cor escolhida em "Aparência do chat". */}
+      <span className="block truncate text-[12px] font-semibold">{q.fromMe ? q.author || "Você" : q.author || "Cliente"}</span>
       <span className="flex items-center gap-1 text-[12.5px] opacity-80">
         {kind && q.kind !== "text" && <span className="shrink-0">{kind.icon}</span>}
         <span className="line-clamp-2 break-words"><FormattedText text={q.text || kind?.label || "Mensagem"} /></span>
@@ -441,6 +447,7 @@ export function MessageBubble({
 }) {
   const out = m.direction === "out";
   const sticker = m.kind === "sticker" && !m.deleted;
+  const fit = FIXED_WIDTH_KINDS.has(m.kind) && FIT;
   // Toque (celular/tablet): clicar e segurar abre o mesmo menu do botão direito.
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
   const longPressed = useRef(false);
@@ -518,16 +525,16 @@ export function MessageBubble({
         ) : (
           <>
         {out && m.automated && (
-          <p className={cn("mb-0.5 flex items-center gap-1.5 text-[12.5px] font-semibold", m.kind === "document" && "px-1.5 pt-1")}>
+          <p className={cn("mb-0.5 flex flex-wrap items-center gap-x-1.5 text-[12.5px] font-semibold", fit, m.kind === "document" && "px-1.5 pt-1")}>
             <ProviderLogo provider={m.aiProvider} title={`Enviado por ${m.aiAgent ? `${m.aiAgent} (${m.aiApp || providerLabel(m.aiProvider)})` : m.aiApp || providerLabel(m.aiProvider)}`} />
             {m.aiAgent || m.aiApp || providerLabel(m.aiProvider)}
             <span className="font-normal opacity-70">{m.aiMode === "attend" ? "· atendimento por IA" : "· envio automático"}</span>
           </p>
         )}
-        {m.kind !== "image" && !out && m.group && showAuthor && (renderAuthor ? renderAuthor(m) : m.authorName && (
-          <p className={cn("text-[12.5px] font-semibold", m.kind === "document" && "px-1.5 pt-1")}>{m.authorName}</p>
+        {m.kind !== "image" && !out && m.group && showAuthor && (renderAuthor ? <div className={cn(fit)}>{renderAuthor(m)}</div> : m.authorName && (
+          <p className={cn("text-[12.5px] font-semibold", fit, m.kind === "document" && "px-1.5 pt-1")}>{m.authorName}</p>
         ))}
-        {m.quoted && <div className={m.kind === "image" ? "px-1.5 pt-1.5" : m.kind === "document" ? "px-1 pt-1" : ""}><QuotedBlock q={m.quoted} onJump={onJump} /></div>}
+        {m.quoted && <div className={cn(fit, m.kind === "image" ? "px-1.5 pt-1.5" : m.kind === "document" && "px-1 pt-1")}><QuotedBlock q={m.quoted} onJump={onJump} /></div>}
 
         {m.kind === "text" && (
           <div className="flex flex-wrap items-end">
@@ -562,7 +569,7 @@ export function MessageBubble({
               group={!out && m.group && !m.authorName}
               metadata={<Meta m={m} />}
             />
-          {!m.url && (m.historical || m.mediaState) && <p className="mt-1 text-[11px] opacity-70">{mediaStateLabel(m, "Áudio")}</p>}
+          {!m.url && (m.historical || m.mediaState) && <p className={cn(FIT, "mt-1 text-pretty text-[11px] leading-[14px] opacity-70")}>{mediaStateLabel(m, "Áudio")}</p>}
           </div>
         )}
 
