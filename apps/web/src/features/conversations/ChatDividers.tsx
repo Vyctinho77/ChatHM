@@ -1,18 +1,26 @@
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/cn";
-import { formatDayHeading } from "@/lib/format";
+import { dayAge, formatDayHeading, type DayAge } from "@/lib/format";
 
 /** Data: o único marcador em destaque na conversa. */
-const dayPill = "rounded-lg border border-line bg-elevated px-3 py-1 text-[length:calc(0.78125*var(--chat-rem))] font-medium text-fg shadow-sm";
+const dayPill = "rounded-lg border border-line bg-elevated px-3 py-1 text-[length:calc(0.78125*var(--chat-rem))] font-medium shadow-sm";
+/** Cor da data pela antiguidade: neutra na última semana, depois tons suaves (verde, azul, lilás). */
+const ageColors: Record<DayAge, string> = {
+  week: "text-fg",
+  month: "text-day-month",
+  quarter: "text-day-quarter",
+  older: "text-day-older",
+};
 /** Avisos secundários (novo atendimento, hora depois de uma pausa): só texto pequeno e apagado, para não disputar com a data. */
 const quiet = "rounded-md bg-chat/70 px-2 py-0.5 text-[length:calc(0.6875*var(--chat-rem))] tabular-nums text-muted";
 
 /** Começo de um dia, com a data por extenso. Se um atendimento começa junto, o aviso vai no mesmo selo, apagado. */
 export function DayDivider({ iso, attendance }: { iso: string; attendance?: boolean }) {
   const label = formatDayHeading(iso);
+  const age = dayAge(iso);
   return (
-    <div data-day={label} className="my-4 flex justify-center">
-      <span className={dayPill}>
+    <div data-day={label} data-age={age} className="my-4 flex justify-center">
+      <span className={cn(dayPill, ageColors[age])}>
         {label}
         {attendance && <span className="font-normal text-muted"> · Novo atendimento</span>}
       </span>
@@ -35,6 +43,7 @@ const HIDE_MS = 1500;
 /** Ao rolar o histórico, a data do trecho na tela aparece no alto e some quando a rolagem para. No fim da conversa não aparece. */
 export function FloatingDay({ scroller }: { scroller: RefObject<HTMLDivElement | null> }) {
   const [label, setLabel] = useState("");
+  const [age, setAge] = useState<DayAge>("week");
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const el = scroller.current;
@@ -54,6 +63,7 @@ export function FloatingDay({ scroller }: { scroller: RefObject<HTMLDivElement |
       const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
       if (!current || covering || atEnd) return setVisible(false);
       setLabel(current.dataset.day ?? "");
+      setAge((current.dataset.age as DayAge | undefined) ?? "week");
       setVisible(true);
       timer = window.setTimeout(() => setVisible(false), HIDE_MS);
     };
@@ -65,7 +75,7 @@ export function FloatingDay({ scroller }: { scroller: RefObject<HTMLDivElement |
   }, [scroller]);
   return (
     <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center transition-opacity duration-200", visible ? "opacity-100" : "opacity-0")}>
-      <span className={dayPill}>{label}</span>
+      <span className={cn(dayPill, ageColors[age])}>{label}</span>
     </div>
   );
 }

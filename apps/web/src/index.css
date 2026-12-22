@@ -35,6 +35,10 @@
   --c-input: #e7ebeb;
   --c-danger: #dc2626;
   --c-warning: #b7791f;
+  /* Datas no chat, por antiguidade (a mais recente usa --c-text). Tons frios e apagados: amarelo e vermelho são só da espera. */
+  --c-day-month: #4c6330;
+  --c-day-quarter: #35607c;
+  --c-day-older: #6b5488;
   --chat-wallpaper: url("./assets/wallpapers/chat-light.webp");
   /* Intensidade do desenho do fundo (0 = liso, 1 = original). A pessoa pode mudar em "Aparência do chat". */
   --wallpaper-i: 0.25;
@@ -69,6 +73,9 @@
   --c-input: #242424;
   --c-danger: #f87171;
   --c-warning: #f5c542;
+  --c-day-month: #b9c9a0;
+  --c-day-quarter: #9fc0d6;
+  --c-day-older: #bfaed6;
   --chat-wallpaper: url("./assets/wallpapers/chat-dark.webp");
   --wallpaper-i: 0.5;
 }
@@ -102,6 +109,9 @@
   --color-audio-played-out: var(--c-audio-played-out);
   --color-danger: var(--c-danger);
   --color-warning: var(--c-warning);
+  --color-day-month: var(--c-day-month);
+  --color-day-quarter: var(--c-day-quarter);
+  --color-day-older: var(--c-day-older);
 }
 
 .auth-card input:not([type="checkbox"]):not([type="radio"]) {

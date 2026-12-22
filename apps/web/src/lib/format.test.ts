@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatDayDivider, formatDayHeading, formatDuration, formatListTime, initials } from "./format";
+import { formatBytes, formatDayDivider, dayAge, formatDayHeading, formatDuration, formatListTime, initials } from "./format";
 
 describe("format", () => {
   it("initials", () => {
@@ -26,6 +26,12 @@ describe("format", () => {
     expect(formatListTime(new Date(2026, 10, 4, 20, 0).toISOString(), now)).toBe("Ontem");
     expect(formatDayDivider(new Date(2026, 10, 5, 1, 0).toISOString(), now)).toBe("Hoje");
     expect(formatDayDivider(new Date(2026, 9, 28, 10, 0).toISOString(), now)).toBe("28/10/2026");
+  });
+
+  it("faixa de antiguidade do dia", () => {
+    const now = new Date(2026, 11, 22, 9, 0);
+    const ago = (days: number) => dayAge(new Date(2026, 11, 22 - days, 23, 0).toISOString(), now);
+    expect([0, 7, 8, 30, 31, 90, 91, 400].map(ago)).toEqual(["week", "week", "month", "month", "quarter", "quarter", "older", "older"]);
   });
 
   it("data por extenso no chat", () => {
