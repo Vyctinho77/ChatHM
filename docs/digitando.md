@@ -1,8 +1,10 @@
 # Indicador de digitação
 
 Quando o WhatsApp informa que o cliente está escrevendo, a prévia da conversa e o
-subtítulo no cabeçalho mostram **Digitando…**. O texto tem um gradiente neutro em
-movimento e os três pontos entram e recolhem em sequência, sem alterar a largura.
+subtítulo no cabeçalho mostram **Digitando…**. Um feixe de luz estreito
+atravessa a palavra da esquerda para a direita a cada 1,4 s e termina nos três pontos,
+que surgem um por um, acendem quando a luz chega e somem juntos, sem alterar a largura.
+No fim das mensagens, a bolha tem três pontos que crescem e acendem numa onda, sem sair do lugar.
 Com redução de movimento ativada no sistema, o indicador é estático.
 
 O adaptador usa `events.ChatPresence` do whatsmeow. Ao conectar, envia
