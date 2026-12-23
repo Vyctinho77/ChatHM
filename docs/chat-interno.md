@@ -100,13 +100,11 @@ acesso passa pela API.
 
 ## Conversa da equipe dentro do atendimento
 
-Além do chat do escritório, **cada conversa de cliente tem o seu espaço da equipe**, só dos atendentes, para discutirem
+Além do chat do escritório, **cada conversa de cliente tem mensagens internas da equipe**, só dos atendentes, para discutirem
 aquele caso sem sair da tela.
 
-- **Na tela:** o espaço **Equipe** (âmbar, com cadeado) fica preso entre a conversa do cliente e o campo de texto, com rolagem
-  própria: a conversa do cliente pode andar à vontade que as internas continuam à vista. Aparece sozinho ao abrir uma conversa que
-  tenha mensagens internas; sem nenhuma, só quando alguém vai escrever a primeira. Clicar no título recolhe para uma linha com a
-  última mensagem e o número de não lidas (a escolha vale para todas as conversas naquele aparelho).
+- **Na tela:** as mensagens internas aparecem **sempre** no histórico do cliente, por horário, sem ligar nada: bolhas "fantasma" (âmbar,
+  borda tracejada, cadeado e "Interna · nome"). O cliente nunca recebe nada delas.
 - **Para quem você escreve:** o botão de balões ao lado do campo de texto. Ligado, o campo fica âmbar e o que for escrito vai só para a
   equipe; clicar de novo volta a escrever para o cliente (o rascunho do cliente não se perde). **Responder** ou **Editar** uma interna
   liga sozinho. O botão funciona mesmo quando o campo do cliente está bloqueado (conversa de outro atendente, adiada ou encerrada).
@@ -117,10 +115,10 @@ aquele caso sem sair da tela.
   por vez, 25 MB cada; aparecem em miniatura antes do envio e o texto vira a legenda da primeira. Clicar abre em tela cheia. Com o modo
   equipe ligado, nada colado ou arrastado vai para o cliente. Documentos, voz e figurinhas ainda não existem aqui.
 - **Avisos:** a lista de conversas mostra um selo de balões com o número de mensagens novas da equipe naquela conversa (com
-  "@" quando alguém citou você). Abrir a conversa com o espaço aberto marca como lidas; recolhido, não. O som segue o ajuste do chat
+  "@" quando alguém citou você). Abrir a conversa marca como lidas. O som segue o ajuste do chat
   interno (Configurações → Sons e notificações): por padrão, só quando você é mencionado.
 - **Histórico:** fica junto da conversa; quem abrir o atendimento depois vê o que a equipe combinou. Vêm as 50 mais recentes, e
-  "Carregar mensagens anteriores" traz o resto.
+  as anteriores chegam junto com o histórico do cliente, em "Carregar mensagens anteriores".
 
 ### Regras do servidor
 - **Quem vê:** só quem já enxerga a conversa (a mesma regra da lista: responsável, participantes, equipe do segmento, gestor e

@@ -32,15 +32,16 @@ describe("TeamBubble", () => {
   it("marca como interna e mostra quem escreveu", () => {
     const out = bubble(msg("1", "bia", "Bia", "Posso parcelar em 3x?", "2026-12-11T13:00:00Z"));
     expect(out).toContain("Mensagem interna da equipe");
-    expect(out).toContain("Bia");
+    expect(out).toContain("Interna · Bia");
     expect(out).toContain("Posso parcelar em 3x?");
+    expect(out).toContain("border-dashed");
   });
 
-  it("só o autor edita; mensagem minha aparece como 'Você'", () => {
+  it("só o autor edita; mensagem minha aparece como 'você'", () => {
     expect(bubble(msg("1", "bia", "Bia", "oi", "2026-12-11T13:00:00Z"))).not.toContain("Editar");
     const mine = bubble(msg("2", ME, "Victor", "ok", "2026-12-11T13:01:00Z"));
     expect(mine).toContain("Editar");
-    expect(mine).toContain("Você");
+    expect(mine).toContain("Interna · você");
   });
 
   it("mostra a mensagem apagada sem o conteúdo", () => {

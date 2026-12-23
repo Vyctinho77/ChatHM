@@ -9,9 +9,8 @@ import { Alert, IconButton } from "@/components/ui";
 import { ChatSkeleton } from "@/components/Skeleton";
 import { errorMessage, isRejection } from "@/lib/api";
 import { canSupervise, useMe } from "@/features/auth/api";
-import type { TeamMessage } from "@/features/teamthread/api";
-import { TeamComposer } from "@/features/teamthread/TeamInline";
-import { TeamDock } from "@/features/teamthread/TeamDock";
+import { useLoadOlderTeam, useMarkTeamRead, useTeamMessages, useTeamUnreadFor, type TeamMessage } from "@/features/teamthread/api";
+import { TeamBubble, TeamComposer } from "@/features/teamthread/TeamInline";
 import { addTeamImages, type TeamImage } from "@/features/teamthread/images";
 import { AssigneeChip } from "./AssigneeChip";
 import { PersonName } from "@/features/team/PersonName";
@@ -73,12 +72,33 @@ export function ChatPanel({
   const send = useSendMessage(c.id);
   const { data: me } = useMe();
   const isAdmin = canSupervise(me?.user.role); // administrador ou gestor
-  // As mensagens internas ficam sempre à vista no espaço da equipe (TeamDock), fora do histórico do cliente.
-  // Este botão só escolhe para quem o campo de texto escreve: ligado, para a equipe; desligado, para o cliente.
+  // Mensagens internas (só da equipe): aparecem sempre no histórico, por horário, como bolhas âmbar com cadeado. O cliente não as recebe.
+  // O botão ao lado do campo só escolhe para quem se escreve: ligado, para a equipe; desligado, para o cliente.
   const [internalOn, setInternalOn] = useState(false);
   const [teamReply, setTeamReply] = useState<TeamMessage | null>(null);
   const [teamEdit, setTeamEdit] = useState<TeamMessage | null>(null);
+  const [teamError, setTeamError] = useState("");
+  const { data: teamPage } = useTeamMessages(c.id);
+  const loadOlderTeam = useLoadOlderTeam(c.id);
   const [teamImages, setTeamImages] = useState<TeamImage[]>([]);
+  const [teamViewerId, setTeamViewerId] = useState<string | null>(null);
+  const closeTeamViewer = useCallback(() => setTeamViewerId(null), []);
+  const { mutate: markTeamRead } = useMarkTeamRead(c.id);
+  const teamMessages = teamPage?.messages;
+  // Estão à vista: abrir a conversa (ou estar nela quando chegam) já marca como lidas.
+  const teamUnreadNow = Math.max(useTeamUnreadFor(c.id)?.unread ?? 0, teamPage?.summary.unread ?? 0);
+  useEffect(() => {
+    if (teamMessages && teamUnreadNow > 0) markTeamRead();
+  }, [teamMessages, teamUnreadNow, markTeamRead]);
+  const teamViewable = useMemo(
+    () =>
+      (teamMessages ?? []).flatMap((m) =>
+        m.image && !m.deleted
+          ? [{ id: m.id, conversationId: m.conversationId, kind: "image", url: m.image.url, caption: m.text, sentAt: m.sentAt, direction: m.authorId === actions.me.id ? "out" : "in", authorName: m.authorName } as ViewableImage]
+          : [],
+      ),
+    [teamMessages, actions.me.id],
+  );
   function clearTeam() {
     setTeamReply(null);
     setTeamEdit(null);
@@ -160,7 +180,17 @@ export function ChatPanel({
     }
   }, [messages]);
 
-  // O espaço da equipe e o campo de texto mudam de altura: quem estava no fim da conversa continua no fim.
+  // Mensagem interna nova (ou minha): acompanha o fim da conversa como as do cliente.
+  const teamLastId = teamMessages?.at(-1)?.id;
+  const teamShown = useRef(false);
+  useLayoutEffect(() => {
+    if (!teamLastId) return;
+    // As que já existiam entram sem animação, junto com a abertura da conversa.
+    if (atBottom.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: teamShown.current ? "smooth" : "auto" });
+    teamShown.current = true;
+  }, [teamLastId]);
+
+  // O campo de texto muda de altura (imagens escolhidas, texto longo): quem estava no fim da conversa continua no fim.
   useEffect(() => {
     const el = scroller.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -215,6 +245,14 @@ export function ChatPanel({
   const startIdx = renderAll ? 0 : Math.max(0, all.length - windowSize);
   const shown = startIdx > 0 ? all.slice(startIdx) : all;
   const repeatedCaptions = useMemo(() => repeatedCaptionIds(shown), [shown]);
+  // Linha do tempo: mensagens do cliente + as internas, por horário. As internas mais antigas que a janela exibida ficam de fora.
+  const items = useMemo(() => {
+    const base = shown.map((m) => ({ id: m.id, at: Date.parse(m.sentAt), m, team: undefined as TeamMessage | undefined }));
+    if (!teamMessages?.length) return base;
+    const from = base[0]?.at ?? 0;
+    const extra = teamMessages.filter((t) => Date.parse(t.sentAt) >= from).map((t) => ({ id: `t-${t.id}`, at: Date.parse(t.sentAt), m: undefined, team: t }));
+    return [...base, ...extra].sort((a, b) => a.at - b.at);
+  }, [shown, teamMessages]);
   const anchorHeight = useRef(0);
   const olderAnchor = useRef(0);
   useLayoutEffect(() => {
@@ -240,6 +278,8 @@ export function ChatPanel({
     setLoadingOlder(true);
     olderAnchor.current = scroller.current?.scrollHeight ?? 0;
     try {
+      // As internas primeiro: só aparecem quando o trecho do cliente da mesma época entra na tela.
+      if (teamPage?.hasMore) await loadOlderTeam().catch(() => undefined);
       await actions.loadOlderMessages(c.id);
     } finally {
       setLoadingOlder(false);
@@ -686,11 +726,37 @@ export function ChatPanel({
               </button>
             </div>
           )}
-          {shown.map((m, i) => {
-            const prev = shown[i - 1];
-            const newDay = !prev || !sameDay(prev.sentAt, m.sentAt);
+          {items.map((it, i) => {
+            const prevAll = items[i - 1];
+            if (it.team) {
+              const t = it.team;
+              const newDayT = !prevAll || !sameDay(new Date(prevAll.at).toISOString(), t.sentAt);
+              const first = !prevAll?.team || prevAll.team.authorId !== t.authorId || newDayT;
+              return (
+                <Fragment key={it.id}>
+                  {newDayT && (
+                    <DayDivider iso={t.sentAt} />
+                  )}
+                  <div className={cn(first && "mt-2")}>
+                    <TeamBubble
+                      m={t}
+                      myId={actions.me.id}
+                      moderator={isAdmin}
+                      showAuthor={first}
+                      onReply={(x) => (setInternalOn(true), setTeamEdit(null), setTeamReply(x))}
+                      onEdit={(x) => (setInternalOn(true), setTeamReply(null), setTeamEdit(x))}
+                      onError={setTeamError}
+                      onOpenImage={setTeamViewerId}
+                    />
+                  </div>
+                </Fragment>
+              );
+            }
+            const m = it.m!;
+            const prev = prevAll?.m;
+            const newDay = !prevAll || !sameDay(new Date(prevAll.at).toISOString(), m.sentAt);
             const newAttendance = !!prev && prev.conversationId !== m.conversationId;
-            const afterPause = !!prev && Date.parse(m.sentAt) - Date.parse(prev.sentAt) >= MESSAGE_PAUSE_MS;
+            const afterPause = !!prevAll && Date.parse(m.sentAt) - prevAll.at >= MESSAGE_PAUSE_MS;
             const startsGroup = !prev || newDay || newAttendance || afterPause || prev.direction !== m.direction || prev.authorName !== m.authorName || prev.kind === "sticker" || m.kind === "sticker";
             const showAuthor = (m.direction === "out" || !!m.group) && startsGroup;
             return (
@@ -784,14 +850,7 @@ export function ChatPanel({
           </Alert>
         </div>
       )}
-      <TeamDock
-        conversationId={c.id}
-        myId={actions.me.id}
-        moderator={isAdmin}
-        writing={internalOn}
-        onReply={(m) => (setInternalOn(true), setTeamEdit(null), setTeamReply(m))}
-        onEdit={(m) => (setInternalOn(true), setTeamReply(null), setTeamEdit(m))}
-      />
+      {teamError && <p className="px-4 pt-1 text-xs text-danger">{teamError}</p>}
       {internalOn && (
         <TeamComposer key={teamEdit?.id ?? "new"} conversationId={c.id} replyTo={teamReply} editing={teamEdit} initialText={teamEdit?.text ?? ""} onClear={clearTeam} onSent={clearTeam} leading={teamToggle} images={teamImages} onImages={setTeamImages} />
       )}
@@ -847,6 +906,9 @@ export function ChatPanel({
       {infoFor && <MessageInfoDialog message={infoFor} onClose={() => setInfoFor(null)} />}
       {viewerId && (
         <ImageViewer images={viewable} startId={viewerId} contactName={c.contact.name} onClose={closeViewer} />
+      )}
+      {teamViewerId && (
+        <ImageViewer images={teamViewable} startId={teamViewerId} contactName="Equipe" senderName={(m) => (m.direction === "out" ? "Você" : (m.authorName ?? "Equipe"))} onClose={closeTeamViewer} />
       )}
       {openPdf && (
         <Suspense fallback={null}>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from "react";
-import { Image as ImageIcon, Pencil, Reply, SendHorizontal, Trash2, X } from "@/components/icons";
+import { Image as ImageIcon, Lock, Reply, SendHorizontal, X } from "@/components/icons";
 import { Alert, IconButton } from "@/components/ui";
 import { RichText } from "@/components/RichText";
 import { cn } from "@/lib/cn";
@@ -33,13 +33,16 @@ function MessageText({ m, myId }: { m: TeamMessage; myId: string }) {
 
 /** Tamanho da miniatura, reservado antes de a imagem baixar (senão a lista pula). Sem medidas, a imagem decide, dentro do limite. */
 function thumbSize(img: { width: number; height: number }) {
-  if (!img.width || !img.height) return { maxWidth: "100%", maxHeight: "9rem" };
+  if (!img.width || !img.height) return { maxWidth: "100%", maxHeight: "14rem" };
   const w = img.width / 16;
   const h = img.height / 16;
-  return { width: `${w * Math.min(1, 18 / w, 9 / h)}rem`, maxWidth: "100%", aspectRatio: `${img.width} / ${img.height}` };
+  return { width: `${w * Math.min(1, 20 / w, 14 / h)}rem`, maxWidth: "100%", aspectRatio: `${img.width} / ${img.height}` };
 }
 
-/** Mensagem interna, só da equipe. O âmbar evita confundir com o que foi enviado ao cliente. */
+/**
+ * Mensagem interna dentro do histórico do cliente: uma bolha "fantasma" (âmbar, tracejada, com cadeado) que só a equipe vê.
+ * O cliente nunca recebe nada disto; a cor diferente evita confundir com o que foi enviado a ele.
+ */
 export function TeamBubble({
   m,
   myId,
@@ -66,12 +69,12 @@ export function TeamBubble({
     <div aria-label="Mensagem interna da equipe" className={cn("group flex flex-col", mine ? "items-end" : "items-start")}>
       {showAuthor && (
         <p className="mb-0.5 flex items-center gap-1 px-1 text-[length:calc(0.71875*var(--chat-rem))] text-amber-800 dark:text-amber-300">
-          <span className="font-medium">{mine ? "Você" : m.authorName}</span>
+          <Lock className="size-3" aria-hidden />
+          <span className="font-medium">Interna · {mine ? "você" : m.authorName}</span>
           {!mine && <span className="opacity-80">· {roleLabel[m.authorRole as Role]}{!m.authorActive && " (desativado)"}</span>}
         </p>
       )}
-      <div className={cn("flex w-full items-center gap-1", mine && "flex-row-reverse")}>
-      <div className="relative min-w-0 max-w-[min(85%,36rem)] rounded-2xl border border-amber-400/50 bg-amber-100/90 px-3 py-1.5 text-[length:calc(0.875*var(--chat-rem))] leading-snug text-amber-950 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-50">
+      <div className="relative max-w-[85%] rounded-2xl border border-dashed border-amber-400/70 bg-amber-100/90 px-3 py-1.5 text-[length:calc(0.875*var(--chat-rem))] leading-snug text-amber-950 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-50">
         {m.deleted ? (
           <p className="italic opacity-70">Mensagem interna apagada</p>
         ) : (
@@ -86,51 +89,47 @@ export function TeamBubble({
                 <img src={m.image.url} alt={m.text || "Imagem"} decoding="async" style={thumbSize(m.image)} className="object-cover" />
               </button>
             )}
-            <div className="flow-root whitespace-pre-wrap wrap-anywhere">
-              <MessageText m={m} myId={myId} />
-              <span className="float-right ml-2.5 mt-1 text-[length:calc(0.65625*var(--chat-rem))] leading-none opacity-70">
-                {m.editedAt && "editada · "}
-                {formatTime(m.sentAt)}
-              </span>
-            </div>
+            {m.text && (
+              <p className="whitespace-pre-wrap wrap-anywhere">
+                <MessageText m={m} myId={myId} />
+              </p>
+            )}
+            <p className="mt-0.5 text-right text-[length:calc(0.65625*var(--chat-rem))] opacity-70">
+              {m.editedAt && "editada · "}
+              {formatTime(m.sentAt)}
+            </p>
           </>
         )}
       </div>
       {!m.deleted && (
-        <div className="flex shrink-0 items-center text-muted opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-          {confirm ? (
-            <button
-              type="button"
-              autoFocus
-              className="rounded-md px-2 py-1 text-xs font-medium text-danger outline-none focus-visible:ring-2 focus-visible:ring-danger"
-              onBlur={() => setConfirm(false)}
-              onClick={() => {
-                setConfirm(false);
-                del.mutate(m.id, { onError: (e) => onError(errorMessage(e)) });
-              }}
-            >
-              Confirmar apagar
+        <div className="mt-0.5 flex gap-2 px-1 text-[length:calc(0.71875*var(--chat-rem))] text-muted opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+          <button type="button" className="inline-flex items-center gap-1 hover:text-fg" onClick={() => onReply(m)}>
+            <Reply className="size-3" aria-hidden /> Responder
+          </button>
+          {mine && (
+            <button type="button" className="hover:text-fg" onClick={() => onEdit(m)}>
+              Editar
             </button>
-          ) : (
-            <>
-              <IconButton label="Responder" className="size-7" onClick={() => onReply(m)}>
-                <Reply className="size-3.5" />
-              </IconButton>
-              {mine && (
-                <IconButton label="Editar" className="size-7" onClick={() => onEdit(m)}>
-                  <Pencil className="size-3.5" />
-                </IconButton>
-              )}
-              {(mine || moderator) && (
-                <IconButton label="Apagar" className="size-7" onClick={() => setConfirm(true)}>
-                  <Trash2 className="size-3.5" />
-                </IconButton>
-              )}
-            </>
           )}
+          {(mine || moderator) &&
+            (confirm ? (
+              <button
+                type="button"
+                className="font-medium text-danger"
+                onClick={() => {
+                  setConfirm(false);
+                  del.mutate(m.id, { onError: (e) => onError(errorMessage(e)) });
+                }}
+              >
+                Confirmar apagar
+              </button>
+            ) : (
+              <button type="button" className="hover:text-fg" onClick={() => setConfirm(true)} onBlur={() => setConfirm(false)}>
+                Apagar
+              </button>
+            ))}
         </div>
       )}
-      </div>
     </div>
   );
 }
