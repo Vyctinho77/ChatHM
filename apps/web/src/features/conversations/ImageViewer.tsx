@@ -25,11 +25,14 @@ export function ImageViewer({
   images,
   startId,
   contactName,
+  senderName,
   onClose,
 }: {
   images: ViewableImage[];
   startId: string;
   contactName: string;
+  /** Quem enviou cada imagem, quando não é só "você ou o cliente" (conversa da equipe). */
+  senderName?: (m: ViewableImage) => string;
   onClose: () => void;
 }) {
   const [id, setId] = useState(startId);
@@ -161,7 +164,7 @@ export function ImageViewer({
     drag.current = null;
     setDragging(false);
   };
-  const sender = current.direction === "out" ? "Você" : contactName;
+  const sender = senderName ? senderName(current) : current.direction === "out" ? "Você" : contactName;
   const degrees = turns[current.id] ?? 0;
   const sideways = Math.abs(Math.round(degrees / 90)) % 2 === 1;
   // De lado, a largura vira altura: encolhe (ou amplia, até o tamanho original) para a imagem girada caber na área.

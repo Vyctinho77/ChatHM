@@ -144,3 +144,67 @@ func TestTeamThreadMentionsUnreadAndModeration(t *testing.T) {
 		t.Fatalf("moderation not audited: %d %v", n, err)
 	}
 }
+
+func TestTeamThreadImages(t *testing.T) {
+	w := setupWorld(t)
+	convID, _ := w.attended(t, "Cliente Imagem")
+	path := teamPath(convID) + "/messages"
+	png := testPNG(300, 200)
+	files := countFiles(t, w.e.storageDir)
+	sentBefore := len(w.e.wa.Sent())
+
+	// Imagem com legenda e menção; a legenda é cifrada como o texto.
+	id := uuid.NewString()
+	fields := map[string]string{"id": id, "text": "veja @ana2", "mentions": `[{"id":"` + w.users["ana2"] + `","name":"ana2"}]`}
+	up := w.ana.upload(path, fields, "tabela.png", png)
+	expect(t, up, 201)
+	img, _ := up.body["image"].(map[string]any)
+	if img == nil || img["width"] != float64(300) || img["height"] != float64(200) || up.body["text"] != "veja @ana2" || len(up.body["mentions"].([]any)) != 1 {
+		t.Fatalf("image message wrong: %v", up.body)
+	}
+	// Repetir o mesmo envio não duplica a mensagem nem o arquivo.
+	expect(t, w.ana.upload(path, fields, "tabela.png", png), 200)
+	if n := countFiles(t, w.e.storageDir); n != files+1 {
+		t.Fatalf("stored files: %d, want %d", n, files+1)
+	}
+
+	// Só quem enxerga a conversa abre o arquivo.
+	url := img["url"].(string)
+	status, h, data := w.ana2.raw(url)
+	if status != 200 || h.Get("Content-Type") != "image/png" || h.Get("X-Content-Type-Options") != "nosniff" || len(data) != len(png) {
+		t.Fatalf("image download wrong: %d %v (%d bytes)", status, h, len(data))
+	}
+	if s, _, _ := w.bia.raw(url); s != 404 {
+		t.Fatalf("outsider opened the image: %d", s)
+	}
+	if s, _, _ := w.e.client().raw(url); s != 401 {
+		t.Fatalf("anonymous opened the image: %d", s)
+	}
+	expect(t, w.bia.upload(path, nil, "x.png", png), 404)
+
+	// Sem legenda vale; arquivo que não é imagem, ou nenhum, não.
+	plain := w.ana.upload(path, map[string]string{"replyTo": id}, "outra.png", png)
+	expect(t, plain, 201)
+	if q := plain.body["quoted"].(map[string]any); q["image"] != true {
+		t.Fatalf("quote does not say it is an image: %v", q)
+	}
+	expect(t, w.ana.upload(path, nil, "nota.pdf", []byte("%PDF-1.4 x")), 422)
+	expect(t, w.ana.upload(path, map[string]string{"text": "oi"}, "", nil), 422)
+
+	// A legenda pode ser editada até ficar vazia.
+	expect(t, w.ana.do("PATCH", "/api/v1/team-thread/messages/"+id, map[string]any{"text": ""}), 200)
+
+	// Nada disso vai ao cliente.
+	if len(w.e.wa.Sent()) != sentBefore {
+		t.Fatal("team image was sent to WhatsApp")
+	}
+
+	// Apagar remove o arquivo.
+	expect(t, w.ana.do("DELETE", "/api/v1/team-thread/messages/"+id, nil), 204)
+	if s, _, _ := w.ana.raw(url); s != 404 {
+		t.Fatalf("deleted image still opens: %d", s)
+	}
+	if n := countFiles(t, w.e.storageDir); n != files+1 {
+		t.Fatalf("deleted image still stored: %d files, want %d", n, files+1)
+	}
+}

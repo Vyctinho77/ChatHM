@@ -274,6 +274,7 @@ func (s *Service) tidyConversations(ctx context.Context, tx pgx.Tx, touched []st
 	tag, err := tx.Exec(ctx, `
 		DELETE FROM conversations c
 		 WHERE c.id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
+		   AND NOT EXISTS (SELECT 1 FROM conversation_team_messages t WHERE t.conversation_id = c.id) -- a equipe já conversou ali
 		   AND (c.status = 'closed' OR (c.assignee_id IS NULL AND c.segment_id IS NULL))`, touched)
 	if err != nil {
 		return err

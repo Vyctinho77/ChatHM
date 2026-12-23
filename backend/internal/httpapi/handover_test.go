@@ -49,6 +49,8 @@ func TestHandoverWipesInstanceAndRequiresOneTimeInstallCode(t *testing.T) {
 	cid := mustConv(t, c, e.receiveName("Cliente Entrega", "olá"))["id"].(string)
 	up := c.upload("/api/v1/conversations/"+cid+"/messages", map[string]string{"id": uuid.NewString(), "kind": "document"}, "doc.pdf", []byte("%PDF-1.4 conteudo"))
 	expect(t, up, 201)
+	expect(t, c.upload(teamPath(cid)+"/messages", nil, "tabela.png", testPNG(40, 30)), 201)
+	expect(t, c.upload("/api/v1/internal-chat/messages", map[string]string{"kind": "image"}, "aviso.png", testPNG(40, 30)), 201)
 	expect(t, c.do("POST", "/api/v1/teams", map[string]string{"name": "Folha"}), 201)
 	if countFiles(t, e.storageDir) == 0 || e.count("users") != 1 || e.count("messages") == 0 {
 		t.Fatal("dados de partida")

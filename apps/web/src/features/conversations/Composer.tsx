@@ -50,6 +50,7 @@ export function Composer({
   disabledReason,
   mediaDisabledReason,
   incoming,
+  paused = false,
   onSend,
   reply,
   onCancelReply,
@@ -83,6 +84,8 @@ export function Composer({
   mediaDisabledReason?: string;
   /** Arquivos arrastados do computador para o chat: abrem a prévia de anexos (id muda a cada soltura). */
   incoming?: { id: number; files: File[] } | null;
+  /** Escondido porque a pessoa está escrevendo para a equipe: não pega o que for colado fora de um campo (iria para o cliente). */
+  paused?: boolean;
   onSend: (d: OutgoingDraft) => void;
 }) {
   const [text, setText] = useState(() => (edit ? edit.text : getDraft(conversationId)));
@@ -277,7 +280,7 @@ export function Composer({
   // Ctrl+V com o foco fora de qualquer campo (por exemplo, depois de clicar na conversa): cola direto no chat.
   useEffect(() => {
     function onDocPaste(e: globalThis.ClipboardEvent) {
-      if (attachments || isTextField(e.target)) return; // com a prévia aberta, quem recebe é ela
+      if (paused || attachments || isTextField(e.target)) return; // com a prévia aberta, quem recebe é ela
       if (document.querySelector('[role="dialog"]')) return;
       if (stagePasted(filesToStage(e.clipboardData))) return void e.preventDefault();
       const txt = e.clipboardData?.getData("text/plain");
