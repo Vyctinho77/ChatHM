@@ -17,7 +17,7 @@ const MAX_FILE = 25 * 1024 * 1024;
 const MAX_FILES = 10;
 const MAX_CAPTION = 1024;
 
-function LocalImage({ file, alt, className }: { file: File; alt: string; className: string }) {
+export function LocalImage({ file, alt, className }: { file: File; alt: string; className: string }) {
   const img = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const value = URL.createObjectURL(file);

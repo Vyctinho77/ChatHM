@@ -5,12 +5,14 @@ import { del, get, patch, post } from "@/lib/api";
 import type { MentionRef } from "@/features/conversations/mentions";
 import { INTERNAL_SOUND_CONVERSATION, getInternalChatSound, playIncomingSound } from "@/lib/sounds";
 
-export type TeamQuoted = { id: string; author?: string; text?: string; deleted?: boolean };
+export type TeamQuoted = { id: string; author?: string; text?: string; deleted?: boolean; image?: boolean };
 export type TeamMessage = {
   id: string;
   conversationId: string;
   seq?: number;
+  /** Texto, ou a legenda quando há imagem (pode ser vazia). */
   text: string;
+  image?: { url: string; width: number; height: number };
   sentAt: string;
   editedAt?: string;
   deleted?: boolean;
@@ -90,9 +92,35 @@ export function useTeamUnreadFor(convId: string) {
 export function useSendTeam(convId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { id: string; text: string; replyTo?: string; mentions: MentionRef[] }) => post<TeamMessage>(`/conversations/${convId}/team/messages`, v),
+    mutationFn: (v: { id: string; text: string; replyTo?: string; mentions: MentionRef[]; file?: File }) => {
+      const path = `/conversations/${convId}/team/messages`;
+      const { file, ...msg } = v;
+      if (!file) return post<TeamMessage>(path, msg);
+      const fd = new FormData();
+      fd.set("id", msg.id);
+      fd.set("text", msg.text);
+      if (msg.replyTo) fd.set("replyTo", msg.replyTo);
+      if (msg.mentions.length) fd.set("mentions", JSON.stringify(msg.mentions));
+      fd.set("file", file, file.name || "imagem");
+      return post<TeamMessage>(path, fd);
+    },
     onSuccess: (m) => qc.setQueryData<TeamPage>(teamKeys.messages(convId), (old) => upsertTeamMessage(old, m)),
   });
+}
+
+/** Busca as mensagens anteriores às já carregadas e as põe no começo. */
+export function useLoadOlderTeam(convId: string) {
+  const qc = useQueryClient();
+  return async function loadOlder() {
+    const first = qc.getQueryData<TeamPage>(teamKeys.messages(convId))?.messages.find((m) => m.seq !== undefined)?.seq;
+    if (first === undefined) return;
+    const older = await get<TeamPage>(`/conversations/${convId}/team/messages?before=${first}`);
+    qc.setQueryData<TeamPage>(teamKeys.messages(convId), (old) => {
+      if (!old) return old;
+      const have = new Set(old.messages.map((m) => m.id));
+      return { ...old, messages: [...older.messages.filter((m) => !have.has(m.id)), ...old.messages], hasMore: older.hasMore };
+    });
+  };
 }
 
 export function useEditTeam(convId: string) {

@@ -9,9 +9,10 @@ import { Alert, IconButton } from "@/components/ui";
 import { ChatSkeleton } from "@/components/Skeleton";
 import { errorMessage, isRejection } from "@/lib/api";
 import { canSupervise, useMe } from "@/features/auth/api";
-import { useMarkTeamRead, useTeamMessages, useTeamUnread, type TeamMessage } from "@/features/teamthread/api";
-import { TeamBubble, TeamComposer } from "@/features/teamthread/TeamInline";
-import { badgeText } from "@/features/teamthread/text";
+import type { TeamMessage } from "@/features/teamthread/api";
+import { TeamComposer } from "@/features/teamthread/TeamInline";
+import { TeamDock } from "@/features/teamthread/TeamDock";
+import { addTeamImages, type TeamImage } from "@/features/teamthread/images";
 import { AssigneeChip } from "./AssigneeChip";
 import { PersonName } from "@/features/team/PersonName";
 import { DropOverlay } from "./DropOverlay";
@@ -71,30 +72,19 @@ export function ChatPanel({
   const showPhone = c.contact.kind !== "group" && !c.contact.saved && !!c.contact.phone && digits(c.contact.name) !== digits(c.contact.phone);
   const send = useSendMessage(c.id);
   const { data: me } = useMe();
-  const { data: teamUnread } = useTeamUnread();
-  const teamCounts = teamUnread?.get(c.id);
-  const teamBadge = teamCounts ? badgeText(teamCounts.unread, teamCounts.mentions) : "";
   const isAdmin = canSupervise(me?.user.role); // administrador ou gestor
-  // Mensagens internas (só da equipe): entram no histórico do cliente como bolhas âmbar, quando o botão do cabeçalho está ligado.
-  // Desligado, o histórico mostra só o que é do cliente e dos atendentes. O destino do campo de texto volta a ser o cliente.
+  // As mensagens internas ficam sempre à vista no espaço da equipe (TeamDock), fora do histórico do cliente.
+  // Este botão só escolhe para quem o campo de texto escreve: ligado, para a equipe; desligado, para o cliente.
   const [internalOn, setInternalOn] = useState(false);
   const [teamReply, setTeamReply] = useState<TeamMessage | null>(null);
   const [teamEdit, setTeamEdit] = useState<TeamMessage | null>(null);
-  const [teamError, setTeamError] = useState("");
-  const { data: teamPage } = useTeamMessages(c.id, internalOn);
-  const { mutate: markTeamRead } = useMarkTeamRead(c.id);
-  const teamUnreadNow = teamPage?.summary.unread ?? 0;
-  useEffect(() => {
-    if (internalOn && teamUnreadNow > 0) markTeamRead();
-  }, [internalOn, teamUnreadNow, markTeamRead]);
-  const teamMessages = internalOn ? teamPage?.messages : undefined;
+  const [teamImages, setTeamImages] = useState<TeamImage[]>([]);
   function clearTeam() {
     setTeamReply(null);
     setTeamEdit(null);
   }
-  // Atalho dentro da caixa de texto: liga o modo equipe (mostra as mensagens internas e o campo passa a escrever para a equipe).
   const teamToggle = (
-    <span className="relative inline-flex shrink-0 self-end">
+    <span className="inline-flex shrink-0 self-end">
       <button
         type="button"
         title={internalOn ? "Voltar a responder ao cliente" : "Mensagem interna para a equipe"}
@@ -108,11 +98,6 @@ export function ChatPanel({
       >
         <MessagesSquare className="size-6" />
       </button>
-      {!internalOn && teamBadge && (
-        <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-unread px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg">
-          {teamBadge}
-        </span>
-      )}
     </span>
   );
   function toggleInternal() {
@@ -175,11 +160,16 @@ export function ChatPanel({
     }
   }, [messages]);
 
-  // Mensagem interna nova (ou minha): acompanha o fim da conversa como as do cliente.
-  const teamCount = teamMessages?.length ?? 0;
-  useLayoutEffect(() => {
-    if (teamCount && atBottom.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
-  }, [teamCount]);
+  // O espaço da equipe e o campo de texto mudam de altura: quem estava no fim da conversa continua no fim.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (atBottom.current && scrolledOnce.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // A bolha de "digitando" aparece no fim: acompanha se a pessoa já está lendo o fim da conversa.
   useEffect(() => {
@@ -225,14 +215,6 @@ export function ChatPanel({
   const startIdx = renderAll ? 0 : Math.max(0, all.length - windowSize);
   const shown = startIdx > 0 ? all.slice(startIdx) : all;
   const repeatedCaptions = useMemo(() => repeatedCaptionIds(shown), [shown]);
-  // Linha do tempo: mensagens do cliente + (se ligado) as internas, por horário. As internas mais antigas que a janela exibida ficam de fora.
-  const items = useMemo(() => {
-    const base = shown.map((m) => ({ id: m.id, at: Date.parse(m.sentAt), m, team: undefined as TeamMessage | undefined }));
-    if (!teamMessages?.length) return base;
-    const from = base[0]?.at ?? 0;
-    const extra = teamMessages.filter((t) => Date.parse(t.sentAt) >= from).map((t) => ({ id: `t-${t.id}`, at: Date.parse(t.sentAt), m: undefined, team: t }));
-    return [...base, ...extra].sort((a, b) => a.at - b.at);
-  }, [shown, teamMessages]);
   const anchorHeight = useRef(0);
   const olderAnchor = useRef(0);
   useLayoutEffect(() => {
@@ -362,8 +344,13 @@ export function ChatPanel({
             ? (capabilities.mediaUnavailableReason ?? "O envio de arquivos está indisponível.")
             : null;
   const { dragging, handlers: dropHandlers } = useFileDrop({
-    blocked: dropBlocked,
+    blocked: internalOn ? null : dropBlocked,
     onFiles: (files, problem) => {
+      if (internalOn && files.length) {
+        const r = addTeamImages(teamImages, files);
+        setTeamImages(r.images);
+        return setDropProblem(r.problem);
+      }
       setDropProblem(problem ?? "");
       if (files.length) setIncoming((prev) => ({ id: (prev?.id ?? 0) + 1, files }));
     },
@@ -436,7 +423,7 @@ export function ChatPanel({
 
   return (
     <section aria-label={`Conversa com ${c.contact.name}`} className="chat-wallpaper relative flex h-full min-w-0 flex-col" {...dropHandlers}>
-      {dragging && <DropOverlay blocked={dropBlocked} />}
+      {dragging && <DropOverlay blocked={internalOn ? null : dropBlocked} team={internalOn} />}
       {/* O cabeçalho se adapta à largura do painel (não da tela): estreito, as ações vão para o menu ⋮ e os selos descem para baixo do nome. */}
       <header className="@container relative z-10 flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-panel px-2.5">
         {onBack && (
@@ -699,36 +686,11 @@ export function ChatPanel({
               </button>
             </div>
           )}
-          {items.map((it, i) => {
-            const prevAll = items[i - 1];
-            if (it.team) {
-              const t = it.team;
-              const newDayT = !prevAll || !sameDay(new Date(prevAll.at).toISOString(), t.sentAt);
-              const first = !prevAll?.team || prevAll.team.authorId !== t.authorId || newDayT;
-              return (
-                <Fragment key={it.id}>
-                  {newDayT && (
-                    <DayDivider iso={t.sentAt} />
-                  )}
-                  <div className={cn(first && "mt-2")}>
-                    <TeamBubble
-                      m={t}
-                      myId={actions.me.id}
-                      moderator={isAdmin}
-                      showAuthor={first}
-                      onReply={(x) => (setTeamEdit(null), setTeamReply(x))}
-                      onEdit={(x) => (setTeamReply(null), setTeamEdit(x))}
-                      onError={setTeamError}
-                    />
-                  </div>
-                </Fragment>
-              );
-            }
-            const m = it.m!;
-            const prev = prevAll?.m;
-            const newDay = !prevAll || !sameDay(new Date(prevAll.at).toISOString(), m.sentAt);
+          {shown.map((m, i) => {
+            const prev = shown[i - 1];
+            const newDay = !prev || !sameDay(prev.sentAt, m.sentAt);
             const newAttendance = !!prev && prev.conversationId !== m.conversationId;
-            const afterPause = !!prevAll && Date.parse(m.sentAt) - prevAll.at >= MESSAGE_PAUSE_MS;
+            const afterPause = !!prev && Date.parse(m.sentAt) - Date.parse(prev.sentAt) >= MESSAGE_PAUSE_MS;
             const startsGroup = !prev || newDay || newAttendance || afterPause || prev.direction !== m.direction || prev.authorName !== m.authorName || prev.kind === "sticker" || m.kind === "sticker";
             const showAuthor = (m.direction === "out" || !!m.group) && startsGroup;
             return (
@@ -822,9 +784,16 @@ export function ChatPanel({
           </Alert>
         </div>
       )}
-      {internalOn && teamError && <p className="px-4 pt-1 text-xs text-danger">{teamError}</p>}
+      <TeamDock
+        conversationId={c.id}
+        myId={actions.me.id}
+        moderator={isAdmin}
+        writing={internalOn}
+        onReply={(m) => (setInternalOn(true), setTeamEdit(null), setTeamReply(m))}
+        onEdit={(m) => (setInternalOn(true), setTeamReply(null), setTeamEdit(m))}
+      />
       {internalOn && (
-        <TeamComposer key={teamEdit?.id ?? "new"} conversationId={c.id} replyTo={teamReply} editing={teamEdit} initialText={teamEdit?.text ?? ""} onClear={clearTeam} onSent={clearTeam} leading={teamToggle} />
+        <TeamComposer key={teamEdit?.id ?? "new"} conversationId={c.id} replyTo={teamReply} editing={teamEdit} initialText={teamEdit?.text ?? ""} onClear={clearTeam} onSent={clearTeam} leading={teamToggle} images={teamImages} onImages={setTeamImages} />
       )}
       <div className={internalOn ? "hidden" : undefined}>
       <Composer
@@ -851,6 +820,7 @@ export function ChatPanel({
         }
         mediaDisabledReason={capabilities.media ? undefined : capabilities.mediaUnavailableReason}
         incoming={incoming}
+        paused={internalOn}
         leading={teamToggle}
         onSend={submit}
         attachExtras={[{ label: "Contato", icon: <UserRound />, onClick: () => setSharing(true) }]}

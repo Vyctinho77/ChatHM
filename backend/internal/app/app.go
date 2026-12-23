@@ -136,6 +136,7 @@ func NewServices(ctx context.Context, cfg config.Config, db *pgxpool.Pool, opt O
 	s.InternalChat.SetBox(box)
 	s.TeamThread = teamthread.NewService(db, hub, s.Conversations)
 	s.TeamThread.SetBox(box)
+	s.TeamThread.SetMedia(store, mediaSvc)
 	s.InternalChat.SetMedia(store, mediaSvc)
 	s.InternalChat.SetConversations(convs)
 	s.AI.Attach(convs, hub)

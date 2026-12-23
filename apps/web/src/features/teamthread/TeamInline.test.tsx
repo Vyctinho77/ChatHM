@@ -23,7 +23,7 @@ const bubble = (m: TeamMessage) =>
   renderToStaticMarkup(
     <QueryClientProvider client={seeded([])}>
       <MemoryRouter>
-        <TeamBubble m={m} myId={ME} moderator={false} showAuthor onReply={() => {}} onEdit={() => {}} onError={() => {}} />
+        <TeamBubble m={m} myId={ME} moderator={false} showAuthor onReply={() => {}} onEdit={() => {}} onError={() => {}} onOpenImage={() => {}} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -32,22 +32,37 @@ describe("TeamBubble", () => {
   it("marca como interna e mostra quem escreveu", () => {
     const out = bubble(msg("1", "bia", "Bia", "Posso parcelar em 3x?", "2026-12-11T13:00:00Z"));
     expect(out).toContain("Mensagem interna da equipe");
-    expect(out).toContain("Interna · Bia");
+    expect(out).toContain("Bia");
     expect(out).toContain("Posso parcelar em 3x?");
-    expect(out).toContain("border-dashed");
   });
 
-  it("só o autor edita; mensagem minha aparece como 'você'", () => {
+  it("só o autor edita; mensagem minha aparece como 'Você'", () => {
     expect(bubble(msg("1", "bia", "Bia", "oi", "2026-12-11T13:00:00Z"))).not.toContain("Editar");
     const mine = bubble(msg("2", ME, "Victor", "ok", "2026-12-11T13:01:00Z"));
     expect(mine).toContain("Editar");
-    expect(mine).toContain("Interna · você");
+    expect(mine).toContain("Você");
   });
 
   it("mostra a mensagem apagada sem o conteúdo", () => {
     const out = bubble(msg("1", "bia", "Bia", "texto original", "2026-12-11T13:00:00Z", { deleted: true, text: "" }));
     expect(out).toContain("apagada");
     expect(out).not.toContain("texto original");
+  });
+});
+
+describe("imagem", () => {
+  const image = { url: "/api/v1/team-thread/attachments/x", width: 300, height: 200 };
+
+  it("aparece com a legenda, ou sozinha quando não há legenda", () => {
+    const out = bubble(msg("1", "bia", "Bia", "a tabela", "2026-12-11T13:00:00Z", { image }));
+    expect(out).toContain(image.url);
+    expect(out).toContain("a tabela");
+    expect(bubble(msg("1", "bia", "Bia", "", "2026-12-11T13:00:00Z", { image }))).toContain("Abrir imagem de Bia");
+  });
+
+  it("some quando a mensagem é apagada, e a citação diz que era imagem", () => {
+    expect(bubble(msg("1", "bia", "Bia", "", "2026-12-11T13:00:00Z", { image, deleted: true }))).not.toContain(image.url);
+    expect(bubble(msg("2", "bia", "Bia", "essa", "2026-12-11T13:00:00Z", { quoted: { id: "1", author: "Bia", text: "", image: true } }))).toContain("Bia: Imagem");
   });
 });
 

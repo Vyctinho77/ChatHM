@@ -588,6 +588,9 @@ function demoInternalChat(method: string, seg: string[], body: Body | FormData) 
 type DemoTeamMsg = Record<string, unknown> & { id: string; conversationId: string; seq: number; text: string; deleted?: boolean };
 const teamThreads = new Map<string, DemoTeamMsg[]>();
 let teamSeq = 0;
+const demoTeamImage = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" font-family="sans-serif" font-size="20"><rect width="480" height="270" fill="#fff"/><rect width="480" height="54" fill="#3f6212"/><text x="24" y="35" fill="#fff" font-weight="700">Parcelamento</text>${["2x sem juros|R$ 640,00", "3x sem juros|R$ 426,67", "4x com 2%|R$ 326,40"].map((l, i) => `<text x="24" y="${100 + i * 60}" fill="#222">${l.split("|")[0]}</text><text x="456" y="${100 + i * 60}" fill="#222" text-anchor="end">${l.split("|")[1]}</text><path d="M24 ${122 + i * 60}H456" stroke="#ddd"/>`).join("")}</svg>`,
+)}`;
 function demoTeamThread(method: string, seg: string[], body: Body): unknown {
   const me = users[0]!;
   const convId = seg[0] === "conversations" ? seg[1]! : "";
@@ -600,6 +603,7 @@ function demoTeamThread(method: string, seg: string[], body: Body): unknown {
       teamThreads.set(id, [
         mk(id, "demo-bia", "Bia Nogueira", "Esse cliente quer parcelar o débito em 3x. Posso aceitar?", 42),
         mk(id, "demo-bia", "Bia Nogueira", `Vou ver com o financeiro. @${me.name} você lembra se ele já parcelou em outubro?`, 40, { mentions: [{ id: me.id, name: me.name }] }),
+        mk(id, "demo-bia", "Bia Nogueira", "O financeiro mandou a tabela", 38, { image: { url: demoTeamImage, width: 480, height: 270 } }),
       ]);
     }
     return teamThreads.get(id)!;
@@ -608,15 +612,23 @@ function demoTeamThread(method: string, seg: string[], body: Body): unknown {
   if (seg[0] === "team-thread" && seg[1] === "messages") {
     const msg = [...teamThreads.values()].flat().find((m) => m.id === seg[2]);
     if (!msg) throw new DemoError(404, "not_found", "Registro não encontrado.");
-    if (method === "DELETE") return void Object.assign(msg, { deleted: true, text: "" });
+    if (method === "DELETE") return void Object.assign(msg, { deleted: true, text: "", image: undefined });
     return Object.assign(msg, { text: String(body.text ?? msg.text), editedAt: now() });
   }
   if (seg[3] === "people") return { people: [{ id: "demo-bia", name: "Bia Nogueira", role: "agent" }, { id: "demo-caio", name: "Caio Mendes", role: "agent" }] };
   if (seg[3] === "read") return { unread: 0, mentions: 0, lastReadSeq: teamSeq, lastSeq: teamSeq };
   const list = thread(convId);
   if (method === "POST") {
-    const quoted = list.find((m) => m.id === body.replyTo);
-    const m = mk(convId, me.id, me.name, String(body.text ?? ""), 0, { mentions: body.mentions, quoted: quoted && { id: quoted.id, author: quoted.authorName, text: quoted.text } });
+    const form = (body as unknown) instanceof FormData ? (body as unknown as FormData) : null; // imagem
+    const field = (k: string) => (form ? form.get(k) : body[k]);
+    const file = form?.get("file");
+    const mentions = form ? JSON.parse(String(form.get("mentions") ?? "[]")) : body.mentions;
+    const quoted = list.find((m) => m.id === field("replyTo"));
+    const m = mk(convId, me.id, me.name, String(field("text") ?? ""), 0, {
+      mentions,
+      ...(file instanceof File ? { image: { url: URL.createObjectURL(file), width: 0, height: 0 } } : {}),
+      quoted: quoted && { id: quoted.id, author: quoted.authorName, text: quoted.text, image: !!quoted.image },
+    });
     list.push(m);
     return m;
   }

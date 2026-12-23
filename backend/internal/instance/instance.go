@@ -61,7 +61,10 @@ func (s *Service) Handover(ctx context.Context, sess *auth.Session, confirm, cod
 
 	// Arquivos a apagar do armazenamento (as chaves somem junto com os dados).
 	var keys []string
-	rows, err := s.db.Query(ctx, `SELECT storage_key FROM attachments`)
+	rows, err := s.db.Query(ctx, `
+		SELECT storage_key FROM attachments
+		UNION ALL SELECT storage_key FROM internal_attachments
+		UNION ALL SELECT storage_key FROM conversation_team_attachments`)
 	if err != nil {
 		return "", err
 	}

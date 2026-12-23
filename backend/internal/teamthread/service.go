@@ -5,6 +5,8 @@ package teamthread
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,16 +21,20 @@ import (
 
 	"github.com/vyctinho77/chathm/backend/internal/audit"
 	"github.com/vyctinho77/chathm/backend/internal/conversations"
+	"github.com/vyctinho77/chathm/backend/internal/media"
 	"github.com/vyctinho77/chathm/backend/internal/platform/database"
 	"github.com/vyctinho77/chathm/backend/internal/platform/httpx"
 	"github.com/vyctinho77/chathm/backend/internal/platform/secretbox"
 	"github.com/vyctinho77/chathm/backend/internal/realtime"
+	"github.com/vyctinho77/chathm/backend/internal/storage"
 )
 
 var (
-	ErrNotFound   = errors.New("teamthread: não encontrada")
-	ErrForbidden  = errors.New("teamthread: sem permissão")
-	ErrIDConflict = errors.New("teamthread: identificador de mensagem em uso")
+	ErrNotFound  = errors.New("teamthread: não encontrada")
+	ErrForbidden = errors.New("teamthread: sem permissão")
+	// ErrUnavailable: envio de imagens sem armazenamento configurado.
+	ErrUnavailable = errors.New("teamthread: envio de imagens indisponível")
+	ErrIDConflict  = errors.New("teamthread: identificador de mensagem em uso")
 )
 
 const (
@@ -67,6 +73,8 @@ type Service struct {
 	pub   Publisher
 	convs *conversations.Service
 	box   *secretbox.Box
+	store storage.Store  // imagens; nil = indisponível
+	media *media.Service // idem
 }
 
 func NewService(db *pgxpool.Pool, pub Publisher, convs *conversations.Service) *Service {
@@ -75,6 +83,9 @@ func NewService(db *pgxpool.Pool, pub Publisher, convs *conversations.Service) *
 
 // SetBox liga a cifra do texto (AES-256-GCM). Sem ela, grava e lê em claro.
 func (s *Service) SetBox(b *secretbox.Box) { s.box = b }
+
+// SetMedia liga o armazenamento privado e o processamento de imagens.
+func (s *Service) SetMedia(st storage.Store, m *media.Service) { s.store, s.media = st, m }
 
 func (s *Service) seal(v string) (string, error) {
 	if s.box == nil {
@@ -108,6 +119,7 @@ type Summary struct {
 const messageCols = `m.id, m.conversation_id, m.seq, m.body, m.created_at, m.edited_at, m.deleted_at,
 	m.author_id, u.name, u.role, u.is_active,
 	q.id, q.body, q.deleted_at, qu.name,
+	a.id::text, a.width, a.height, EXISTS (SELECT 1 FROM conversation_team_attachments qa WHERE qa.message_id = q.id),
 	(SELECT coalesce(json_agg(json_build_object('id', mn.user_id, 'name', mu.name)), '[]'::json)
 	   FROM conversation_team_mentions mn JOIN users mu ON mu.id = mn.user_id WHERE mn.message_id = m.id)`
 
@@ -115,7 +127,8 @@ const messageFrom = `
 	FROM conversation_team_messages m
 	JOIN users u ON u.id = m.author_id
 	LEFT JOIN conversation_team_messages q ON q.id = m.quoted_id
-	LEFT JOIN users qu ON qu.id = q.author_id`
+	LEFT JOIN users qu ON qu.id = q.author_id
+	LEFT JOIN conversation_team_attachments a ON a.message_id = m.id`
 
 func (s *Service) scan(row pgx.Row) (Message, error) {
 	var (
@@ -125,10 +138,14 @@ func (s *Service) scan(row pgx.Row) (Message, error) {
 		editedAt, deletedAt, qDeletedAt                    *time.Time
 		active                                             bool
 		qID, qBody, qAuthor                                *string
+		attID                                              *string
+		width, height                                      *int
+		qImage                                             bool
 		mentions                                           []byte
 	)
 	if err := row.Scan(&id, &convID, &seq, &body, &createdAt, &editedAt, &deletedAt,
-		&authorID, &authorName, &authorRole, &active, &qID, &qBody, &qDeletedAt, &qAuthor, &mentions); err != nil {
+		&authorID, &authorName, &authorRole, &active, &qID, &qBody, &qDeletedAt, &qAuthor,
+		&attID, &width, &height, &qImage, &mentions); err != nil {
 		return nil, err
 	}
 	m := Message{"id": id, "conversationId": convID, "seq": seq, "sentAt": createdAt.UTC().Format(time.RFC3339Nano),
@@ -138,6 +155,9 @@ func (s *Service) scan(row pgx.Row) (Message, error) {
 		return m, nil
 	}
 	m["text"] = s.open(body)
+	if attID != nil {
+		m["image"] = map[string]any{"url": "/api/v1/team-thread/attachments/" + *attID, "width": *width, "height": *height}
+	}
 	if editedAt != nil {
 		m["editedAt"] = editedAt.UTC().Format(time.RFC3339Nano)
 	}
@@ -158,6 +178,9 @@ func (s *Service) scan(row pgx.Row) (Message, error) {
 				text = string(r[:maxQuoteRunes]) + "…"
 			}
 			q["text"] = text
+			if qImage {
+				q["image"] = true
+			}
 			if qAuthor != nil {
 				q["author"] = *qAuthor
 			}
@@ -286,6 +309,7 @@ type SendInput struct {
 	Text     string
 	ReplyTo  string
 	Mentions []Mention
+	Image    *media.Processed // opcional, já validada; o texto vira a legenda e pode ficar vazio
 }
 
 // resolveMentions: cada menção precisa ser de uma pessoa ativa que enxerga a conversa, com o nome atual, escrito como @Nome.
@@ -362,7 +386,10 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 		return nil, false, err
 	}
 	text := strings.TrimSpace(in.Text)
-	if text == "" || utf8.RuneCountInString(text) > maxTextRunes {
+	if in.Image != nil && s.store == nil {
+		return nil, false, ErrUnavailable
+	}
+	if (text == "" && in.Image == nil) || utf8.RuneCountInString(text) > maxTextRunes {
 		return nil, false, httpx.FieldErrors{"text": fmt.Sprintf("Digite uma mensagem de até %d caracteres.", maxTextRunes)}
 	}
 	mentions, err := s.resolveMentions(ctx, convID, v.ID, text, in.Mentions)
@@ -378,6 +405,21 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 	sealed, err := s.seal(text)
 	if err != nil {
 		return nil, false, err
+	}
+	attID := uuid.NewString()
+	attKey := "team/" + attID
+	orphan := false
+	if in.Image != nil {
+		// O arquivo vai antes da transação; se a mensagem não nascer, é apagado abaixo.
+		if err := s.store.Put(ctx, attKey, in.Image.Data); err != nil {
+			return nil, false, err
+		}
+		orphan = true
+		defer func() {
+			if orphan {
+				_ = s.store.Delete(context.WithoutCancel(ctx), attKey)
+			}
+		}()
 	}
 	created := true
 	err = database.InTx(ctx, s.db, func(tx pgx.Tx) error {
@@ -410,6 +452,15 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 			msgID, convID, v.ID, sealed, quoted); err != nil {
 			return err
 		}
+		if in.Image != nil {
+			sum := sha256.Sum256(in.Image.Data)
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO conversation_team_attachments (id, message_id, storage_key, mime_type, size_bytes, width, height, sha256, file_name, scan_status)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+				attID, msgID, attKey, in.Image.MimeType, len(in.Image.Data), in.Image.Width, in.Image.Height, hex.EncodeToString(sum[:]), in.Image.FileName, in.Image.ScanStatus); err != nil {
+				return err
+			}
+		}
 		for _, m := range mentions {
 			if _, err := tx.Exec(ctx, `INSERT INTO conversation_team_mentions (message_id, user_id) VALUES ($1, $2)`, msgID, m.ID); err != nil {
 				return err
@@ -425,6 +476,9 @@ func (s *Service) Send(ctx context.Context, v Viewer, convID string, in SendInpu
 	})
 	if err != nil {
 		return nil, false, err
+	}
+	if created {
+		orphan = false // a mensagem existe: o arquivo fica
 	}
 	m, err := s.one(ctx, s.db, msgID)
 	if err != nil {
@@ -468,7 +522,11 @@ func (s *Service) Edit(ctx context.Context, v Viewer, id, text string, mentions 
 		return nil, httpx.FieldErrors{"text": "Só dá para editar uma mensagem até 24 horas depois do envio."}
 	}
 	text = strings.TrimSpace(text)
-	if text == "" || utf8.RuneCountInString(text) > maxTextRunes {
+	var hasImage bool // a legenda de uma imagem pode ficar vazia
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM conversation_team_attachments WHERE message_id = $1)`, id).Scan(&hasImage); err != nil {
+		return nil, err
+	}
+	if (text == "" && !hasImage) || utf8.RuneCountInString(text) > maxTextRunes {
 		return nil, httpx.FieldErrors{"text": fmt.Sprintf("Digite uma mensagem de até %d caracteres.", maxTextRunes)}
 	}
 	ms, err := s.resolveMentions(ctx, convID, v.ID, text, mentions)
@@ -514,7 +572,11 @@ func (s *Service) Delete(ctx context.Context, v Viewer, id string) error {
 	if deletedAt != nil {
 		return nil
 	}
+	var attKey *string
 	if err := database.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `DELETE FROM conversation_team_attachments WHERE message_id = $1 RETURNING storage_key`, id).Scan(&attKey); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE conversation_team_messages SET deleted_at = now(), deleted_by = $2, body = '' WHERE id = $1`, id, v.ID); err != nil {
 			return err
 		}
@@ -529,10 +591,48 @@ func (s *Service) Delete(ctx context.Context, v Viewer, id string) error {
 	}); err != nil {
 		return err
 	}
+	if attKey != nil && s.store != nil {
+		if err := s.store.Delete(context.WithoutCancel(ctx), *attKey); err != nil {
+			slog.Warn("conversa da equipe: imagem apagada continua no armazenamento", "err", err)
+		}
+	}
 	if m, err := s.one(ctx, s.db, id); err == nil && s.pub != nil {
 		s.pub.Publish(EventMessageUpdated, m, s.filter(ctx, convID))
 	}
 	return nil
+}
+
+// ImageFile é o arquivo de uma imagem da conversa da equipe.
+type ImageFile struct {
+	Data                       []byte
+	MimeType, FileName, SHA256 string
+}
+
+// Image devolve o arquivo a quem enxerga a conversa agora; de mensagem apagada, não.
+func (s *Service) Image(ctx context.Context, v Viewer, id string) (ImageFile, error) {
+	if !httpx.ValidUUID(id) || s.store == nil {
+		return ImageFile{}, ErrNotFound
+	}
+	var f ImageFile
+	var convID, key string
+	err := s.db.QueryRow(ctx, `
+		SELECT m.conversation_id::text, a.storage_key, a.mime_type, a.file_name, a.sha256
+		  FROM conversation_team_attachments a JOIN conversation_team_messages m ON m.id = a.message_id
+		 WHERE a.id = $1 AND m.deleted_at IS NULL`, id).Scan(&convID, &key, &f.MimeType, &f.FileName, &f.SHA256)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ImageFile{}, ErrNotFound
+	}
+	if err != nil {
+		return ImageFile{}, err
+	}
+	if err := s.access(ctx, v, convID); err != nil {
+		return ImageFile{}, err
+	}
+	f.Data, err = s.store.Get(ctx, key)
+	if errors.Is(err, storage.ErrNotFound) {
+		return ImageFile{}, ErrNotFound
+	}
+	return f, err
 }
 
 // MarkRead marca tudo o que existe agora na conversa como lido e avisa as outras abas da própria pessoa.
