@@ -63,6 +63,12 @@ controles gerais), **Atividade** (fila e histórico de envios, pausa geral) e **
 `/automacao` redireciona para `?aba=regras`. Regras e limites são do servidor; a tela só descreve e valida o formulário. O botão de **silenciar a IA** fica na conversa.
 Vigente: [`mcp-blueprint-v2.md`](mcp-blueprint-v2.md).
 
+## Configurações
+
+`/configuracoes` (`features/settings`) usa a largura toda, em três assuntos: **Conta e segurança**, **Sons e voz** e **Preferências e sistema**. São três colunas quando há
+66rem livres, duas a partir de 48rem e uma lista só no celular, na mesma ordem. A conta é da largura livre (`@container`), então recolher o menu lateral também conta.
+Ajuste novo: escolha o assunto e use `SwitchRow` (liga/desliga) ou `SettingRow` (outro controle), de `SettingRow.tsx`.
+
 ## Telas da Fase 3
 
 - **Filas / Segmentos** (`features/queues`), no padrão de listas do WhatsApp (componentes em `components/list.tsx`):

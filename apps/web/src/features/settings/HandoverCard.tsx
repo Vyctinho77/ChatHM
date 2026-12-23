@@ -44,17 +44,17 @@ export function HandoverCard() {
   }
 
   return (
-    <section className="border-t border-line py-6">
-      <div className="flex items-center gap-1.5">
-        <h2 className="flex items-center gap-2 font-semibold text-danger">
+    <section className="border-t border-line py-5">
+      <div className="flex min-h-6 items-center gap-1.5">
+        <h3 className="flex items-center gap-2 font-semibold text-danger">
           <TriangleAlert className="size-4" /> Entregar instância
-        </h2>
+        </h3>
         <InfoTip title="Entregar instância">
           Para passar este sistema a um novo cliente: desconecta o WhatsApp atual, apaga <strong>todos</strong> os dados e gera um código de instalação de uso único.
           Quem receber o endereço e o código vira o administrador do próprio escritório.
         </InfoTip>
       </div>
-      <div className="mt-4">
+      <div className="mt-3">
         {me?.user.mfaEnabled ? (
           <Button variant="danger" onClick={() => setOpen(true)}>
             Entregar instância…

@@ -64,7 +64,7 @@ export function DevicesCard() {
       </ul>
       {others > 0 && (
         <Button variant="secondary" className="w-fit" loading={busy === "others"} onClick={() => run("others", () => post("/auth/devices/revoke-others"))}>
-          Encerrar os outros {others} {others === 1 ? "aparelho" : "aparelhos"}
+          {others === 1 ? "Encerrar o outro aparelho" : `Encerrar os outros ${others} aparelhos`}
         </Button>
       )}
     </div>

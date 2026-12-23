@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { openVoiceCapture, recordingError, type VoiceCapture } from "@/features/conversations/voiceCapture";
 import { getVoicePrefs, setVoicePrefs, type VoicePrefs } from "@/features/conversations/voicePrefs";
 import { formatKHz, micAdvice, type MicReport } from "./micAdvice";
+import { SwitchRow } from "./SettingRow";
 
 const TEST_SECONDS = 5;
 
@@ -155,13 +156,7 @@ export function MicrophoneSettings() {
   return (
     <div className="flex flex-col gap-5">
       {toggles.map((t) => (
-        <label key={t.key} className="flex cursor-pointer items-start justify-between gap-4 text-sm">
-          <span>
-            <span className="block font-medium">{t.title}</span>
-            <span className="mt-1 block text-xs text-muted">{t.text}</span>
-          </span>
-          <input type="checkbox" className="mt-1 size-4 shrink-0" checked={prefs[t.key]} disabled={phase === "recording"} onChange={(e) => change({ [t.key]: e.target.checked })} />
-        </label>
+        <SwitchRow key={t.key} title={t.title} hint={t.text} checked={prefs[t.key]} disabled={phase === "recording"} onChange={(v) => change({ [t.key]: v })} />
       ))}
 
       <div className="flex flex-col gap-3 rounded-lg border border-line p-3">
