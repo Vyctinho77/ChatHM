@@ -65,9 +65,9 @@ Vigente: [`mcp-blueprint-v2.md`](mcp-blueprint-v2.md).
 
 ## Configurações
 
-`/configuracoes` (`features/settings`) usa a largura toda, em três assuntos: **Conta e segurança**, **Sons e voz** e **Preferências e sistema**. São três colunas quando há
-66rem livres, duas a partir de 48rem e uma lista só no celular, na mesma ordem. A conta é da largura livre (`@container`), então recolher o menu lateral também conta.
-Ajuste novo: escolha o assunto e use `SwitchRow` (liga/desliga) ou `SettingRow` (outro controle), de `SettingRow.tsx`.
+`/configuracoes` (`features/settings`): a pessoa no topo e um quadro por assunto (**Segurança**, **Preferências** e, só para admin, **Administração**), em duas colunas
+quando há 56rem livres e uma só abaixo disso. Dentro dos quadros toda linha é igual: nome e uma frase à esquerda, controle à direita; o que ocupa espaço (trocar senha)
+abre em janela. Ajuste novo: `SwitchRow` (liga/desliga) ou `SettingRow` (outro controle) dentro de um `SettingsPanel`, de `SettingRow.tsx`. Sons e microfone não ficam aqui.
 
 ## Telas da Fase 3
 

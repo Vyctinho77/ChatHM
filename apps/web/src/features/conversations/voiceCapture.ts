@@ -2,7 +2,7 @@ import { silenceSoundsForRecording } from "@/lib/sounds";
 import { getVoicePrefs, type VoicePrefs } from "./voicePrefs";
 import { pause } from "./audioEngine";
 
-/** Restrições do microfone. Redução de ruído e eco seguem a preferência da pessoa (Configurações → Microfone); o ganho automático fica desligado. */
+/** Restrições do microfone. Redução de ruído e eco seguem a preferência salva neste navegador (voicePrefs); o ganho automático fica desligado. */
 export function voiceConstraints(prefs: VoicePrefs = getVoicePrefs()): MediaTrackConstraints {
   return {
     channelCount: { ideal: 1 },

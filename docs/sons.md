@@ -13,9 +13,9 @@ Os arquivos originais estão em `sonoros/`. As cópias usadas no build ficam em
 | `Noites.mp3` | Tom de notificação Noites |
 | `Hipinotico.mp3` | Tom de notificação Hipnótico |
 
-Em **Configurações → Sons e notificações**, é possível ligar ou desligar os sons
-da conversa e de notificação separadamente, escolher o tom, ouvir uma prévia e
-ajustar o volume (padrão 80%). As preferências são salvas por conta neste navegador.
+A tela de Configurações não tem mais opções de som nem de microfone. Valem o tom padrão, os sons
+ligados e o volume em 80%; quem já tinha mudado algo continua com a preferência salva por conta
+neste navegador (`lib/sounds.ts`). O som do chat interno se silencia pelo sino no topo do chat.
 
 Os áudios de notificação são normalizados (compressor + limitador, pico em −1 dBFS, média ≈ −14 dB para
 os toques de notificação e ≈ −18 a −21 dB para os sons dentro da conversa): antes, alguns tinham média de −32 dB e

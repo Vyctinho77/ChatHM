@@ -1,29 +1,60 @@
 import type { ReactNode } from "react";
+import { InfoTip } from "@/components/InfoTip";
 import { cn } from "@/lib/cn";
 
-/** Um ajuste por linha: nome e apoio à esquerda, controle à direita. Quebra para baixo quando a coluna é estreita demais. */
-export function SettingRow({ title, hint, children }: { title: ReactNode; hint?: ReactNode; children: ReactNode }) {
+/** Quadro de um assunto: um título e, dentro, uma linha por ajuste. */
+export function SettingsPanel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
-      <div className="min-w-0">
-        <div className="font-medium">{title}</div>
-        {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
+    <section className="overflow-hidden rounded-xl border border-line">
+      <h2 className="border-b border-line px-5 py-3.5 text-[0.9375rem] font-semibold">{title}</h2>
+      <div className="divide-y divide-line">{children}</div>
+    </section>
+  );
+}
+
+type RowProps = {
+  title: string;
+  /** Uma frase que explica o ajuste ou mostra o estado dele. */
+  hint?: ReactNode;
+  /** Explicação longa, atrás do botão "i". */
+  info?: ReactNode;
+  tone?: "default" | "danger";
+  /** Controle à direita (botão, interruptor, seletor). */
+  control?: ReactNode;
+  /** Conteúdo que precisa da largura toda, abaixo da linha (listas, resultados). */
+  children?: ReactNode;
+};
+
+/** Um ajuste por linha, sempre igual: nome e explicação à esquerda, controle à direita. */
+export function SettingRow({ title, hint, info, tone = "default", control, children }: RowProps) {
+  return (
+    <div className="px-5 py-4">
+      <div className="flex items-center justify-between gap-5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <h3 className={cn("text-sm font-medium", tone === "danger" && "text-danger")}>{title}</h3>
+            {info && <InfoTip title={title}>{info}</InfoTip>}
+          </div>
+          {hint && <p className="mt-0.5 text-[0.8125rem] leading-snug text-muted">{hint}</p>}
+        </div>
+        {control && <div className="shrink-0">{control}</div>}
       </div>
-      {children}
+      {/* Só abre espaço quando há algo além de uma janela (<dialog>) fechada. */}
+      {children && <div className="grid gap-3 has-[>:not(dialog)]:mt-3">{children}</div>}
     </div>
   );
 }
 
-/** Ajuste de liga/desliga. A linha toda é clicável e o estado aparece no interruptor. */
-export function SwitchRow({ title, hint, checked, disabled, onChange }: { title: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
+/** Ajuste de liga/desliga: a linha toda é clicável e o estado aparece no interruptor. */
+export function SwitchRow({ title, hint, checked, onChange }: { title: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className={cn("flex items-start justify-between gap-4 text-sm", disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer")}>
+    <label className="flex cursor-pointer items-center justify-between gap-5 px-5 py-4 transition-colors hover:bg-hover">
       <span className="min-w-0">
-        <span className="block font-medium">{title}</span>
-        {hint && <span className="mt-0.5 block text-xs text-muted">{hint}</span>}
+        <span className="block text-sm font-medium">{title}</span>
+        {hint && <span className="mt-0.5 block text-[0.8125rem] leading-snug text-muted">{hint}</span>}
       </span>
-      <span className="relative mt-0.5 shrink-0">
-        <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span className="relative shrink-0">
+        <input type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
         <span
           aria-hidden
           className="block h-5 w-9 rounded-full bg-muted/40 transition-colors peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-panel peer-checked:[&>span]:translate-x-4 motion-reduce:transition-none"
