@@ -65,9 +65,9 @@ Vigente: [`mcp-blueprint-v2.md`](mcp-blueprint-v2.md).
 
 ## Configurações
 
-`/configuracoes` (`features/settings`): a pessoa no topo e um quadro por assunto (**Segurança**, **Preferências** e, só para admin, **Administração**), em duas colunas
-quando há 56rem livres e uma só abaixo disso. Dentro dos quadros toda linha é igual: nome e uma frase à esquerda, controle à direita; o que ocupa espaço (trocar senha)
-abre em janela. Ajuste novo: `SwitchRow` (liga/desliga) ou `SettingRow` (outro controle) dentro de um `SettingsPanel`, de `SettingRow.tsx`. Sons e microfone não ficam aqui.
+`/configuracoes` (`features/settings`): lista única, sem quadros, de ponta a ponta. Cada ajuste é uma linha separada por um traço fino: nome e uma frase à esquerda,
+controle à direita, para caber sem quebrar no computador; no celular os textos quebram normalmente. O que tem mais conteúdo (perfil, aparelhos, trocar senha) se espalha na
+largura, embaixo do nome. Ajuste novo: `SwitchRow` (liga/desliga) ou `SettingRow` (outro controle), de `SettingRow.tsx`. Sons e microfone não ficam aqui.
 
 ## Telas da Fase 3
 

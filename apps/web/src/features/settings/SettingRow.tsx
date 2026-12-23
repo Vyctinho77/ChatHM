@@ -2,16 +2,6 @@ import type { ReactNode } from "react";
 import { InfoTip } from "@/components/InfoTip";
 import { cn } from "@/lib/cn";
 
-/** Quadro de um assunto: um título e, dentro, uma linha por ajuste. */
-export function SettingsPanel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="overflow-hidden rounded-xl border border-line">
-      <h2 className="border-b border-line px-5 py-3.5 text-[0.9375rem] font-semibold">{title}</h2>
-      <div className="divide-y divide-line">{children}</div>
-    </section>
-  );
-}
-
 type RowProps = {
   title: string;
   /** Uma frase que explica o ajuste ou mostra o estado dele. */
@@ -25,14 +15,14 @@ type RowProps = {
   children?: ReactNode;
 };
 
-/** Um ajuste por linha, sempre igual: nome e explicação à esquerda, controle à direita. */
+/** Um ajuste por linha, de ponta a ponta: nome e explicação à esquerda, controle à direita. Sem quadros; a linha fina separa. */
 export function SettingRow({ title, hint, info, tone = "default", control, children }: RowProps) {
   return (
-    <div className="px-5 py-4">
-      <div className="flex items-center justify-between gap-5">
+    <section className="border-t border-line py-4 first:border-t-0 first:pt-0">
+      <div className="flex items-center justify-between gap-6">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <h3 className={cn("text-sm font-medium", tone === "danger" && "text-danger")}>{title}</h3>
+            <h2 className={cn("font-semibold", tone === "danger" && "text-danger")}>{title}</h2>
             {info && <InfoTip title={title}>{info}</InfoTip>}
           </div>
           {hint && <p className="mt-0.5 text-[0.8125rem] leading-snug text-muted">{hint}</p>}
@@ -41,16 +31,16 @@ export function SettingRow({ title, hint, info, tone = "default", control, child
       </div>
       {/* Só abre espaço quando há algo além de uma janela (<dialog>) fechada. */}
       {children && <div className="grid gap-3 has-[>:not(dialog)]:mt-3">{children}</div>}
-    </div>
+    </section>
   );
 }
 
 /** Ajuste de liga/desliga: a linha toda é clicável e o estado aparece no interruptor. */
 export function SwitchRow({ title, hint, checked, onChange }: { title: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-5 px-5 py-4 transition-colors hover:bg-hover">
+    <label className="flex cursor-pointer items-center justify-between gap-6 border-t border-line py-4">
       <span className="min-w-0">
-        <span className="block text-sm font-medium">{title}</span>
+        <span className="block font-semibold">{title}</span>
         {hint && <span className="mt-0.5 block text-[0.8125rem] leading-snug text-muted">{hint}</span>}
       </span>
       <span className="relative shrink-0">

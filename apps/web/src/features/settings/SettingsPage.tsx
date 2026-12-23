@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { ShieldCheck, ShieldOff } from "@/components/icons";
-import { Avatar } from "@/components/Avatar";
-import { Alert, Button, Field, Modal } from "@/components/ui";
+import { Alert, Button, Field } from "@/components/ui";
 import { Page, PageHeader } from "@/components/list";
 import { ApiError, errorMessage, post } from "@/lib/api";
 import { APP_VERSION } from "@/lib/version";
@@ -11,15 +10,12 @@ import { ThemeSwitcher } from "@/features/shell/ThemeSwitcher";
 import { DevicesCard } from "./DevicesCard";
 import { DuplicatesCard } from "./DuplicatesCard";
 import { HandoverCard } from "./HandoverCard";
-import { SettingRow, SettingsPanel } from "./SettingRow";
+import { SettingRow } from "./SettingRow";
 import { TransferSettings } from "./TransferSettings";
 
 const roleLabel = { admin: "Administrador", manager: "Gestor", agent: "Atendente" } as const;
 
-/**
- * Quem é a pessoa, no topo; embaixo, um quadro por assunto. Dentro dos quadros toda linha é igual: nome e explicação à esquerda,
- * controle à direita. As colunas dependem da largura livre (o menu lateral pode estar recolhido), não da tela.
- */
+/** Lista única de ponta a ponta, sem quadros: a largura toda da tela serve para cada ajuste caber em uma linha. */
 export function SettingsPage() {
   const { data: me } = useMe();
   if (!me) return null;
@@ -28,60 +24,59 @@ export function SettingsPage() {
   return (
     <Page>
       <PageHeader title="Configurações" />
-      <div className="@container mx-auto max-w-[110rem] px-4 py-6 sm:px-6">
-        <div className="flex items-center gap-4 pb-6">
-          <Avatar name={user.name} className="size-14 text-lg" />
-          <div className="min-w-0">
-            <p className="truncate text-lg font-semibold leading-tight">{user.name}</p>
-            <p className="mt-1 truncate text-sm text-muted">{user.email}</p>
-            <p className="text-sm text-muted">{roleLabel[user.role]}</p>
-          </div>
-        </div>
+      <div className="@container px-4 py-5 sm:px-6">
+        <SettingRow title="Aparência" hint="Claro, igual ao do aparelho ou escuro. Fica salvo no seu usuário." control={<ThemeSwitcher />} />
 
-        <div className="grid items-start gap-6 @4xl:grid-cols-2">
-          <SettingsPanel title="Segurança">
-            <SettingRow
-              title="Verificação em duas etapas"
-              hint="Pede um código do aplicativo autenticador além da senha."
-              info="Em produção é exigida de todos os usuários."
-              control={
-                <span className="flex items-center gap-1.5 text-sm text-muted">
-                  {user.mfaEnabled ? <ShieldCheck className="size-5 text-brand-ink" /> : <ShieldOff className="size-5" />}
-                  {user.mfaEnabled ? "Ativa" : "Inativa"}
-                </span>
-              }
-            />
-            {user.mfaEnabled && <RecoveryCodes />}
-            <ChangePassword />
-            <DevicesCard />
-          </SettingsPanel>
+        <SettingRow title="Perfil">
+          <dl className="grid gap-x-6 gap-y-3 text-sm @3xl:grid-cols-3">
+            <Info label="Nome" value={user.name} />
+            <Info label="E-mail" value={user.email} />
+            <Info label="Perfil" value={roleLabel[user.role]} />
+          </dl>
+        </SettingRow>
 
-          <div className="grid min-w-0 gap-6">
-            <SettingsPanel title="Preferências">
-              <SettingRow title="Tema" hint="Claro, igual ao do aparelho ou escuro." control={<ThemeSwitcher />} />
-              <TransferSettings userId={user.id} />
-            </SettingsPanel>
+        <SettingRow
+          title="Verificação em duas etapas"
+          hint="Pede um código do aplicativo autenticador além da senha. Em produção é exigida de todos os usuários."
+          control={
+            <span className="flex items-center gap-2 text-sm">
+              {user.mfaEnabled ? <ShieldCheck className="size-5 text-brand-ink" /> : <ShieldOff className="size-5 text-muted" />}
+              {user.mfaEnabled ? "Ativa" : "Inativa"}
+            </span>
+          }
+        />
+        {user.mfaEnabled && <RecoveryCodes />}
 
-            {admin && (
-              <SettingsPanel title="Administração">
-                <DuplicatesCard />
-                <HandoverCard />
-              </SettingsPanel>
-            )}
-          </div>
-        </div>
+        <DevicesCard />
+        <ChangePassword />
 
-        <p className="pt-6 text-xs text-muted">
-          ChatHM {APP_VERSION}
-          {DEMO && ". Demonstração: nada é salvo."}
-        </p>
+        {admin && <DuplicatesCard />}
+        {admin && <HandoverCard />}
+
+        <TransferSettings userId={user.id} />
+
+        <SettingRow
+          title="Sobre o app"
+          hint={DEMO && "Demonstração: nada é salvo."}
+          control={<span className="text-sm text-muted">ChatHM {APP_VERSION}</span>}
+        />
       </div>
     </Page>
   );
 }
 
+function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-muted">{label}</dt>
+      <dd className="mt-0.5 truncate" title={value}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
 function ChangePassword() {
-  const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -89,23 +84,17 @@ function ChangePassword() {
   const [ok, setOk] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  function close() {
-    setOpen(false);
-    setCurrent("");
-    setNext("");
-    setFields({});
-    setError("");
-  }
-
   async function submit(e: FormEvent) {
     e.preventDefault();
     setFields({});
     setError("");
+    setOk(false);
     setLoading(true);
     try {
       await post("/auth/password", { currentPassword: current, newPassword: next });
-      close();
       setOk(true);
+      setCurrent("");
+      setNext("");
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
       else setError(errorMessage(err));
@@ -115,37 +104,17 @@ function ChangePassword() {
   }
 
   return (
-    <SettingRow
-      title="Senha"
-      hint="Ao trocar, as outras sessões abertas são encerradas."
-      control={
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setOk(false);
-            setOpen(true);
-          }}
-        >
-          Trocar senha
-        </Button>
-      }
-    >
+    <SettingRow title="Trocar senha" hint="Use no mínimo 12 caracteres. Ao trocar, as outras sessões abertas são encerradas.">
       {ok && <Alert tone="info">Senha alterada.</Alert>}
-      <Modal open={open} onClose={close} title="Trocar senha">
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          {error && <Alert>{error}</Alert>}
-          <Field label="Senha atual" type="password" autoComplete="current-password" value={current} error={fields.currentPassword} onChange={(e) => setCurrent(e.target.value)} />
-          <Field label="Nova senha" type="password" autoComplete="new-password" hint="Use no mínimo 12 caracteres." value={next} error={fields.newPassword} onChange={(e) => setNext(e.target.value)} />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={close}>
-              Cancelar
-            </Button>
-            <Button type="submit" loading={loading}>
-              Salvar nova senha
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      {error && <Alert>{error}</Alert>}
+      {/* Os dois campos e o botão na mesma linha; o botão alinha com os campos mesmo quando aparece um erro embaixo deles. */}
+      <form onSubmit={submit} className="grid items-start gap-x-6 gap-y-4 @3xl:grid-cols-[1fr_1fr_auto]">
+        <Field label="Senha atual" type="password" autoComplete="current-password" value={current} error={fields.currentPassword} onChange={(e) => setCurrent(e.target.value)} />
+        <Field label="Nova senha" type="password" autoComplete="new-password" value={next} error={fields.newPassword} onChange={(e) => setNext(e.target.value)} />
+        <Button type="submit" loading={loading} className="h-9 w-fit @3xl:mt-[1.46rem]">
+          Salvar nova senha
+        </Button>
+      </form>
     </SettingRow>
   );
 }
@@ -182,7 +151,7 @@ function RecoveryCodes() {
         <Alert>{error}</Alert>
       ) : (
         codes && (
-          <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5 font-mono text-[0.8125rem]">
+          <ul className="grid grid-cols-2 @3xl:grid-cols-4 gap-x-6 gap-y-1.5 font-mono text-[0.8125rem]">
             {codes.map((c) => (
               <li key={c}>{c}</li>
             ))}
