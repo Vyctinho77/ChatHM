@@ -63,12 +63,6 @@ controles gerais), **Atividade** (fila e histórico de envios, pausa geral) e **
 `/automacao` redireciona para `?aba=regras`. Regras e limites são do servidor; a tela só descreve e valida o formulário. O botão de **silenciar a IA** fica na conversa.
 Vigente: [`mcp-blueprint-v2.md`](mcp-blueprint-v2.md).
 
-## Configurações
-
-`/configuracoes` (`features/settings`): lista única, sem quadros, de ponta a ponta. Cada ajuste é uma linha separada por um traço fino: nome e uma frase à esquerda,
-controle à direita, para caber sem quebrar no computador; no celular os textos quebram normalmente. O que tem mais conteúdo (perfil, aparelhos, trocar senha) se espalha na
-largura, embaixo do nome. Ajuste novo: `SwitchRow` (liga/desliga) ou `SettingRow` (outro controle), de `SettingRow.tsx`. Sons e microfone não ficam aqui.
-
 ## Telas da Fase 3
 
 - **Filas / Segmentos** (`features/queues`), no padrão de listas do WhatsApp (componentes em `components/list.tsx`):

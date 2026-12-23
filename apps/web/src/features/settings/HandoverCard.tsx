@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { TriangleAlert } from "@/components/icons";
 import { Alert, Button, Field, Modal } from "@/components/ui";
+import { InfoTip } from "@/components/InfoTip";
 import { errorMessage, fieldErrors, post } from "@/lib/api";
 import { useMe, useSetMe } from "@/features/auth/api";
 import { CodeInput } from "@/features/auth/CodeInput";
-import { SettingRow } from "./SettingRow";
 import { setHandover } from "@/features/auth/handover";
 
 /** Zona de perigo: entrega a instância a um novo cliente (apaga tudo e libera a instalação com um código único). */
@@ -43,22 +44,26 @@ export function HandoverCard() {
   }
 
   return (
-    <SettingRow
-      title="Entregar instância"
-      tone="danger"
-      hint={me?.user.mfaEnabled ? "Apaga todos os dados e passa o sistema a um novo cliente." : "Para usar, ative antes a verificação em duas etapas."}
-      info={
-        <>
+    <section className="border-t border-line py-6">
+      <div className="flex items-center gap-1.5">
+        <h2 className="flex items-center gap-2 font-semibold text-danger">
+          <TriangleAlert className="size-4" /> Entregar instância
+        </h2>
+        <InfoTip title="Entregar instância">
           Para passar este sistema a um novo cliente: desconecta o WhatsApp atual, apaga <strong>todos</strong> os dados e gera um código de instalação de uso único.
           Quem receber o endereço e o código vira o administrador do próprio escritório.
-        </>
-      }
-      control={
-        <Button variant="secondary" className="text-danger" disabled={!me?.user.mfaEnabled} onClick={() => setOpen(true)}>
-          Entregar…
-        </Button>
-      }
-    >
+        </InfoTip>
+      </div>
+      <div className="mt-4">
+        {me?.user.mfaEnabled ? (
+          <Button variant="danger" onClick={() => setOpen(true)}>
+            Entregar instância…
+          </Button>
+        ) : (
+          <p className="text-sm text-muted">Requer o autenticador ativo na sua conta.</p>
+        )}
+      </div>
+
       <Modal open={open} onClose={close} title="Entregar instância">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <Alert>
@@ -84,6 +89,6 @@ export function HandoverCard() {
           </div>
         </form>
       </Modal>
-    </SettingRow>
+    </section>
   );
 }

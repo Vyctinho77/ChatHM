@@ -17,8 +17,9 @@ WhatsApp, aparece para clientes, entra nas ferramentas do MCP ou alimenta as sug
   leitor de tela o anuncia ("Chat interno: 3 mensagens não lidas, 1 mencionando você"). Quando alguma das não lidas
   cita a pessoa, o selo ganha um "@" em destaque. Com o chat aberto e a rolagem no fim, o que chega é marcado como lido;
   lendo mais acima, aparece o aviso "N novas mensagens" (ou "@ N menções") para descer.
-- **Som:** só toca quando a pessoa é mencionada (padrão), ou nunca. O sino no topo do chat silencia e
-  reativa. (Quem já tinha escolhido "a cada mensagem" continua com essa preferência.) Com o chat aberto e em foco toca o som de dentro da conversa; fora dele, a notificação escolhida.
+- **Som:** só toca quando a pessoa é mencionada (padrão), a cada mensagem ou nunca, à escolha em **Configurações →
+  Sons e notificações → Som do chat interno**. O sino no topo do chat silencia e reativa depois, sem abrir
+  Configurações. Com o chat aberto e em foco toca o som de dentro da conversa; fora dele, a notificação escolhida.
 - **@menção:** digitar `@` abre a lista das pessoas do escritório (nunca a própria), que filtra pelo início de
   qualquer palavra do nome, sem diferenciar acento nem maiúscula. As setas escolhem, **Enter** ou **Tab** inserem o nome
   e **Esc** fecha a lista sem apagar o texto. A mensagem mostra cada `@Nome` em destaque (em tom mais forte quando é de
@@ -343,7 +344,7 @@ discutirem aquele caso sem sair da tela.
   Enter envia; Shift+Enter quebra linha. Anexos, voz e figurinhas não existem aqui (ainda).
 - **Avisos:** a lista de conversas mostra um selo de balões com o número de mensagens novas da equipe naquela conversa (com
   "@" quando alguém citou você). O ícone na caixa de texto tem o mesmo selo (enquanto o modo equipe está desligado). O som segue o ajuste do chat interno
-  (o sino no topo do chat interno): por padrão, só quando você é mencionado.
+  (Configurações → Sons e notificações): por padrão, só quando você é mencionado.
 - **Histórico:** fica junto da conversa; quem abrir o atendimento depois vê o que a equipe combinou.
 
 ### Regras do servidor

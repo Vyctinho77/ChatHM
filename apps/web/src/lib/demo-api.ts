@@ -124,11 +124,6 @@ function canSeeTeam(s: U, id: string) {
 
 type Body = Record<string, unknown>;
 
-let demoDevices = [
-  { id: uid(), createdAt: now(), lastSeenAt: now(), ip: "203.0.113.10", userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36", current: true },
-  { id: uid(), createdAt: now(), lastSeenAt: new Date(Date.now() - 2 * 3600_000).toISOString(), ip: "203.0.113.24", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", current: false },
-];
-
 export async function demoApi(method: string, path: string, body: Body = {}): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 120));
   const seg = path.split("/").filter(Boolean);
@@ -206,14 +201,6 @@ export async function demoApi(method: string, path: string, body: Body = {}): Pr
       for (const t of (body.teamIds as string[] | undefined) ?? []) members.add(`${t}:${u.id}`);
       return { user: userView(u), inviteCode: "DEMO7-K2M9X", expiresAt: new Date(Date.now() + 72 * 3600_000).toISOString() };
     }
-    case "GET /auth/devices":
-      requireSession();
-      return { devices: demoDevices };
-    case "DELETE /auth/devices/:id":
-    case "POST /auth/devices/revoke-others":
-      requireSession();
-      demoDevices = demoDevices.filter((d) => d.current || (seg[2] !== "revoke-others" && d.id !== seg[2]));
-      return undefined;
     case "GET /auth/me":
       return me(requireSession());
     case "POST /auth/login": {

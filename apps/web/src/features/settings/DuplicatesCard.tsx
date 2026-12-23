@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, ScanSearch } from "@/components/icons";
 import { Alert, Button, Field, Modal } from "@/components/ui";
 import { errorMessage, fieldErrors, get, post } from "@/lib/api";
-import { SettingRow } from "./SettingRow";
 import { describeReport, plural, type DedupeReport } from "./dedupeReport";
 
 /**
@@ -58,16 +57,18 @@ export function DuplicatesCard() {
   const lines = report ? describeReport(report) : [];
 
   return (
-    <SettingRow
-      title="Duplicatas"
-      hint="Procura mensagens, arquivos e contatos repetidos."
-      info="Ao reconectar o WhatsApp, o mesmo chat pode chegar por dois endereços (o número e um identificador oculto) e as mensagens, os arquivos e até o contato ficam repetidos. Aqui você vê o que está repetido e, se quiser, corrige: fica uma cópia de cada e os contatos são unidos. Antes de corrigir, mostra o que será feito."
-      control={
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" loading={checking} onClick={() => void check()}>
-          <ScanSearch className="size-4" /> {report || done ? "Verificar de novo" : "Verificar"}
+          <ScanSearch className="size-4" /> {report || done ? "Verificar de novo" : "Verificar duplicatas"}
         </Button>
-      }
-    >
+        {report && lines.length > 0 && (
+          <Button variant="danger" onClick={() => setOpen(true)}>
+            Corrigir agora…
+          </Button>
+        )}
+      </div>
+
       {error && !open && <Alert>{error}</Alert>}
 
       {report && lines.length === 0 && (
@@ -88,9 +89,6 @@ export function DuplicatesCard() {
               {plural(report.contactsSkipped, "contato não pôde", "contatos não puderam")} ser unido{report.contactsSkipped === 1 ? "" : "s"} automaticamente (conversa aberta nos dois lados) e precisa{report.contactsSkipped === 1 ? "" : "m"} de revisão manual.
             </Alert>
           )}
-          <Button variant="danger" className="mt-1 w-fit" onClick={() => setOpen(true)}>
-            Corrigir agora…
-          </Button>
         </div>
       )}
       {done && (
@@ -130,6 +128,6 @@ export function DuplicatesCard() {
           </div>
         </form>
       </Modal>
-    </SettingRow>
+    </div>
   );
 }

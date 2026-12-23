@@ -24,7 +24,7 @@ mesmo que o lembrete seja apagado depois. A cópia de quem transferiu continua s
 
 Marcando **Sempre levar meu lembrete e não perguntar de novo**, as próximas transferências
 levam o lembrete sem o aviso. A escolha fica no navegador, por conta, e se desfaz em
-**Configurações → Levar meu lembrete ao transferir**. Cancelar ou transferir sem o lembrete nunca grava essa
+**Configurações → Transferências**. Cancelar ou transferir sem o lembrete nunca grava essa
 preferência.
 
 Só o lembrete de quem está atendendo pode ser compartilhado: um administrador que transfere

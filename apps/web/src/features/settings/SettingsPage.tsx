@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ShieldCheck, ShieldOff } from "@/components/icons";
 import { Alert, Button, Field } from "@/components/ui";
 import { Page, PageHeader } from "@/components/list";
+import { InfoTip } from "@/components/InfoTip";
 import { ApiError, errorMessage, post } from "@/lib/api";
 import { APP_VERSION } from "@/lib/version";
 import { DEMO } from "@/lib/env";
@@ -10,69 +11,99 @@ import { ThemeSwitcher } from "@/features/shell/ThemeSwitcher";
 import { DevicesCard } from "./DevicesCard";
 import { DuplicatesCard } from "./DuplicatesCard";
 import { HandoverCard } from "./HandoverCard";
-import { SettingRow } from "./SettingRow";
+import { MicrophoneSettings } from "./MicrophoneSettings";
+import { SoundSettings } from "./SoundSettings";
 import { TransferSettings } from "./TransferSettings";
 
 const roleLabel = { admin: "Administrador", manager: "Gestor", agent: "Atendente" } as const;
 
-/** Lista única de ponta a ponta, sem quadros: a largura toda da tela serve para cada ajuste caber em uma linha. */
-export function SettingsPage() {
-  const { data: me } = useMe();
-  if (!me) return null;
-  const { user } = me;
-  const admin = user.role === "admin";
+/** Cartão de configuração. A explicação (`info`) fica atrás do botão "i", para a tela mostrar só o que importa. */
+function Card({ title, info, children }: { title: string; info?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Page>
-      <PageHeader title="Configurações" />
-      <div className="@container px-4 py-5 sm:px-6">
-        <SettingRow title="Aparência" hint="Claro, igual ao do aparelho ou escuro. Fica salvo no seu usuário." control={<ThemeSwitcher />} />
-
-        <SettingRow title="Perfil">
-          <dl className="grid gap-x-6 gap-y-3 text-sm @3xl:grid-cols-3">
-            <Info label="Nome" value={user.name} />
-            <Info label="E-mail" value={user.email} />
-            <Info label="Perfil" value={roleLabel[user.role]} />
-          </dl>
-        </SettingRow>
-
-        <SettingRow
-          title="Verificação em duas etapas"
-          hint="Pede um código do aplicativo autenticador além da senha. Em produção é exigida de todos os usuários."
-          control={
-            <span className="flex items-center gap-2 text-sm">
-              {user.mfaEnabled ? <ShieldCheck className="size-5 text-brand-ink" /> : <ShieldOff className="size-5 text-muted" />}
-              {user.mfaEnabled ? "Ativa" : "Inativa"}
-            </span>
-          }
-        />
-        {user.mfaEnabled && <RecoveryCodes />}
-
-        <DevicesCard />
-        <ChangePassword />
-
-        {admin && <DuplicatesCard />}
-        {admin && <HandoverCard />}
-
-        <TransferSettings userId={user.id} />
-
-        <SettingRow
-          title="Sobre o app"
-          hint={DEMO && "Demonstração: nada é salvo."}
-          control={<span className="text-sm text-muted">ChatHM {APP_VERSION}</span>}
-        />
+    <section className="border-t border-line py-6 first:border-t-0 first:pt-0">
+      <div className="flex items-center gap-1.5">
+        <h2 className="font-semibold">{title}</h2>
+        {info && <InfoTip title={title}>{info}</InfoTip>}
       </div>
-    </Page>
+      <div className="mt-4">{children}</div>
+    </section>
   );
 }
 
-function Info({ label, value }: { label: string; value: string }) {
+export function SettingsPage() {
+  const { data: me } = useMe();
+  if (!me) return null;
   return (
-    <div className="min-w-0">
-      <dt className="text-muted">{label}</dt>
-      <dd className="mt-0.5 truncate" title={value}>
-        {value}
-      </dd>
-    </div>
+    <Page>
+      <PageHeader title="Configurações" />
+      <div className="mx-auto flex max-w-2xl flex-col px-4 py-6">
+        <Card title="Aparência" info="Claro, escuro ou acompanhar o sistema. Fica salvo no seu usuário.">
+          <ThemeSwitcher className="w-fit" />
+        </Card>
+
+        <Card title="Perfil">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+            <dt className="text-muted">Nome</dt>
+            <dd>{me.user.name}</dd>
+            <dt className="text-muted">E-mail</dt>
+            <dd>{me.user.email}</dd>
+            <dt className="text-muted">Perfil</dt>
+            <dd>{roleLabel[me.user.role]}</dd>
+          </dl>
+        </Card>
+
+        <Card title="Verificação em duas etapas" info="Pede um código do aplicativo autenticador além da senha. Em produção é exigida de todos os usuários.">
+          <p className="flex items-center gap-2 text-sm">
+            {me.user.mfaEnabled ? (
+              <>
+                <ShieldCheck className="size-5 text-brand-ink" /> Ativa neste usuário.
+              </>
+            ) : (
+              <>
+                <ShieldOff className="size-5 text-muted" />
+                Inativa
+              </>
+            )}
+          </p>
+        </Card>
+
+        {me.user.mfaEnabled && <RecoveryCodes />}
+
+        <Card title="Meus aparelhos" info="Onde a sua conta está aberta agora. Se não reconhecer um aparelho, encerre a sessão dele; para sair de todos os outros de uma vez, use o botão abaixo da lista.">
+          <DevicesCard />
+        </Card>
+
+        <ChangePassword />
+
+        {me.user.role === "admin" && (
+          <Card
+            title="Duplicatas"
+            info="Ao reconectar o WhatsApp, o mesmo chat pode chegar por dois endereços (o número e um identificador oculto) e as mensagens, os arquivos e até o contato ficam repetidos. Aqui você vê o que está repetido e, se quiser, corrige: fica uma cópia de cada e os contatos são unidos. Antes de corrigir, mostra o que será feito."
+          >
+            <DuplicatesCard />
+          </Card>
+        )}
+
+        {me.user.role === "admin" && <HandoverCard />}
+
+        <Card title="Sons e notificações" info="Efeitos ao enviar e receber mensagens e avisos sonoros de novas mensagens. As preferências ficam salvas neste navegador para a sua conta.">
+          <SoundSettings />
+        </Card>
+
+        <Card title="Microfone" info="Ajusta a gravação das mensagens de voz e permite testar o microfone: grava 5 segundos, toca de volta e mostra a qualidade que o aparelho entrega. Se a voz sair oca, tente desligar a redução de ruído.">
+          <MicrophoneSettings />
+        </Card>
+
+        <Card title="Transferências" info="O que acontece com o seu lembrete quando você transfere uma conversa. A preferência fica salva neste navegador para a sua conta.">
+          <TransferSettings userId={me.user.id} />
+        </Card>
+
+        <Card title="Sobre o app">
+          <p className="text-sm text-muted">ChatHM {APP_VERSION}</p>
+          {DEMO && <p className="mt-2 text-xs text-muted">Demonstração: nada é salvo.</p>}
+        </Card>
+      </div>
+    </Page>
   );
 }
 
@@ -104,18 +135,17 @@ function ChangePassword() {
   }
 
   return (
-    <SettingRow title="Trocar senha" hint="Use no mínimo 12 caracteres. Ao trocar, as outras sessões abertas são encerradas.">
-      {ok && <Alert tone="info">Senha alterada.</Alert>}
-      {error && <Alert>{error}</Alert>}
-      {/* Os dois campos e o botão na mesma linha; o botão alinha com os campos mesmo quando aparece um erro embaixo deles. */}
-      <form onSubmit={submit} className="grid items-start gap-x-6 gap-y-4 @3xl:grid-cols-[1fr_1fr_auto]">
+    <Card title="Trocar senha" info="Ao trocar a senha, as outras sessões abertas são encerradas. Use no mínimo 12 caracteres.">
+      <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4">
+        {ok && <Alert tone="info">Senha alterada.</Alert>}
+        {error && <Alert>{error}</Alert>}
         <Field label="Senha atual" type="password" autoComplete="current-password" value={current} error={fields.currentPassword} onChange={(e) => setCurrent(e.target.value)} />
         <Field label="Nova senha" type="password" autoComplete="new-password" value={next} error={fields.newPassword} onChange={(e) => setNext(e.target.value)} />
-        <Button type="submit" loading={loading} className="h-9 w-fit @3xl:mt-[1.46rem]">
+        <Button type="submit" loading={loading} className="w-fit">
           Salvar nova senha
         </Button>
       </form>
-    </SettingRow>
+    </Card>
   );
 }
 
@@ -123,41 +153,33 @@ function RecoveryCodes() {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  async function generate() {
-    setLoading(true);
-    setError("");
-    try {
-      setCodes((await regenerateRecoveryCodes()).recoveryCodes);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-
   return (
-    <SettingRow
-      title="Códigos de recuperação"
-      hint="Para entrar se você perder o celular. Gerar novos invalida os anteriores."
-      info="Cada código entra uma única vez. Guarde-os em lugar seguro."
-      control={
-        <Button variant="secondary" loading={loading} onClick={() => void generate()}>
-          {codes ? "Gerar outros" : "Gerar novos"}
-        </Button>
-      }
-    >
-      {error ? (
-        <Alert>{error}</Alert>
-      ) : (
-        codes && (
-          <ul className="grid grid-cols-2 @3xl:grid-cols-4 gap-x-6 gap-y-1.5 font-mono text-[0.8125rem]">
-            {codes.map((c) => (
-              <li key={c}>{c}</li>
-            ))}
-          </ul>
-        )
+    <Card title="Códigos de recuperação" info="Cada código entra uma única vez se você perder o celular. Gerar novos códigos invalida os anteriores; guarde-os em lugar seguro.">
+      {error && <Alert>{error}</Alert>}
+      {codes && (
+        <ul className="mb-3 grid grid-cols-2 gap-x-6 gap-y-1.5 font-mono text-[0.8125rem]">
+          {codes.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
       )}
-    </SettingRow>
+      <Button
+        variant="secondary"
+        loading={loading}
+        onClick={async () => {
+          setLoading(true);
+          setError("");
+          try {
+            setCodes((await regenerateRecoveryCodes()).recoveryCodes);
+          } catch (e) {
+            setError(errorMessage(e));
+          } finally {
+            setLoading(false);
+          }
+        }}
+      >
+        {codes ? "Gerar outros códigos" : "Gerar novos códigos"}
+      </Button>
+    </Card>
   );
 }

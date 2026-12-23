@@ -1,18 +1,12 @@
 import { useState } from "react";
-import { SwitchRow } from "./SettingRow";
 import { getShareReminderAlways, setShareReminderAlways } from "@/features/conversations/shareReminderPref";
 
 export function TransferSettings({ userId }: { userId: string }) {
   const [always, setAlways] = useState(() => getShareReminderAlways(userId));
-  return (
-    <SwitchRow
-      title="Levar meu lembrete ao transferir"
-      hint="Quem recebe a conversa também recebe o seu lembrete. Desligado, o ChatHM pergunta a cada vez."
-      checked={always}
-      onChange={(v) => {
-        setAlways(v);
-        setShareReminderAlways(userId, v);
-      }}
-    />
-  );
+  return <div>
+    <label className="flex cursor-pointer items-start justify-between gap-4 text-sm">
+      <span><span className="block font-medium">Levar meu lembrete ao transferir, sem perguntar</span><span className="mt-1 block text-xs text-muted">Desligado: o ChatHM pergunta antes de compartilhar o lembrete com quem recebe a conversa.</span></span>
+      <input type="checkbox" className="mt-1 size-4 shrink-0" checked={always} onChange={(e) => { setAlways(e.target.checked); setShareReminderAlways(userId, e.target.checked); }} />
+    </label>
+  </div>;
 }
